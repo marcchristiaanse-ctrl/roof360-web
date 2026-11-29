@@ -14,6 +14,8 @@ import {
   type AlgemeneOpname, type Project, type Relatie,
 } from '../opslaan';
 import { useBedrijf } from '../useBedrijf';
+import { FotoSectie } from '../details/FotoSectie';
+import '../details/details.css';
 import { GetalInvoer } from '../components/GetalInvoer';
 import { Melding, NietIngelogd } from './Gebouwen';
 import { datumKort } from './Projecten';
@@ -200,6 +202,9 @@ export default function ProjectScherm() {
                   <IonItem><IonLabel>Aangemaakt</IonLabel><IonNote slot="end">{datumKort(project.created_at)}</IonNote></IonItem>
                 </IonList>
 
+                <FotoSectie t={bedrijf?.tenant_id ?? ''} eigenaar={{ soort: 'project', id: project.id, projectId: project.id }}
+                  titel={n => `Foto's algemeen (${n})`} />
+
                 <div className="r360-section">Dakvlakken · {dakvlakken.length}</div>
                 {dakvlakken.length > 0 && (
                   <IonList inset>
@@ -291,7 +296,7 @@ export default function ProjectScherm() {
                     {bezig ? <IonSpinner name="crescent" /> : melding && !gewijzigd ? 'Opgeslagen ✓' : 'Algemene opname opslaan'}
                   </IonButton>
                 </div>
-                <p className="r360-uitleg">Details (HWA, lichtkoepels, dakranden) en foto's komen in een volgende stap.</p>
+                <p className="r360-uitleg">Details (HWA, lichtkoepels, ...) vul je per dakvlak in via het opname-overzicht.</p>
               </>
             )}
         </div>
