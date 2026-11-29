@@ -194,12 +194,17 @@ function Maatvoering({ lijnen: alle, metingen, schaal, letter, sx, sy, breedte, 
   const uit: React.ReactNode[] = [];
   items.forEach(({ l, m }, i) => {
     const x1 = sx(l.start.x), y1 = sy(l.start.y), x2 = sx(l.end.x), y2 = sy(l.end.y);
-    if (!m && Math.hypot(x2 - x1, y2 - y1) < letter * 3.5) return;
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    if (!m && len < letter * 1.6) return;
     const tekst = m ? `✓ ${meter1(m.lengthMeters)}` : metSchaal ? meter1(l.lengte * schaal) : `≈ ${meter1(l.lengte * schaal)}`;
     const b = tekst.length * grootte * 0.56 + grootte * 0.6, h = grootte * 1.45;
-    const vak = { x: (x1 + x2) / 2 - b / 2, y: (y1 + y2) / 2 - h / 2, b, h };
-    if (vak.x < 0 || vak.y < 0 || vak.x + b > breedte || vak.y + h > hoogte) return;
-    if (bezetVakken.some(v => raakt(v, vak, grootte * 0.15))) return;
+    // Past de maat niet midden op de lijn, dan schuift hij een stukje opzij (zoals iOS), zodat er geen maat wegvalt.
+    const nx = -(y2 - y1) / (len || 1), ny = (x2 - x1) / (len || 1);
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    const stap = Math.abs(nx) * b / 2 + Math.abs(ny) * h / 2 + grootte * 0.3;
+    const vak = [0, 1, -1, 2, -2].map(k => ({ x: mx + nx * stap * k - b / 2, y: my + ny * stap * k - h / 2, b, h }))
+      .find(v => v.x >= 0 && v.y >= 0 && v.x + b <= breedte && v.y + h <= hoogte && !bezetVakken.some(o => raakt(o, v, grootte * 0.15)));
+    if (!vak) return;
     bezetVakken.push(vak);
     uit.push(
       <g key={i} pointerEvents="none">
