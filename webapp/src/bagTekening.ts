@@ -1,7 +1,7 @@
 // Eerste daktekening voor een gebouw zonder tekening: de BAG-contour van het pand als "Dak 1".
 //
 // De iOS-app maakte de eerste tekening met de automatische dakherkenning (AHN-hoogtes). Die
-// slimme logica hoort op de EU-server en is er nog niet. Tot die tijd beginnen we met alleen de
+// slimme logica staat op de EU-server (zie dakherkenning.ts). Als alternatief kun je beginnen met alleen de
 // buitenrand van het pand uit de BAG. Daarop kun je zelf dakdelen tekenen, maten invullen en
 // "Overnemen in opname" gebruiken. Het wordt een gewone nieuwe tekeningversie (save_roof_model_version),
 // met de laagste rang (auto_detected): elke latere gecorrigeerde of ingemeten versie gaat ervoor.

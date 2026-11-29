@@ -11,8 +11,9 @@ import { afwijking, controleerMaat, procent, schaalFactor, TOEGESTANE_AFWIJKING,
 import { leesGetal } from '../components/GetalInvoer';
 import { bewaarTekening } from '../opslaan';
 import { bagPandVanGebouw, startTekeningUitBag } from '../bagTekening';
+import { startTekeningUitHerkenning } from '../dakherkenning';
 import { useParams } from 'react-router-dom';
-import { DakTekening, oppervlakte } from '../components/DakTekening';
+import { DakTekening, oppervlakte, schuinOppervlakte } from '../components/DakTekening';
 import {
   adresRegel, besteVersie, bronNaam, gebouwTitel, haalGebouw, haalTekening, haalVersies,
   type GebouwLink, type MeetLijn, type Tekening, type TekeningVersie,
@@ -48,6 +49,7 @@ export default function Gebouw() {
   const [bagPand, setBagPand] = useState<string | null | undefined>(undefined);
   const [bagBezig, setBagBezig] = useState(false);
   const [bagFout, setBagFout] = useState<string | null>(null);
+  const [herkenBezig, setHerkenBezig] = useState(false);
 
   useEffect(() => {
     if (!bedrijf) return;
@@ -92,6 +94,11 @@ export default function Gebouw() {
   const afwijkend = actief.filter(x => !x.m.isDeviationConfirmed && afwijking(monster(x), schaal) > TOEGESTANE_AFWIJKING);
   const lijnMeting = lijn ? metingen.find(m => zelfdeLijn(lijn, m.start, m.end)) : undefined;
   const totaal = delen.filter(d => d.kind === 'roof').reduce((t, d) => t + oppervlakte(d, schaal, tekening?.dakvlakken ?? []), 0);
+  const totaalSchuin = delen.filter(d => d.kind === 'roof')
+    .reduce((t, d) => t + (schuinOppervlakte(d, schaal, tekening?.dakvlakken ?? []) ?? oppervlakte(d, schaal, tekening?.dakvlakken ?? [])), 0);
+  // Alleen de BAG-omtrek (nog niet herkend): dan kan de dakherkenning het alsnog doen.
+  const alleenBagContour = tekening?.detectie?.source === 'bag_contour' && versie?.source_type === 'auto_detected';
+  const pandVanVersie = versie?.bag_pand_id ?? tekening?.detectie?.pandID ?? null;
 
   function kiesLijn(l: Lijn) {
     setLijn(l); setMaatFout(null); setOpslaan(null);
@@ -117,6 +124,16 @@ export default function Gebouw() {
     setMetingen(metingen.map(x => x === m ? { ...x, isDeviationConfirmed: true } : x));
     setGewijzigd(true);
   }
+  // "Dak automatisch herkennen" (zoals in de iOS-app): een nieuwe tekeningversie uit de AHN-hoogtekaart.
+  async function herkennen(pandId: string | null | undefined) {
+    if (!bedrijf || !b || !pandId) return;
+    setHerkenBezig(true); setBagFout(null);
+    try {
+      await bewaarTekening(bedrijf.tenant_id, b.id, await startTekeningUitHerkenning(pandId));
+      setHerladen(h => h + 1);
+    } catch (e) { setBagFout((e as Error).message); } finally { setHerkenBezig(false); }
+  }
+
   async function beginMetBag() {
     if (!bedrijf || !b || !bagPand) return;
     setBagBezig(true); setBagFout(null);
@@ -198,12 +215,16 @@ export default function Gebouw() {
                 {versies.length === 0 ? (
                   <>
                     <Melding tekst={bagPand
-                      ? 'Voor dit gebouw is nog geen daktekening. Begin met de omtrek van het pand uit de BAG; daarna kun je dakdelen tekenen en maten invullen.'
+                      ? 'Voor dit gebouw is nog geen daktekening. Laat de daken automatisch herkennen uit de hoogtekaart (AHN), of begin met alleen de omtrek van het pand uit de BAG.'
                       : 'Voor dit gebouw is nog geen daktekening opgeslagen.'} />
                     {bagFout && <Melding tekst={bagFout} />}
+                    {herkenBezig && <p className="r360-uitleg">Daken herkennen... dit duurt meestal een paar seconden, bij grote gebouwen tot een halve minuut.</p>}
                     {bagPand && (
-                      <div className="r360-form__actions">
-                        <IonButton expand="block" onClick={beginMetBag} disabled={bagBezig} data-testid="begin-bag">
+                      <div className="r360-form__actions r360-knoppen">
+                        <IonButton expand="block" onClick={() => herkennen(bagPand)} disabled={herkenBezig || bagBezig} data-testid="herken-dak">
+                          {herkenBezig ? <IonSpinner name="crescent" /> : 'Dak automatisch herkennen'}
+                        </IonButton>
+                        <IonButton expand="block" fill="outline" onClick={beginMetBag} disabled={bagBezig || herkenBezig} data-testid="begin-bag">
                           {bagBezig ? <IonSpinner name="crescent" /> : 'Begin met BAG-contour'}
                         </IonButton>
                       </div>
@@ -268,19 +289,47 @@ export default function Gebouw() {
                     )}
                     {tekening?.detectie?.parts && (
                       <IonList inset>
-                        {tekening.detectie.parts.map(d => (
-                          <IonItem key={`${d.kind}-${d.number}`}>
-                            <IonLabel>{naam(d)}</IonLabel>
-                            <IonNote slot="end">{Math.round(oppervlakte(d, schaal, tekening.dakvlakken))} m²</IonNote>
-                          </IonItem>
-                        ))}
+                        {tekening.detectie.parts.map(d => {
+                          const schuin = schuinOppervlakte(d, schaal, tekening.dakvlakken);
+                          return (
+                            <IonItem key={`${d.kind}-${d.number}`}>
+                              <IonLabel>
+                                {naam(d)}
+                                {schuin != null && <p>schuin dak, {Math.round(d.slopeDegrees ?? 0)}°</p>}
+                              </IonLabel>
+                              <IonNote slot="end">
+                                {schuin != null
+                                  ? <>{Math.round(schuin)} m²<br /><span className="r360-small">van boven {Math.round(oppervlakte(d, schaal, tekening.dakvlakken))} m²</span></>
+                                  : `${Math.round(oppervlakte(d, schaal, tekening.dakvlakken))} m²`}
+                              </IonNote>
+                            </IonItem>
+                          );
+                        })}
                         {(versie?.total_area_m2 != null || totaal > 0) && (
                           <IonItem>
-                            <IonLabel className="r360-row-title">Totaal daken</IonLabel>
+                            <IonLabel className="r360-row-title">{totaalSchuin > totaal * 1.01 ? 'Totaal daken, van boven' : 'Totaal daken'}</IonLabel>
                             <IonNote slot="end" className="r360-row-title">{Math.round(gewijzigd ? totaal : versie?.total_area_m2 ?? totaal)} m²</IonNote>
                           </IonItem>
                         )}
+                        {totaalSchuin > totaal * 1.01 && (
+                          <IonItem>
+                            <IonLabel className="ion-text-wrap">Totaal echt dakvlak<p>schuine daken op ware grootte</p></IonLabel>
+                            <IonNote slot="end" className="r360-row-title">{Math.round(totaalSchuin)} m²</IonNote>
+                          </IonItem>
+                        )}
                       </IonList>
+                    )}
+
+                    {alleenBagContour && pandVanVersie && (
+                      <>
+                        <Melding tekst="Deze tekening is alleen de omtrek van het pand uit de BAG. Laat de daken automatisch herkennen voor een tekening met alle dakdelen en luifels (wordt een nieuwe versie)." />
+                        {bagFout && <Melding tekst={bagFout} />}
+                        <div className="r360-form__actions">
+                          <IonButton expand="block" onClick={() => herkennen(pandVanVersie)} disabled={herkenBezig} data-testid="herken-dak">
+                            {herkenBezig ? <IonSpinner name="crescent" /> : 'Dak automatisch herkennen'}
+                          </IonButton>
+                        </div>
+                      </>
                     )}
 
                     <div className="r360-section">Versies</div>

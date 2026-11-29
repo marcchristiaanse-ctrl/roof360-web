@@ -60,6 +60,9 @@ export type DakDeel = {
   areaSquareMeters: number;
   labelPoint: RDPunt;
   customName?: string | null;
+  slopeDegrees?: number;
+  // Oppervlak van het schuine dakvlak zelf (van de dakherkenning-server); areaSquareMeters is van bovenaf gezien.
+  slopedAreaSquareMeters?: number;
 };
 // Een met de hand gemeten lijn op de tekening (zelfde vorm als MeasuredRoofEdge in de iOS-app).
 export type MeetLijn = { start: RDPunt; end: RDPunt; lengthMeters: number; measuredAt: string; isDeviationConfirmed?: boolean };
