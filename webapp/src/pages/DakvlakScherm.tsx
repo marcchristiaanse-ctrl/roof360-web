@@ -14,6 +14,8 @@ import {
 } from '../opslaan';
 import { afstand, kwaliteit, lokaal, meter, oppervlakte } from '../meetkunde';
 import { useBedrijf } from '../useBedrijf';
+import { FotoSectie } from '../details/FotoSectie';
+import '../details/details.css';
 import { GetalInvoer, leesGetal } from '../components/GetalInvoer';
 import { afwijking, controleerMaat, procent, schaalFactor, TOEGESTANE_AFWIJKING, type Monster } from '../schaal';
 import { Melding, NietIngelogd } from './Gebouwen';
@@ -368,6 +370,12 @@ export default function DakvlakScherm() {
               <>
                 {fout && <IonList inset><IonItem><IonText color="danger" className="r360-small">{fout}</IonText></IonItem></IonList>}
 
+                <IonList inset>
+                  <IonItem button detail routerLink={`/projecten/${projectId}/dakvlakken/${id}/opname`}>
+                    <IonLabel><h2 className="r360-row-title">Opname-overzicht</h2><p>Details per onderdeel: grind, HWA, lichtkoepels …</p></IonLabel>
+                  </IonItem>
+                </IonList>
+
                 {methode === null && tekenen !== null && gebouw && (
                   <>
                     <div className="r360-section">Dakdeel tekenen · {tekenen.length} {tekenen.length === 1 ? 'hoek' : 'hoeken'}</div>
@@ -563,6 +571,9 @@ export default function DakvlakScherm() {
 
                   </>
                 )}
+
+                {/* iOS: foto's van het dakvlak zelf (bij Dakoppervlak) */}
+                <FotoSectie t={t} eigenaar={{ soort: 'roof_plane', id: dakvlak.id, projectId: dakvlak.project_id, dakvlakId: dakvlak.id }} />
 
                 <div className="r360-section">Dakvlak</div>
                 <IonList inset>
