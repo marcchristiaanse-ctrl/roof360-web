@@ -14,6 +14,16 @@ export function oppervlakte(d: DakDeel, schaal: number, dakvlakken: DakvlakSamen
   return vlak?.area_m2 ?? d.areaSquareMeters * schaal * schaal;
 }
 
+// Het echte oppervlak van een schuin dak (het dakvlak zelf, niet van bovenaf). Geeft niets terug als het
+// dak (vrijwel) plat is of de herkenning geen helling kent; dan is oppervlakte() al het echte oppervlak.
+export function schuinOppervlakte(d: DakDeel, schaal: number, dakvlakken: DakvlakSamenvatting[]): number | null {
+  const id = `${d.kind}-${d.number}`;
+  if (dakvlakken.some(v => v.detected_part_id === id && typeof v.area_m2 === 'number')) return null; // ingemeten
+  const schuin = d.slopedAreaSquareMeters;
+  if (typeof schuin !== 'number' || !(d.areaSquareMeters > 0) || schuin <= d.areaSquareMeters * 1.01) return null;
+  return schuin * schaal * schaal;
+}
+
 // Lijnen van alle dakdelen; een gedeelde rand van twee delen telt één keer (zoals in de iOS-app).
 export type Lijn = { start: RDPunt; end: RDPunt; lengte: number };
 const MARGE = 0.01; // eindpunten binnen 1 cm zijn dezelfde lijn
