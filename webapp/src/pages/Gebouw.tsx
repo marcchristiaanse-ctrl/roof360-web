@@ -4,7 +4,7 @@ import {
   IonBackButton, IonButtons, IonContent, IonHeader, IonItem, IonLabel, IonList, IonNote,
   IonPage, IonSpinner, IonTitle, IonToolbar, IonButton,
 } from '@ionic/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { IonInput, IonText } from '@ionic/react';
 import { lijnen, naam, zelfdeLijn, type Lijn } from '../components/DakTekening';
 import { afwijking, controleerMaat, procent, schaalFactor, TOEGESTANE_AFWIJKING, type Monster } from '../schaal';
@@ -15,6 +15,7 @@ import { startTekeningUitHerkenning } from '../dakherkenning';
 import { useParams } from 'react-router-dom';
 import { DakTekening, kleur, LaagKnoppen, LAGEN_BIJ_OPENEN, oppervlakte, schuinOppervlakte, type Lagen } from '../components/DakTekening';
 import { haalPandOpId } from '../bag';
+import { maakDaktekeningPdf } from '../daktekeningPdf';
 import type { RDPunt } from '../gegevens';
 import {
   adresRegel, besteVersie, bronNaam, gebouwTitel, haalGebouw, haalTekening, haalVersies,
@@ -55,6 +56,9 @@ export default function Gebouw() {
   // Lagen in de tekening (zoals iOS): bij openen alleen BAG en Herkend.
   const [lagen, setLagen] = useState<Lagen>(LAGEN_BIJ_OPENEN);
   const [bagRingen, setBagRingen] = useState<RDPunt[][]>([]);
+  const kader = useRef<HTMLDivElement>(null);
+  const [pdfBezig, setPdfBezig] = useState(false);
+  const [pdfFout, setPdfFout] = useState<string | null>(null);
 
   useEffect(() => {
     if (!bedrijf) return;
@@ -120,6 +124,36 @@ export default function Gebouw() {
   // Alleen de BAG-omtrek (nog niet herkend): dan kan de dakherkenning het alsnog doen.
   const alleenBagContour = tekening?.detectie?.source === 'bag_contour' && versie?.source_type === 'auto_detected';
   const pandVanVersie = versie?.bag_pand_id ?? tekening?.detectie?.pandID ?? null;
+
+  // PDF van de tekening zoals hij nu in beeld staat (met de lagen die aan staan).
+  async function pdfMaken() {
+    const svg = kader.current?.querySelector('svg');
+    if (!svg || !b || !tekening?.detectie) return;
+    setPdfBezig(true); setPdfFout(null);
+    try {
+      const dv = tekening.dakvlakken;
+      const m2 = (n: number) => `${Math.round(n).toLocaleString('nl-NL')} m²`;
+      const titel = link ? gebouwTitel(link) : adresRegel(b);
+      const regels: [string, string][] = [
+        ['Roof360-code', b.roof360_building_id],
+        ...(versie?.bag_pand_id ? [['BAG-pand', versie.bag_pand_id] as [string, string]] : []),
+        ...(versie ? [['Tekening', `versie ${versie.version_number} · ${bronNaam[versie.source_type]} · ${datum(versie.created_at)}`] as [string, string]] : []),
+        ['Schaal', actief.length ? `uit ${actief.length} ${actief.length === 1 ? 'ingemeten maat' : 'ingemeten maten'}` : 'nog geen maat ingemeten (lengtes uit de tekening)'],
+      ];
+      const rijen = delen.map(d => {
+        const schuin = schuinOppervlakte(d, schaal, dv);
+        const boven = oppervlakte(d, schaal, dv);
+        return { naam: naam(d), helling: d.slopeDegrees ? `${Math.round(d.slopeDegrees)}°` : '-', vanBoven: m2(boven), echt: m2(schuin ?? boven) };
+      });
+      const totalen: [string, string][] = [['Totaal daken, van boven', m2(gewijzigd ? totaal : versie?.total_area_m2 ?? totaal)]];
+      if (totaalSchuin > totaal * 1.01) totalen.push(['Totaal echt dakvlak', m2(totaalSchuin)]);
+      const veilig = titel.replace(/[^\p{L}\p{N} ,.-]+/gu, '').trim().slice(0, 60) || 'gebouw';
+      await maakDaktekeningPdf(svg, {
+        bedrijf: bedrijf?.tenant_name, adres: titel === adresRegel(b) ? titel : `${titel}\n${adresRegel(b)}`,
+        regels, rijen, totalen, bestandsnaam: `Daktekening ${veilig}${versie ? ` v${versie.version_number}` : ''}.pdf`,
+      });
+    } catch (e) { setPdfFout(`De PDF kon niet worden gemaakt: ${(e as Error).message}`); } finally { setPdfBezig(false); }
+  }
 
   function kiesLijn(l: Lijn) {
     setLijn(l); setMaatFout(null); setOpslaan(null);
@@ -254,7 +288,7 @@ export default function Gebouw() {
                 ) : (
                   <>
                     {tekening?.detectie && <LaagKnoppen lagen={lagen} onWijzig={setLagen} metBag={bagRingen.length > 0} />}
-                    <div className="r360-tekening-kader">
+                    <div className="r360-tekening-kader" ref={kader}>
                       {!tekening ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
                         : tekening.detectie ? <DakTekening detectie={tekening.detectie} schaal={schaal} dakvlakken={tekening.dakvlakken}
                             metingen={metingen} gekozen={lijn} onKiesLijn={kiesLijn} waarschuwing={afwijkend.map(x => x.m)}
@@ -344,6 +378,17 @@ export default function Gebouw() {
                       </IonList>
                     )}
 
+                    {tekening?.detectie && delen.length > 0 && (
+                      <>
+                        {pdfFout && <Melding tekst={pdfFout} />}
+                        <div className="r360-form__actions">
+                          <IonButton expand="block" fill="outline" onClick={pdfMaken} disabled={pdfBezig} data-testid="pdf-maken">
+                            {pdfBezig ? <IonSpinner name="crescent" /> : 'PDF van de daktekening'}
+                          </IonButton>
+                        </div>
+                        <p className="r360-uitleg">De PDF toont de tekening met de lagen die nu aan staan. Zet bijvoorbeeld Maatvoering en Daknummers aan voor een tekening met alle maten.</p>
+                      </>
+                    )}
                     {alleenBagContour && pandVanVersie && (
                       <>
                         <Melding tekst="Deze tekening is alleen de omtrek van het pand uit de BAG. Laat de daken automatisch herkennen voor een tekening met alle dakdelen en luifels (wordt een nieuwe versie)." />

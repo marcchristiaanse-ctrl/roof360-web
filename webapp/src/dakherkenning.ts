@@ -21,7 +21,7 @@ type ServerAntwoord = Detectie & { createdAt?: string | number; parts?: DakDeel[
 export async function herkenDak(pandId: string, opties: HerkenOpties = {}): Promise<Detectie> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) throw new Error('Log opnieuw in in Roof360.');
+  if (!token) throw new Error('Je bent in deze app niet (meer) ingelogd. Log opnieuw in in Roof360.');
   let antwoord: Response;
   try {
     antwoord = await fetch(`${DAKHERKENNING_URL}/dakherkenning`, {
