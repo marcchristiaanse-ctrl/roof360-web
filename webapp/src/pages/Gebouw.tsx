@@ -389,6 +389,17 @@ export default function Gebouw() {
                         <p className="r360-uitleg">De PDF toont de tekening met de lagen die nu aan staan. Zet bijvoorbeeld Maatvoering en Daknummers aan voor een tekening met alle maten.</p>
                       </>
                     )}
+                    {!alleenBagContour && versie?.source_type === 'auto_detected' && pandVanVersie && (
+                      <>
+                        {bagFout && <Melding tekst={bagFout} />}
+                        <div className="r360-form__actions">
+                          <IonButton expand="block" fill="outline" onClick={() => herkennen(pandVanVersie)} disabled={herkenBezig} data-testid="opnieuw-herkennen">
+                            {herkenBezig ? <IonSpinner name="crescent" /> : 'Dak opnieuw herkennen'}
+                          </IonButton>
+                        </div>
+                        <p className="r360-uitleg">Maakt een nieuwe versie met de nieuwste herkenning. De huidige versie blijft bewaard.</p>
+                      </>
+                    )}
                     {alleenBagContour && pandVanVersie && (
                       <>
                         <Melding tekst="Deze tekening is alleen de omtrek van het pand uit de BAG. Laat de daken automatisch herkennen voor een tekening met alle dakdelen en luifels (wordt een nieuwe versie)." />
