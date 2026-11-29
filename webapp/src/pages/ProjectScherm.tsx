@@ -15,6 +15,7 @@ import {
 } from '../opslaan';
 import { useBedrijf } from '../useBedrijf';
 import { FotoSectie } from '../details/FotoSectie';
+import { ProjectTekening } from '../components/ProjectTekening';
 import '../details/details.css';
 import { GetalInvoer } from '../components/GetalInvoer';
 import { Melding, NietIngelogd } from './Gebouwen';
@@ -204,6 +205,8 @@ export default function ProjectScherm() {
 
                 <FotoSectie t={bedrijf?.tenant_id ?? ''} eigenaar={{ soort: 'project', id: project.id, projectId: project.id }}
                   titel={n => `Foto's algemeen (${n})`} />
+
+                {bedrijf && <ProjectTekening tenantId={bedrijf.tenant_id} project={project} gebouw={gebouw} onProject={setProject} onGebouw={setGebouw} />}
 
                 <div className="r360-section">Dakvlakken · {dakvlakken.length}</div>
                 {dakvlakken.length > 0 && (

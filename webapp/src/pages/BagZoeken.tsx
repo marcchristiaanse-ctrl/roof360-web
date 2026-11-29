@@ -7,13 +7,14 @@ import {
 } from '@ionic/react';
 import { addOutline, businessOutline, chevronDown, chevronForward, cloudUploadOutline, linkOutline } from 'ionicons/icons';
 import { useRef, useState, type FormEvent } from 'react';
+import { useHistory, useLocation } from 'react-router-dom';
 import {
   BagFout, haalBuren, haalPanden, postcodePlaats, straatRegel, toevoegingTekst, volledigAdres, zoekAdressen, zoekOpPostcode,
   type BagAdres, type BagPand, type BagResultaat,
 } from '../bag';
 import { BagKaart } from '../components/BagKaart';
 import { koppelAanServer, MAG_GEBOUWEN_TOEVOEGEN, ServerFout, zetOpServer, zoekOpServer, type Gekoppeld, type ServerKandidaat } from '../gebouwServer';
-import { nieuweId } from '../opslaan';
+import { bewaar, nieuweId } from '../opslaan';
 import { useBedrijf } from '../useBedrijf';
 import { Melding, NietIngelogd } from './Gebouwen';
 import './Account.css';
@@ -49,6 +50,9 @@ export default function BagZoeken() {
   const [gekoppeld, setGekoppeld] = useState<Gekoppeld | null>(null);
   const [serverFout, setServerFout] = useState<string | null>(null);
   const kaartRef = useRef<HTMLDivElement>(null);
+  // Vanuit een project ("Gebouw koppelen via BAG"): na koppelen het gebouw aan dat project hangen.
+  const projectId = new URLSearchParams(useLocation().search).get('project');
+  const history = useHistory();
 
   const magToevoegen = !!bedrijf && MAG_GEBOUWEN_TOEVOEGEN.includes(bedrijf.role);
 
@@ -129,6 +133,7 @@ export default function BagZoeken() {
           }, { pand: pand.id, nummeraanduiding: a.nummeraanduidingID, verblijfsobject: a.verblijfsobjectID }, adresTekst, o.aangemaakt)
         : await koppelAanServer(bedrijf.tenant_id, o.mutatie, o.gebouwId, adresTekst);
       setGekoppeld(r); setOpdracht(null);
+      if (projectId) await koppelProject(r.id);
     } catch (err) {
       const f = err instanceof ServerFout ? err : null;
       // Geweigerd door de server: opnieuw sturen helpt niet. Anders (netwerk) bewaren we de opdracht.
@@ -136,6 +141,19 @@ export default function BagZoeken() {
       else if (f?.code && ['R3002', 'R3005', 'R3006', 'R3007', '22023', '42501'].includes(f.code)) { setOpdracht(null); setServerFout(f.message); }
       else setServerFout(`${fouttekst(err)} Tik op "Opnieuw proberen"; er komt dan geen tweede gebouw.`);
     } finally { setBezig(null); }
+  }
+
+  // Zoals BAGBuildingLinker.link(project) in de iOS-app: gebouw en adres-momentopname bij het project.
+  async function koppelProject(gebouwId: string) {
+    if (!bedrijf || !resultaat || !projectId) return;
+    const a = resultaat.adres;
+    try {
+      await bewaar(bedrijf.tenant_id, 'projects', {
+        id: projectId, building_id: gebouwId, building_address_snapshot: volledigAdres(a),
+        address: straatRegel(a), postal_code: a.postcode ?? '', city: a.woonplaats ?? '',
+      });
+      history.replace(`/projecten/${projectId}`);
+    } catch (err) { setServerFout(`Het gebouw staat op de server, maar koppelen aan het project lukte niet: ${(err as Error).message}`); }
   }
 
   const nieuw = () => verstuur({ soort: 'nieuw', mutatie: nieuweId(), gebouwId: nieuweId(), aangemaakt: new Date().toISOString() });
@@ -148,7 +166,7 @@ export default function BagZoeken() {
       <IonHeader translucent>
         <IonToolbar>
           <IonButtons slot="start"><IonBackButton defaultHref="/gebouwen" text="Gebouwen" /></IonButtons>
-          <IonTitle>BAG zoeken</IonTitle>
+          <IonTitle>{projectId ? 'Gebouw koppelen' : 'BAG zoeken'}</IonTitle>
         </IonToolbar>
       </IonHeader>
       <IonContent fullscreen className="r360-form">
@@ -299,7 +317,7 @@ export default function BagZoeken() {
                                 <p>{k.formatted_address ?? [k.street, k.house_number, k.house_number_addition, k.postal_code, k.city].filter(Boolean).join(' ')}</p>
                                 <p>{k.match_kind === 'bag_id' ? 'Gevonden op BAG-pand' : 'Gevonden op adres'} · {k.is_linked ? 'al gekoppeld aan je bedrijf' : 'nog niet gekoppeld'}</p>
                                 {k.is_linked
-                                  ? <IonButton size="small" fill="outline" onClick={() => setGekoppeld({ id: k.building_id, roof360_building_id: k.roof360_building_id, created: false })}>
+                                  ? <IonButton size="small" fill="outline" onClick={() => { setGekoppeld({ id: k.building_id, roof360_building_id: k.roof360_building_id, created: false }); if (projectId) koppelProject(k.building_id); }}>
                                       <IonIcon slot="start" icon={businessOutline} />Dit gebouw gebruiken</IonButton>
                                   : <IonButton size="small" fill="outline" disabled={!!bezig || !magToevoegen} onClick={() => koppel(k)}>
                                       <IonIcon slot="start" icon={linkOutline} />Koppel aan dit gebouw</IonButton>}
