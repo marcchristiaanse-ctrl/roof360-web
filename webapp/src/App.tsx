@@ -13,6 +13,9 @@ import Projecten from './pages/Projecten';
 import NieuwProject from './pages/NieuwProject';
 import ProjectScherm from './pages/ProjectScherm';
 import DakvlakScherm from './pages/DakvlakScherm';
+import OpnameOverzicht from './pages/OpnameOverzicht';
+import OnderdeelScherm from './pages/OnderdeelScherm';
+import DetailScherm from './pages/DetailScherm';
 
 // Altijd iPhone-stijl, ook op Android en Windows, zodat het overal hetzelfde voelt.
 setupIonicReact({ mode: 'ios' });
@@ -45,6 +48,9 @@ export default function App() {
           <Route exact path="/nieuw-project" component={NieuwProject} />
           <Route exact path="/projecten/:id" component={ProjectScherm} />
           <Route exact path="/projecten/:projectId/dakvlakken/:id" component={DakvlakScherm} />
+          <Route exact path="/projecten/:projectId/dakvlakken/:id/opname" component={OpnameOverzicht} />
+          <Route exact path="/projecten/:projectId/dakvlakken/:id/opname/:onderdeelId" component={OnderdeelScherm} />
+          <Route exact path="/projecten/:projectId/dakvlakken/:id/opname/:onderdeelId/:detailId" component={DetailScherm} />
           {schermen.map(s => (
             <Route key={s.pad} exact path={s.pad} render={() => <Binnenkort titel={s.titel} />} />
           ))}
