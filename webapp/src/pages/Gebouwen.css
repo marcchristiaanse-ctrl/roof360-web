@@ -42,3 +42,19 @@
 .r360-bagkaart__adres { fill: #FF3B30; stroke: #FFFFFF; }
 .r360-form__actions--dicht { margin: 0 0 4px; }
 .r360-actie-icoon { color: #0A7EA4; }
+/* Lagen en maatvoering op de daktekening (zoals de iOS-app) */
+.r360-tekening__bag { fill: rgba(255, 149, 0, 0.08); stroke: #FF9500; }
+.r360-maat { fill: rgba(255, 255, 255, 0.88); }
+.r360-maat--gemeten { stroke: #1E8E3E; }
+.r360-maat__tekst { fill: #0A1A2E; }
+.r360-maat__tekst--gemeten { fill: #1E8E3E; font-weight: 700; }
+.r360-lagen { display: flex; gap: 6px; overflow-x: auto; margin: 6px 16px 0; padding: 6px; background: #FFFFFF;
+  border-radius: 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.r360-lagen::-webkit-scrollbar { display: none; }
+.r360-laag { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px;
+  border: 0; background: rgba(0, 189, 235, 0.1); color: #0A7EA4; font: 600 13px/1 inherit; font-family: inherit; cursor: pointer; }
+.r360-laag__vink { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px;
+  border: 1.5px solid currentColor; border-radius: 4px; font-size: 11px; line-height: 1; }
+.r360-laag--aan .r360-laag__vink { background: #0A7EA4; border-color: #0A7EA4; color: #FFFFFF; }
+.r360-kleurvak { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid; margin-right: 10px;
+  vertical-align: -2px; }

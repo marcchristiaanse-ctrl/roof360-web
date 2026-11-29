@@ -44,16 +44,39 @@ export function lijnen(delen: DakDeel[]): Lijn[] {
   return uit;
 }
 
-export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekozen, onKiesLijn, waarschuwing = [], onKiesDeel, gebruikt = [], onTik, tekenPunten }: {
+// Lagen die je aan en uit zet, zoals in de iOS-app (DrawingLayerFilter). Gemeten dakvlakken en markeringen
+// (kolken, noodoverlopen) komen er later bij.
+export type Lagen = { bag: boolean; herkend: boolean; legenda: boolean; daknummers: boolean; maatvoering: boolean };
+// Zo opent de daktekening, elke keer (zoals iOS): alleen BAG en Herkend; de rest zet je zelf aan.
+export const LAGEN_BIJ_OPENEN: Lagen = { bag: true, herkend: true, legenda: false, daknummers: false, maatvoering: false };
+
+// Kleuren van de iOS-app: daken om de beurt teal, blauw, paars, cyaan, indigo, mint; luifels roze.
+const PALET = ['#30B0C7', '#007AFF', '#AF52DE', '#32ADE6', '#5856D6', '#00C7BE'];
+export function kleur(d: DakDeel, index: number): string {
+  return d.kind === 'roof' ? PALET[index % PALET.length] : '#FF2D55';
+}
+
+// Lengte zoals de iOS-app hem schrijft: "70,64 m¹".
+export const meter1 = (m: number) => `${m.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m¹`;
+
+type Vak = { x: number; y: number; b: number; h: number };
+const raakt = (a: Vak, b: Vak, marge: number) =>
+  a.x - marge < b.x + b.b && b.x - marge < a.x + a.b && a.y - marge < b.y + b.h && b.y - marge < a.y + a.h;
+
+export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekozen, onKiesLijn, waarschuwing = [], onKiesDeel, gebruikt = [], onTik, tekenPunten, lagen, bagRingen = [] }: {
   detectie: Detectie; schaal: number; dakvlakken: DakvlakSamenvatting[];
   metingen?: MeetLijn[]; gekozen?: Lijn | null; onKiesLijn?: (l: Lijn) => void; waarschuwing?: MeetLijn[];
   onKiesDeel?: (d: DakDeel) => void; gebruikt?: string[]; // delen aantikken; gebruikt = al overgenomen (grijs)
   onTik?: (p: RDPunt) => void; tekenPunten?: RDPunt[];   // zelf tekenen: tik = hoekpunt (springt naar hoeken en lijnen)
+  lagen?: Lagen; bagRingen?: RDPunt[][];                  // met lagen: kleuren, BAG-omtrek, maatvoering zoals iOS
 }) {
   const delen = (detectie.parts ?? []).filter(d => d.rings?.[0]?.length >= 3);
   if (delen.length === 0) return <p className="r360-leeg">Deze tekening heeft geen dakdelen.</p>;
+  const bag = lagen?.bag ? bagRingen.filter(r => r.length >= 3) : [];
+  const herkend = !lagen || lagen.herkend;
+  const namen = !lagen || lagen.daknummers;
 
-  const punten = delen.flatMap(d => d.rings.flat());
+  const punten = [...delen.flatMap(d => d.rings.flat()), ...bag.flat()];
   const minX = Math.min(...punten.map(p => p.x)), maxX = Math.max(...punten.map(p => p.x));
   const minY = Math.min(...punten.map(p => p.y)), maxY = Math.max(...punten.map(p => p.y));
   const rand = Math.max(maxX - minX, maxY - minY) * 0.06 + 1;
@@ -65,8 +88,13 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
     .map(r => 'M' + r.map(p => `${sx(p.x).toFixed(2)},${sy(p.y).toFixed(2)}`).join('L') + 'Z')
     .join(' ');
   const letter = Math.max(breedte, hoogte) / 32;
-  const alleLijnen = onKiesLijn || metingen.length ? lijnen(delen) : [];
+  const alleLijnen = herkend && (onKiesLijn || metingen.length || lagen?.maatvoering) ? lijnen(delen) : [];
   const meting = (l: Lijn) => metingen.find(m => zelfdeLijn(l, m.start, m.end));
+  // Waar naam en oppervlakte van een dakdeel staan, zodat de maten daar niet overheen komen.
+  const naamVak = (d: DakDeel): Vak => {
+    const b = Math.max(naam(d).length, 6) * letter * 0.6;
+    return { x: sx(d.labelPoint.x) - b / 2, y: sy(d.labelPoint.y) - letter, b, h: letter * 2.4 };
+  };
 
   // Zelf tekenen: tikpositie omrekenen naar RD en laten 'springen' naar een hoek of lijn in de buurt.
   function tik(e: React.MouseEvent<SVGSVGElement>) {
@@ -93,11 +121,20 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
   return (
     <svg className="r360-tekening" viewBox={`0 0 ${breedte} ${hoogte}`} role="img" aria-label="Daktekening"
       onClick={onTik ? tik : undefined} style={onTik ? { cursor: 'crosshair', touchAction: 'manipulation' } : undefined}>
-      {delen.map(d => (
-        <path key={`${d.kind}-${d.number}`} d={pad(d)} fillRule="evenodd"
-          className={gebruikt.includes(`${d.kind}-${d.number}`) ? 'r360-tekening__ander' : d.kind === 'roof' ? 'r360-tekening__dak' : 'r360-tekening__luifel'}
-          strokeWidth={letter / 8} onClick={onKiesDeel ? () => onKiesDeel(d) : undefined} style={onKiesDeel ? { cursor: 'pointer' } : undefined} />
+      {bag.map((r, i) => (
+        <path key={`bag-${i}`} d={'M' + r.map(p => `${sx(p.x).toFixed(2)},${sy(p.y).toFixed(2)}`).join('L') + 'Z'}
+          className="r360-tekening__bag" strokeWidth={letter / 10} pointerEvents="none" />
       ))}
+      {herkend && delen.map((d, i) => {
+        const anders = gebruikt.includes(`${d.kind}-${d.number}`);
+        const k = lagen && !anders ? kleur(d, i) : undefined;
+        return (
+          <path key={`${d.kind}-${d.number}`} d={pad(d)} fillRule="evenodd"
+            className={anders ? 'r360-tekening__ander' : k ? undefined : d.kind === 'roof' ? 'r360-tekening__dak' : 'r360-tekening__luifel'}
+            fill={k} fillOpacity={k ? 0.18 : undefined} stroke={k} strokeLinejoin="round"
+            strokeWidth={letter / 8} onClick={onKiesDeel ? () => onKiesDeel(d) : undefined} style={onKiesDeel ? { cursor: 'pointer' } : undefined} />
+        );
+      })}
       {alleLijnen.map((l, i) => {
         const m = meting(l);
         const isGekozen = gekozen && zelfdeLijn(gekozen, l.start, l.end);
@@ -111,7 +148,7 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
               stroke="transparent" strokeWidth={letter * 1.2} />}
             <line x1={sx(l.start.x)} y1={sy(l.start.y)} x2={sx(l.end.x)} y2={sy(l.end.y)}
               className={klasse} strokeWidth={letter / (isGekozen || m ? 3 : 6)} strokeLinecap="round" />
-            {(m || isGekozen) && (
+            {((m && !lagen?.maatvoering) || isGekozen) && (
               <text x={mx} y={my - letter * 0.35} textAnchor="middle" fontSize={letter * 0.75} className="r360-lijn__tekst">
                 {(m ? m.lengthMeters : l.lengte * schaal).toLocaleString('nl-NL', { maximumFractionDigits: 2 })} m
               </text>
@@ -119,7 +156,9 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
           </g>
         );
       })}
-      {delen.map(d => (
+      {lagen?.maatvoering && <Maatvoering lijnen={alleLijnen} metingen={metingen} schaal={schaal} letter={letter}
+        sx={sx} sy={sy} breedte={breedte} hoogte={hoogte} bezet={namen ? delen.map(d => naamVak(d)) : []} gekozen={gekozen} />}
+      {herkend && namen && delen.map(d => (
         <g key={`label-${d.kind}-${d.number}`} transform={`translate(${sx(d.labelPoint.x)},${sy(d.labelPoint.y)})`} pointerEvents="none">
           <text textAnchor="middle" fontSize={letter} className="r360-tekening__naam">{naam(d)}</text>
           <text textAnchor="middle" y={letter * 1.15} fontSize={letter * 0.8} className="r360-tekening__maat">
@@ -135,5 +174,59 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
         </g>
       )}
     </svg>
+  );
+}
+
+// Lengte bij elke lijn die lang genoeg is (zoals iOS): gemeten lijnen vet en groen met een vinkje,
+// berekende lijnen met "≈" zolang er nog geen maat is ingevuld. Gemeten lijnen eerst; een maat die over
+// een eerdere heen zou vallen of buiten beeld valt, laten we weg.
+function Maatvoering({ lijnen: alle, metingen, schaal, letter, sx, sy, breedte, hoogte, bezet, gekozen }: {
+  lijnen: Lijn[]; metingen: MeetLijn[]; schaal: number; letter: number;
+  sx: (x: number) => number; sy: (y: number) => number; breedte: number; hoogte: number; bezet: Vak[]; gekozen?: Lijn | null;
+}) {
+  const metSchaal = metingen.some(m => alle.some(l => zelfdeLijn(l, m.start, m.end)));
+  const grootte = letter * 0.78;
+  const bezetVakken = [...bezet];
+  const items = alle
+    .filter(l => !(gekozen && zelfdeLijn(gekozen, l.start, l.end)))
+    .map(l => ({ l, m: metingen.find(x => zelfdeLijn(l, x.start, x.end)) }))
+    .sort((a, b) => (a.m ? 0 : 1) - (b.m ? 0 : 1));
+  const uit: React.ReactNode[] = [];
+  items.forEach(({ l, m }, i) => {
+    const x1 = sx(l.start.x), y1 = sy(l.start.y), x2 = sx(l.end.x), y2 = sy(l.end.y);
+    if (!m && Math.hypot(x2 - x1, y2 - y1) < letter * 3.5) return;
+    const tekst = m ? `✓ ${meter1(m.lengthMeters)}` : metSchaal ? meter1(l.lengte * schaal) : `≈ ${meter1(l.lengte * schaal)}`;
+    const b = tekst.length * grootte * 0.56 + grootte * 0.6, h = grootte * 1.45;
+    const vak = { x: (x1 + x2) / 2 - b / 2, y: (y1 + y2) / 2 - h / 2, b, h };
+    if (vak.x < 0 || vak.y < 0 || vak.x + b > breedte || vak.y + h > hoogte) return;
+    if (bezetVakken.some(v => raakt(v, vak, grootte * 0.15))) return;
+    bezetVakken.push(vak);
+    uit.push(
+      <g key={i} pointerEvents="none">
+        <rect x={vak.x} y={vak.y} width={b} height={h} rx={grootte * 0.3} className={m ? 'r360-maat r360-maat--gemeten' : 'r360-maat'}
+          strokeWidth={m ? grootte * 0.08 : 0} />
+        <text x={vak.x + b / 2} y={vak.y + h / 2} dominantBaseline="central" textAnchor="middle" fontSize={grootte}
+          className={m ? 'r360-maat__tekst r360-maat__tekst--gemeten' : 'r360-maat__tekst'}>{tekst}</text>
+      </g>,
+    );
+  });
+  return <>{uit}</>;
+}
+
+// De knoppenrij boven de tekening: lagen aan en uit, zoals in de iOS-app.
+export function LaagKnoppen({ lagen, onWijzig, metBag }: { lagen: Lagen; onWijzig: (l: Lagen) => void; metBag: boolean }) {
+  const knoppen: [keyof Lagen, string][] = [
+    ...(metBag ? [['bag', 'BAG'] as [keyof Lagen, string]] : []),
+    ['herkend', 'Herkend'], ['legenda', 'Legenda'], ['daknummers', 'Daknummers'], ['maatvoering', 'Maatvoering'],
+  ];
+  return (
+    <div className="r360-lagen" role="group" aria-label="Lagen in de tekening">
+      {knoppen.map(([k, tekst]) => (
+        <button key={k} type="button" className={lagen[k] ? 'r360-laag r360-laag--aan' : 'r360-laag'} aria-pressed={lagen[k]}
+          data-testid={`laag-${k}`} onClick={() => onWijzig({ ...lagen, [k]: !lagen[k] })}>
+          <span className="r360-laag__vink" aria-hidden="true">{lagen[k] ? '✓' : ''}</span>{tekst}
+        </button>
+      ))}
+    </div>
   );
 }

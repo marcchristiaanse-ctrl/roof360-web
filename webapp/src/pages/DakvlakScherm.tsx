@@ -698,6 +698,28 @@ function RandenTekening({ segmenten, achtergrond = [], gekozen, onKies, tekst, k
   const eigen = segmenten.flatMap(s => s.pts.slice(0, -1));
   const mx = eigen.reduce((t, p) => t + p.x, 0) / eigen.length, my = eigen.reduce((t, p) => t + p.y, 0) / eigen.length;
   const vlak = eigen.map((p, i) => `${i ? 'L' : 'M'}${sx(p.x).toFixed(2)},${sy(p.y).toFixed(2)}`).join('') + 'Z';
+  // Waar de maat van elke rand komt. Lange, gekozen en gemeten randen eerst; een maat die over een eerdere
+  // heen zou vallen laten we weg (zoals de iOS-app). Zo'n rand kun je nog steeds aantikken, en hij staat in de lijst.
+  const grootte = letter * 0.7;
+  const lengte = (pts: Punt[]) => pts.slice(1).reduce((t, p, i) => t + Math.hypot(p.x - pts[i].x, p.y - pts[i].y), 0);
+  const plekken = new Map<string, { x: number; y: number }>();
+  const bezet: { x: number; y: number; b: number; h: number }[] = [];
+  [...segmenten]
+    .sort((a, c) => Number(c.rand.id === gekozen) - Number(a.rand.id === gekozen)
+      || Number(klasse(c.rand) !== 'gewoon') - Number(klasse(a.rand) !== 'gewoon')
+      || lengte(c.pts) - lengte(a.pts))
+    .forEach(({ rand: r, pts }) => {
+      const m = Math.floor((pts.length - 1) / 2), a = pts[m], e = pts[m + 1];
+      const cx = (a.x + e.x) / 2, cy = (a.y + e.y) / 2;
+      const d = Math.hypot(cx - mx, cy - my) || 1;
+      const x = sx(cx + (cx - mx) / d * letter * 1.1), y = sy(cy + (cy - my) / d * letter * 1.1);
+      const breed = `${r.code} · ${tekst(r)}`.length * grootte * 0.56, hoog = grootte * 1.2;
+      const vak = { x: x - breed / 2, y: y - hoog / 2, b: breed, h: hoog };
+      const raakt = bezet.some(v => vak.x < v.x + v.b && v.x < vak.x + vak.b && vak.y < v.y + v.h && v.y < vak.y + vak.h);
+      if (raakt && r.id !== gekozen) return;
+      bezet.push(vak);
+      plekken.set(r.id, { x, y });
+    });
   return (
     <div className="r360-tekening-kader">
       <svg className="r360-tekening" viewBox={`0 0 ${b} ${h}`} role="img" aria-label="Dakvlak met randen">
@@ -713,19 +735,15 @@ function RandenTekening({ segmenten, achtergrond = [], gekozen, onKies, tekst, k
           const k = gekozen === r.id ? 'r360-lijn--gekozen' : klasse(r) === 'afwijking' ? 'r360-lijn--afwijking'
             : klasse(r) === 'gemeten' ? 'r360-lijn--gemeten' : 'r360-lijn--rand';
           const lijn = 'M' + pts.map(p => `${sx(p.x).toFixed(2)},${sy(p.y).toFixed(2)}`).join('L');
-          // maat bij het midden van de rand
-          const m = Math.floor((pts.length - 1) / 2), a = pts[m], e = pts[m + 1];
-          const cx = (a.x + e.x) / 2, cy = (a.y + e.y) / 2;
-          const d = Math.hypot(cx - mx, cy - my) || 1;
-          const tx = cx + (cx - mx) / d * letter * 1.1, ty = cy + (cy - my) / d * letter * 1.1;
+          const plek = plekken.get(r.id);
           return (
             <g key={r.id} onClick={() => onKies(r)} style={{ cursor: 'pointer' }}>
               <path d={lijn} fill="none" stroke="transparent" strokeWidth={letter * 1.6} />
               <path d={lijn} fill="none" className={k}
                 strokeWidth={letter / (gekozen === r.id ? 2.5 : 5)} strokeLinecap="round" strokeLinejoin="round" />
-              <text x={sx(tx)} y={sy(ty)} textAnchor="middle" dominantBaseline="middle" fontSize={letter * 0.7} className="r360-lijn__tekst">
+              {plek && <text x={plek.x} y={plek.y} textAnchor="middle" dominantBaseline="middle" fontSize={grootte} className="r360-lijn__tekst">
                 {r.code} · {tekst(r)}
-              </text>
+              </text>}
             </g>
           );
         })}

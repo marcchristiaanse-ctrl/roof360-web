@@ -13,7 +13,9 @@ import { bewaarTekening } from '../opslaan';
 import { bagPandVanGebouw, startTekeningUitBag } from '../bagTekening';
 import { startTekeningUitHerkenning } from '../dakherkenning';
 import { useParams } from 'react-router-dom';
-import { DakTekening, oppervlakte, schuinOppervlakte } from '../components/DakTekening';
+import { DakTekening, kleur, LaagKnoppen, LAGEN_BIJ_OPENEN, oppervlakte, schuinOppervlakte, type Lagen } from '../components/DakTekening';
+import { haalPandOpId } from '../bag';
+import type { RDPunt } from '../gegevens';
 import {
   adresRegel, besteVersie, bronNaam, gebouwTitel, haalGebouw, haalTekening, haalVersies,
   type GebouwLink, type MeetLijn, type Tekening, type TekeningVersie,
@@ -50,6 +52,9 @@ export default function Gebouw() {
   const [bagBezig, setBagBezig] = useState(false);
   const [bagFout, setBagFout] = useState<string | null>(null);
   const [herkenBezig, setHerkenBezig] = useState(false);
+  // Lagen in de tekening (zoals iOS): bij openen alleen BAG en Herkend.
+  const [lagen, setLagen] = useState<Lagen>(LAGEN_BIJ_OPENEN);
+  const [bagRingen, setBagRingen] = useState<RDPunt[][]>([]);
 
   useEffect(() => {
     if (!bedrijf) return;
@@ -82,6 +87,22 @@ export default function Gebouw() {
 
   const versie = versies.find(v => v.id === gekozen);
   const b = link?.building;
+
+  // De BAG-omtrek voor de laag "BAG": uit de dakherkenning zelf, anders even bij PDOK opvragen.
+  useEffect(() => {
+    setBagRingen([]);
+    const d = tekening?.detectie;
+    if (!d) return;
+    const eigen = d.bagRings as RDPunt[][] | undefined;
+    if (Array.isArray(eigen) && eigen.length) { setBagRingen(eigen); return; }
+    const pand = versie?.bag_pand_id ?? d.pandID;
+    if (!pand) return;
+    let actief = true;
+    haalPandOpId(pand, { lat: b?.latitude ?? null, lon: b?.longitude ?? null })
+      .then(p => actief && p && setBagRingen(p.vlakken.flat()))
+      .catch(() => undefined);
+    return () => { actief = false; };
+  }, [tekening]);
 
   // Alleen metingen op lijnen die nog in de tekening staan tellen mee (zoals in de iOS-app).
   const delen = tekening?.detectie?.parts ?? [];
@@ -232,10 +253,12 @@ export default function Gebouw() {
                   </>
                 ) : (
                   <>
+                    {tekening?.detectie && <LaagKnoppen lagen={lagen} onWijzig={setLagen} metBag={bagRingen.length > 0} />}
                     <div className="r360-tekening-kader">
                       {!tekening ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
                         : tekening.detectie ? <DakTekening detectie={tekening.detectie} schaal={schaal} dakvlakken={tekening.dakvlakken}
-                            metingen={metingen} gekozen={lijn} onKiesLijn={kiesLijn} waarschuwing={afwijkend.map(x => x.m)} />
+                            metingen={metingen} gekozen={lijn} onKiesLijn={kiesLijn} waarschuwing={afwijkend.map(x => x.m)}
+                            lagen={lagen} bagRingen={bagRingen} />
                         : <p className="r360-leeg">Deze versie heeft geen tekening om te tonen.</p>}
                     </div>
                     {tekening?.detectie && delen.length > 0 && (
@@ -287,13 +310,14 @@ export default function Gebouw() {
                         )}
                       </>
                     )}
-                    {tekening?.detectie?.parts && (
-                      <IonList inset>
-                        {tekening.detectie.parts.map(d => {
+                    {tekening?.detectie?.parts && lagen.herkend && lagen.legenda && (
+                      <IonList inset data-testid="legenda">
+                        {tekening.detectie.parts.map((d, i) => {
                           const schuin = schuinOppervlakte(d, schaal, tekening.dakvlakken);
                           return (
                             <IonItem key={`${d.kind}-${d.number}`}>
                               <IonLabel>
+                                <span className="r360-kleurvak" style={{ background: kleur(d, i) + '5C', borderColor: kleur(d, i) }} />
                                 {naam(d)}
                                 {schuin != null && <p>schuin dak, {Math.round(d.slopeDegrees ?? 0)}°</p>}
                               </IonLabel>
