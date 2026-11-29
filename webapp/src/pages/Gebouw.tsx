@@ -10,6 +10,7 @@ import { lijnen, naam, zelfdeLijn, type Lijn } from '../components/DakTekening';
 import { afwijking, controleerMaat, procent, schaalFactor, TOEGESTANE_AFWIJKING, type Monster } from '../schaal';
 import { leesGetal } from '../components/GetalInvoer';
 import { bewaarTekening } from '../opslaan';
+import { bagPandVanGebouw, startTekeningUitBag } from '../bagTekening';
 import { useParams } from 'react-router-dom';
 import { DakTekening, oppervlakte } from '../components/DakTekening';
 import {
@@ -43,6 +44,10 @@ export default function Gebouw() {
   const [herladen, setHerladen] = useState(0);
   const [fout, setFout] = useState<string | null>(null);
   const [projecten, setProjecten] = useState<Project[]>([]);
+  // Gebouw zonder tekening: het BAG-pand om mee te beginnen (null = geen BAG-pand bekend).
+  const [bagPand, setBagPand] = useState<string | null | undefined>(undefined);
+  const [bagBezig, setBagBezig] = useState(false);
+  const [bagFout, setBagFout] = useState<string | null>(null);
 
   useEffect(() => {
     if (!bedrijf) return;
@@ -52,6 +57,8 @@ export default function Gebouw() {
       .then(([l, v]) => {
         if (!actief) return;
         setLink(l); setVersies(v); setGekozen(besteVersie(v)?.id ?? null);
+        setBagPand(undefined);
+        if (v.length === 0) bagPandVanGebouw(id).then(p => actief && setBagPand(p));
         setGewijzigd(false);
       })
       .then(() => haalProjecten(bedrijf.tenant_id, id).then(p => actief && setProjecten(p)).catch(() => setProjecten([])))
@@ -110,6 +117,15 @@ export default function Gebouw() {
     setMetingen(metingen.map(x => x === m ? { ...x, isDeviationConfirmed: true } : x));
     setGewijzigd(true);
   }
+  async function beginMetBag() {
+    if (!bedrijf || !b || !bagPand) return;
+    setBagBezig(true); setBagFout(null);
+    try {
+      await bewaarTekening(bedrijf.tenant_id, b.id, await startTekeningUitBag(bagPand, { lat: b.latitude, lon: b.longitude }));
+      setHerladen(h => h + 1);
+    } catch (e) { setBagFout((e as Error).message); } finally { setBagBezig(false); }
+  }
+
   async function tekeningOpslaan() {
     if (!bedrijf || !b || !tekening?.detectie || !versie) return;
     setOpslaan('bezig'); setFout(null);
@@ -180,7 +196,19 @@ export default function Gebouw() {
 
                 <div className="r360-section">Daktekening</div>
                 {versies.length === 0 ? (
-                  <Melding tekst="Voor dit gebouw is nog geen daktekening opgeslagen." />
+                  <>
+                    <Melding tekst={bagPand
+                      ? 'Voor dit gebouw is nog geen daktekening. Begin met de omtrek van het pand uit de BAG; daarna kun je dakdelen tekenen en maten invullen.'
+                      : 'Voor dit gebouw is nog geen daktekening opgeslagen.'} />
+                    {bagFout && <Melding tekst={bagFout} />}
+                    {bagPand && (
+                      <div className="r360-form__actions">
+                        <IonButton expand="block" onClick={beginMetBag} disabled={bagBezig} data-testid="begin-bag">
+                          {bagBezig ? <IonSpinner name="crescent" /> : 'Begin met BAG-contour'}
+                        </IonButton>
+                      </div>
+                    )}
+                  </>
                 ) : (
                   <>
                     <div className="r360-tekening-kader">

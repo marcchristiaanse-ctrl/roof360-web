@@ -33,3 +33,12 @@
 .r360-lijn--rand { stroke: #0A1A2E; }
 .r360-tekening__ander { fill: rgba(142, 142, 147, 0.16); stroke: #8E8E93; }
 .r360-tekening__nieuw { fill: rgba(0, 189, 235, 0.3); }
+/* Nieuw gebouw: BAG-kaartje en actierijen */
+.r360-bagkaart { display: block; width: 100%; max-height: 55vh; touch-action: manipulation; }
+.r360-bagkaart__grond { fill: #F2F4F1; }
+.r360-bagkaart__buur { fill: #DADDE0; stroke: #A7ACB1; }
+.r360-bagkaart__pand { fill: rgba(0, 189, 235, 0.22); stroke: #0A7EA4; cursor: pointer; }
+.r360-bagkaart__pand--gekozen { fill: rgba(0, 189, 235, 0.45); stroke: #0A1A2E; }
+.r360-bagkaart__adres { fill: #FF3B30; stroke: #FFFFFF; }
+.r360-form__actions--dicht { margin: 0 0 4px; }
+.r360-actie-icoon { color: #0A7EA4; }
