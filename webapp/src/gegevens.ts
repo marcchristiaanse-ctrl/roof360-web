@@ -63,11 +63,25 @@ export type DakDeel = {
   slopeDegrees?: number;
   // Oppervlak van het schuine dakvlak zelf (van de dakherkenning-server); areaSquareMeters is van bovenaf gezien.
   slopedAreaSquareMeters?: number;
+  // Van de dakherkenning-server (alle velden optioneel, oude tekeningen hebben ze niet):
+  // soort = geen dakbedekking (lichtstraat, of glas/open vide); zekerheid "controleren" = op het dak nakijken.
+  soort?: 'lichtstraat' | 'glas';
+  zekerheid?: 'zeker' | 'controleren';
+  bronnen?: string[];
+  toelichting?: string;
+  maten?: { lengte: number; breedte: number };
+};
+// Welke openbare bronnen de dakherkenning gebruikt heeft (naamsvermelding, alle CC BY 4.0).
+export type HerkenBronnen = {
+  hoogtekaart?: string;
+  bag3d?: { bron: string; jaar?: number };
+  luchtfoto?: { bron: string };
+  nietBereikt?: string[];
 };
 // Een met de hand gemeten lijn op de tekening (zelfde vorm als MeasuredRoofEdge in de iOS-app).
 export type MeetLijn = { start: RDPunt; end: RDPunt; lengthMeters: number; measuredAt: string; isDeviationConfirmed?: boolean };
 // Overige velden van de iOS-app blijven ongewijzigd mee bewaard.
-export type Detectie = { pandID?: string; parts?: DakDeel[]; measuredEdges?: MeetLijn[]; isEdited?: boolean; [veld: string]: unknown };
+export type Detectie = { pandID?: string; parts?: DakDeel[]; measuredEdges?: MeetLijn[]; isEdited?: boolean; bronnen?: HerkenBronnen; [veld: string]: unknown };
 export type DakvlakSamenvatting = { code: string; source: string; detected_part_id?: string | null; area_m2?: number | null };
 
 export const bronNaam: Record<TekeningVersie['source_type'], string> = {

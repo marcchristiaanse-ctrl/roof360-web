@@ -8,6 +8,11 @@ export function naam(d: DakDeel) {
   return eigen || (d.kind === 'roof' ? `Dak ${d.number}` : `Luifel ${d.number}`);
 }
 
+// Korte naam in de tekening, zodat kleine lichtstraten en glasdelen niet onder hun naam verdwijnen.
+export function korteNaam(d: DakDeel) {
+  return naam(d).replace(/^Lichtstraat (\d+)$/, 'LS $1').replace(/^Glas of vide (\d+)$/, 'GV $1');
+}
+
 export function oppervlakte(d: DakDeel, schaal: number, dakvlakken: DakvlakSamenvatting[]): number {
   const id = `${d.kind}-${d.number}`;
   const vlak = dakvlakken.find(v => v.detected_part_id === id && typeof v.area_m2 === 'number');
@@ -50,9 +55,19 @@ export type Lagen = { bag: boolean; herkend: boolean; legenda: boolean; daknumme
 // Zo opent de daktekening, elke keer (zoals iOS): alleen BAG en Herkend; de rest zet je zelf aan.
 export const LAGEN_BIJ_OPENEN: Lagen = { bag: true, herkend: true, legenda: false, daknummers: false, maatvoering: false };
 
+// Lichtstraten en glas krijgen geen dakbedekking: die tellen niet mee in de netto dakbedekking.
+// Oudere herkenningen hebben nog geen soort, maar heten wel "Lichtstraat n".
+export function geenDakbedekking(d: DakDeel): boolean {
+  return d.kind === 'roof' && (d.soort === 'lichtstraat' || d.soort === 'glas' || (!d.soort && /^Lichtstraat \d+$/.test(d.customName?.trim() ?? '')));
+}
+export const nakijken = (d: DakDeel) => d.zekerheid === 'controleren';
+
 // Kleuren van de iOS-app: daken om de beurt teal, blauw, paars, cyaan, indigo, mint; luifels roze.
+// Lichtstraten geel en glas/vide oranje, zodat ze opvallen tussen de daken.
 const PALET = ['#30B0C7', '#007AFF', '#AF52DE', '#32ADE6', '#5856D6', '#00C7BE'];
 export function kleur(d: DakDeel, index: number): string {
+  if (d.soort === 'glas') return '#FF9500';
+  if (geenDakbedekking(d)) return '#FFCC00';
   return d.kind === 'roof' ? PALET[index % PALET.length] : '#FF2D55';
 }
 
@@ -92,7 +107,7 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
   const meting = (l: Lijn) => metingen.find(m => zelfdeLijn(l, m.start, m.end));
   // Waar naam en oppervlakte van een dakdeel staan, zodat de maten daar niet overheen komen.
   const naamVak = (d: DakDeel): Vak => {
-    const b = Math.max(naam(d).length, 6) * letter * 0.6;
+    const b = Math.max(korteNaam(d).length, 6) * letter * 0.6;
     return { x: sx(d.labelPoint.x) - b / 2, y: sy(d.labelPoint.y) - letter, b, h: letter * 2.4 };
   };
 
@@ -131,8 +146,8 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
         return (
           <path key={`${d.kind}-${d.number}`} d={pad(d)} fillRule="evenodd"
             className={anders ? 'r360-tekening__ander' : k ? undefined : d.kind === 'roof' ? 'r360-tekening__dak' : 'r360-tekening__luifel'}
-            fill={k} fillOpacity={k ? 0.18 : undefined} stroke={k} strokeLinejoin="round"
-            strokeWidth={letter / 8} onClick={onKiesDeel ? () => onKiesDeel(d) : undefined} style={onKiesDeel ? { cursor: 'pointer' } : undefined} />
+            fill={k} fillOpacity={k ? (geenDakbedekking(d) ? 0.35 : 0.18) : undefined} stroke={k} strokeLinejoin="round"
+            strokeWidth={letter / 8} strokeDasharray={k && nakijken(d) ? `${letter / 2} ${letter / 3}` : undefined} onClick={onKiesDeel ? () => onKiesDeel(d) : undefined} style={onKiesDeel ? { cursor: 'pointer' } : undefined} />
         );
       })}
       {alleLijnen.map((l, i) => {
@@ -160,7 +175,7 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
         sx={sx} sy={sy} breedte={breedte} hoogte={hoogte} bezet={namen ? delen.map(d => naamVak(d)) : []} gekozen={gekozen} />}
       {herkend && namen && delen.map(d => (
         <g key={`label-${d.kind}-${d.number}`} transform={`translate(${sx(d.labelPoint.x)},${sy(d.labelPoint.y)})`} pointerEvents="none">
-          <text textAnchor="middle" fontSize={letter} className="r360-tekening__naam">{naam(d)}</text>
+          <text textAnchor="middle" fontSize={letter} className="r360-tekening__naam">{korteNaam(d)}</text>
           <text textAnchor="middle" y={letter * 1.15} fontSize={letter * 0.8} className="r360-tekening__maat">
             {Math.round(oppervlakte(d, schaal, dakvlakken))} m²
           </text>
