@@ -13,10 +13,10 @@ import { bewaarTekening } from '../opslaan';
 import { bagPandVanGebouw, startTekeningUitBag } from '../bagTekening';
 import { startTekeningUitHerkenning } from '../dakherkenning';
 import { useParams } from 'react-router-dom';
-import { DakTekening, kleur, LaagKnoppen, LAGEN_BIJ_OPENEN, oppervlakte, schuinOppervlakte, type Lagen } from '../components/DakTekening';
+import { DakTekening, geenDakbedekking, kleur, korteNaam, LaagKnoppen, LAGEN_BIJ_OPENEN, nakijken, oppervlakte, schuinOppervlakte, type Lagen } from '../components/DakTekening';
 import { haalPandOpId } from '../bag';
 import { maakDaktekeningPdf } from '../daktekeningPdf';
-import type { RDPunt } from '../gegevens';
+import type { HerkenBronnen, RDPunt } from '../gegevens';
 import {
   adresRegel, besteVersie, bronNaam, gebouwTitel, haalGebouw, haalTekening, haalVersies,
   type GebouwLink, type MeetLijn, type Tekening, type TekeningVersie,
@@ -121,6 +121,10 @@ export default function Gebouw() {
   const totaal = delen.filter(d => d.kind === 'roof').reduce((t, d) => t + oppervlakte(d, schaal, tekening?.dakvlakken ?? []), 0);
   const totaalSchuin = delen.filter(d => d.kind === 'roof')
     .reduce((t, d) => t + (schuinOppervlakte(d, schaal, tekening?.dakvlakken ?? []) ?? oppervlakte(d, schaal, tekening?.dakvlakken ?? [])), 0);
+  // Lichtstraten en glas: geen dakbedekking, dus van het totaal af (netto dakbedekking).
+  const openingen = delen.filter(geenDakbedekking).reduce((t, d) => t + oppervlakte(d, schaal, tekening?.dakvlakken ?? []), 0);
+  const nogNakijken = delen.filter(nakijken).length;
+  const bronnenRegel = herkendMet(tekening?.detectie?.bronnen);
   // Alleen de BAG-omtrek (nog niet herkend): dan kan de dakherkenning het alsnog doen.
   const alleenBagContour = tekening?.detectie?.source === 'bag_contour' && versie?.source_type === 'auto_detected';
   const pandVanVersie = versie?.bag_pand_id ?? tekening?.detectie?.pandID ?? null;
@@ -143,10 +147,15 @@ export default function Gebouw() {
       const rijen = delen.map(d => {
         const schuin = schuinOppervlakte(d, schaal, dv);
         const boven = oppervlakte(d, schaal, dv);
-        return { naam: naam(d), helling: d.slopeDegrees ? `${Math.round(d.slopeDegrees)}°` : '-', vanBoven: m2(boven), echt: m2(schuin ?? boven) };
+        return { naam: naam(d) + (nakijken(d) ? ' (controleren)' : ''), helling: d.slopeDegrees ? `${Math.round(d.slopeDegrees)}°` : '-', vanBoven: m2(boven), echt: m2(schuin ?? boven) };
       });
       const totalen: [string, string][] = [['Totaal daken, van boven', m2(gewijzigd ? totaal : versie?.total_area_m2 ?? totaal)]];
       if (totaalSchuin > totaal * 1.01) totalen.push(['Totaal echt dakvlak', m2(totaalSchuin)]);
+      if (openingen > 0) {
+        totalen.push(['Min lichtstraten en glas', `- ${m2(openingen)}`]);
+        totalen.push(['Netto dakbedekking', m2(totaalSchuin - openingen)]);
+      }
+      if (bronnenRegel) regels.push(['Herkend met', bronnenRegel]);
       const veilig = titel.replace(/[^\p{L}\p{N} ,.-]+/gu, '').trim().slice(0, 60) || 'gebouw';
       await maakDaktekeningPdf(svg, {
         bedrijf: bedrijf?.tenant_name, adres: titel === adresRegel(b) ? titel : `${titel}\n${adresRegel(b)}`,
@@ -352,8 +361,11 @@ export default function Gebouw() {
                             <IonItem key={`${d.kind}-${d.number}`}>
                               <IonLabel>
                                 <span className="r360-kleurvak" style={{ background: kleur(d, i) + '5C', borderColor: kleur(d, i) }} />
-                                {naam(d)}
+                                {naam(d)}{korteNaam(d) !== naam(d) && <span className="r360-small"> ({korteNaam(d)})</span>}
                                 {schuin != null && <p>schuin dak, {Math.round(d.slopeDegrees ?? 0)}°</p>}
+                                {d.maten && geenDakbedekking(d) && <p>{maat2(d.maten.lengte)} × {maat2(d.maten.breedte)} m, geen dakbedekking</p>}
+                                {nakijken(d) && <IonText className="r360-waarschuwing"><p className="ion-text-wrap">Controleren{d.toelichting ? `: ${d.toelichting}` : ' op het dak'}</p></IonText>}
+                                {!nakijken(d) && d.toelichting && !geenDakbedekking(d) && <p className="ion-text-wrap">{d.toelichting}</p>}
                               </IonLabel>
                               <IonNote slot="end">
                                 {schuin != null
@@ -373,6 +385,30 @@ export default function Gebouw() {
                           <IonItem>
                             <IonLabel className="ion-text-wrap">Totaal echt dakvlak<p>schuine daken op ware grootte</p></IonLabel>
                             <IonNote slot="end" className="r360-row-title">{Math.round(totaalSchuin)} m²</IonNote>
+                          </IonItem>
+                        )}
+                        {openingen > 0 && (
+                          <>
+                            <IonItem>
+                              <IonLabel className="ion-text-wrap">Min lichtstraten en glas<p>daar komt geen dakbedekking</p></IonLabel>
+                              <IonNote slot="end">- {Math.round(openingen)} m²</IonNote>
+                            </IonItem>
+                            <IonItem data-testid="netto">
+                              <IonLabel className="r360-row-title">Netto dakbedekking</IonLabel>
+                              <IonNote slot="end" className="r360-row-title">{Math.round(totaalSchuin - openingen)} m²</IonNote>
+                            </IonItem>
+                          </>
+                        )}
+                        {nogNakijken > 0 && (
+                          <IonItem lines="none">
+                            <IonLabel className="ion-text-wrap r360-waarschuwing">
+                              {nogNakijken === 1 ? '1 deel' : `${nogNakijken} delen`} met een stippellijn: de herkenning twijfelt, controleer op het dak.
+                            </IonLabel>
+                          </IonItem>
+                        )}
+                        {bronnenRegel && (
+                          <IonItem lines="none">
+                            <IonLabel className="ion-text-wrap"><p className="r360-small">Herkend met {bronnenRegel}</p></IonLabel>
                           </IonItem>
                         )}
                       </IonList>
@@ -442,4 +478,15 @@ function Rij({ label, waarde }: { label: string; waarde: string }) {
       <IonNote slot="end" className="r360-waarde">{waarde}</IonNote>
     </IonItem>
   );
+}
+
+const maat2 = (m: number) => m.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+// "AHN hoogtekaart, 3D BAG (meting 2022) en luchtfoto PDOK (alle CC BY 4.0)" voor onder de legenda en in de PDF.
+function herkendMet(b: HerkenBronnen | undefined): string | null {
+  if (!b || (!b.bag3d && !b.luchtfoto)) return null;
+  const namen = ['AHN-hoogtekaart'];
+  if (b.bag3d) namen.push(`3D BAG van TU Delft${b.bag3d.jaar ? ` (meting ${b.bag3d.jaar})` : ''}`);
+  if (b.luchtfoto) namen.push('luchtfoto van PDOK');
+  return `${namen.slice(0, -1).join(', ')} en ${namen[namen.length - 1]} (alle CC BY 4.0)`;
 }
