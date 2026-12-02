@@ -371,7 +371,7 @@ export default function TekeningBewerken() {
                     <button type="button" aria-label="Hele dak" onClick={() => setKijk(passend())}>⤢</button>
                   </div>
                 </div>
-                {foto && <p className="r360-bron">{fotoFout ? 'De luchtfoto kon niet worden geladen (geen internet?).' : LUCHTFOTO_BRON}</p>}
+                {foto && <p className="r360-bron">{fotoFout ? 'De luchtfoto kon niet worden geladen. Controleer je internet of probeer het later opnieuw.' : LUCHTFOTO_BRON}</p>}
 
                 <div className="r360-bewerk__paneel" data-testid="bewerk-paneel">
                   {!deel ? (

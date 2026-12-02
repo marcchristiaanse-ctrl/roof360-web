@@ -128,11 +128,13 @@ function naamPunt(d: DakDeel): RDPunt {
 }
 
 // Luchtfoto van PDOK (Beeldmateriaal Nederland, CC BY 4.0, gratis en zonder sleutel), in RD zodat hij precies
-// onder de tekening past. Ongeveer 8 cm per pixel, maar nooit meer dan 3000 pixels breed.
+// onder de tekening past. Ongeveer 8 cm per pixel, maar nooit meer dan 2500 pixels breed of hoog: dat is het
+// maximum van PDOK (groter geeft "image size too large" en dus geen foto, zoals bij Keilestraat 50 Rotterdam).
 export const LUCHTFOTO_BRON = 'Luchtfoto PDOK (Beeldmateriaal Nederland, CC BY 4.0)';
+const MAX_PIXELS = 2500;
 export type Vak = { minX: number; minY: number; maxX: number; maxY: number };
 export function luchtfotoUrl(v: Vak): string {
-  const cel = Math.max(0.08, (v.maxX - v.minX) / 3000, (v.maxY - v.minY) / 3000);
+  const cel = Math.max(0.08, (v.maxX - v.minX) / MAX_PIXELS, (v.maxY - v.minY) / MAX_PIXELS);
   const breed = Math.round((v.maxX - v.minX) / cel), hoog = Math.round((v.maxY - v.minY) / cel);
   return 'https://service.pdok.nl/hwh/luchtfotorgb/wms/v1_0?service=WMS&version=1.3.0&request=GetMap&layers=Actueel_orthoHR'
     + `&styles=&crs=EPSG:28992&bbox=${v.minX},${v.minY},${v.maxX},${v.maxY}&width=${breed}&height=${hoog}&format=image/jpeg`;
