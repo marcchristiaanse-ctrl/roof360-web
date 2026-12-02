@@ -151,3 +151,19 @@ export function luchtfotoUrl(v: Vak): string {
   return 'https://service.pdok.nl/hwh/luchtfotorgb/wms/v1_0?service=WMS&version=1.3.0&request=GetMap&layers=Actueel_orthoHR'
     + `&styles=&crs=EPSG:28992&bbox=${v.minX},${v.minY},${v.maxX},${v.maxY}&width=${breed}&height=${hoog}&format=image/jpeg`;
 }
+
+/** Een BAG-pand (bijvoorbeeld het tweede deel van een gebouw dat uit twee panden bestaat) toevoegen als nieuw dak.
+ * Het krijgt "controleren", omdat het niet herkend is: alleen de omtrek uit de BAG. */
+export function voegPandToe(delen: DakDeel[], pandId: string, vlakken: RDPunt[][][]): DakDeel[] {
+  const open = (r: RDPunt[]) => (r.length > 1 && afst(r[0], r[r.length - 1]) <= MARGE ? r.slice(0, -1) : r);
+  let nummer = Math.max(0, ...delen.filter(d => d.kind === 'roof').map(d => d.number));
+  const nieuw = vlakken.filter(v => v[0]?.length >= 4).map(v => {
+    const deel: DakDeel = {
+      kind: 'roof', number: ++nummer, rings: v.map(r => open(r).map(q => ({ x: q.x, y: q.y }))),
+      areaSquareMeters: 0, labelPoint: { x: 0, y: 0 }, zekerheid: 'controleren',
+      toelichting: `omtrek van BAG-pand ${pandId}, nog niet herkend`, bronnen: ['bag'],
+    };
+    return bijwerken([], [deel])[0];
+  });
+  return [...delen, ...nieuw];
+}
