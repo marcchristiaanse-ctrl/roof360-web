@@ -25,3 +25,5 @@
 .r360-fotoschuif__knoppen { display: flex; gap: 6px; }
 .r360-fotoschuif__knoppen button { min-width: 44px; height: 36px; border-radius: 8px; border: 0; background: rgba(0, 189, 235, 0.12);
   color: #0A7EA4; font: 600 16px/1 inherit; font-family: inherit; cursor: pointer; }
+.r360-bewerk__buur { fill: rgba(255, 255, 255, 0.18); stroke: #FFFFFF; stroke-width: 1.5; stroke-dasharray: 3 4; cursor: pointer; }
+.r360-bewerk__buur--gekozen { fill: rgba(255, 149, 0, 0.3); stroke: #FF9500; stroke-dasharray: none; stroke-width: 3; }

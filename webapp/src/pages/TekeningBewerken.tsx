@@ -12,9 +12,9 @@ import {
   type DakDeel, type MeetLijn, type RDPunt, type Tekening, type TekeningVersie,
 } from '../gegevens';
 import { bewaarTekening } from '../opslaan';
-import { haalPandOpId } from '../bag';
+import { haalBuren, haalPandOpId, type BagPand } from '../bag';
 import {
-  bijwerken, deelOp, deelOpp, deelWeg, groep, haalWeg, kopie, LUCHTFOTO_BRON, luchtfotoUrl, springNaar, verplaats, voegToe,
+  binnen, bijwerken, deelOp, deelOpp, deelWeg, groep, voegPandToe, haalWeg, kopie, LUCHTFOTO_BRON, luchtfotoUrl, springNaar, verplaats, voegToe,
   type PuntRef, type Vak,
 } from '../bewerken';
 import { useBedrijf } from '../useBedrijf';
@@ -48,6 +48,9 @@ export default function TekeningBewerken() {
   const [foto, setFoto] = useState(true);
   const [fotoFout, setFotoFout] = useState(false);
   const [bagAan, setBagAan] = useState(true);
+  // Andere BAG-panden vlak naast de tekening: soms is een gebouw twee panden en herkent de server er maar één.
+  const [buren, setBuren] = useState<BagPand[]>([]);
+  const [buur, setBuur] = useState<BagPand | null>(null);
   const [bagRingen, setBagRingen] = useState<RDPunt[][]>([]);
   const [fotoSchuif, setFotoSchuif] = useState({ x: 0, y: 0 });
   const [schuifOpen, setSchuifOpen] = useState(false);
@@ -84,15 +87,35 @@ export default function TekeningBewerken() {
   }, [bedrijf?.tenant_id, id]);
 
   // Het vak om het dak (+15 m) bepaalt de luchtfoto en de eerste uitsnede. Eén keer, zodat de foto niet steeds opnieuw laadt.
+  useEffect(() => {
+    const ringen = (tekening?.detectie?.parts ?? []).map(d => d.rings?.[0] ?? []).filter(r => r.length >= 3);
+    if (!ringen.length) return;
+    let actief = true;
+    haalBuren([{ id: tekening?.detectie?.pandID ?? '', status: null, bouwjaar: null, vlakken: ringen.map(r => [r]) }], 40)
+      .then(b => {
+        if (!actief) return;
+        const ps = ringen.flat();
+        const [x0, x1, y0, y1] = [Math.min(...ps.map(q => q.x)), Math.max(...ps.map(q => q.x)), Math.min(...ps.map(q => q.y)), Math.max(...ps.map(q => q.y))];
+        // Alleen panden die tegen de tekening aan liggen (binnen 5 m), groter dan 20 m².
+        setBuren(b.filter(p => {
+          const q = p.vlakken.flat(2);
+          const opp = p.vlakken.reduce((t, v) => t + deelOpp({ rings: v } as DakDeel), 0);
+          return opp > 20 && Math.min(...q.map(a => a.x)) < x1 + 5 && Math.max(...q.map(a => a.x)) > x0 - 5
+            && Math.min(...q.map(a => a.y)) < y1 + 5 && Math.max(...q.map(a => a.y)) > y0 - 5;
+        }));
+      });
+    return () => { actief = false; };
+  }, [tekening]);
+
   const vak = useMemo<Vak | null>(() => {
-    const p = (tekening?.detectie?.parts ?? []).flatMap(d => d.rings?.flat() ?? []);
+    const p = [...(tekening?.detectie?.parts ?? []).flatMap(d => d.rings?.flat() ?? []), ...buren.flatMap(b => b.vlakken.flat(2))];
     if (!p.length) return null;
     const r = (v: number, naarBoven: boolean) => (naarBoven ? Math.ceil(v) : Math.floor(v));
     return {
       minX: r(Math.min(...p.map(q => q.x)) - 15, false), minY: r(Math.min(...p.map(q => q.y)) - 15, false),
       maxX: r(Math.max(...p.map(q => q.x)) + 15, true), maxY: r(Math.max(...p.map(q => q.y)) + 15, true),
     };
-  }, [tekening]);
+  }, [tekening, buren]);
   const passend = (): Kijk | null => vak && { x: vak.minX + 10, y: -vak.maxY + 10, w: vak.maxX - vak.minX - 20, h: vak.maxY - vak.minY - 20 };
   useEffect(() => { setKijk(passend()); }, [vak]);
 
@@ -204,6 +227,8 @@ export default function TekeningBewerken() {
       const p = naarRD(e.clientX, e.clientY);
       const d = p ? deelOp(delen, p) : null;
       setGekozen(d); setPunt(null); setMelding(null);
+      // Geen dakdeel aangetikt: misschien een BAG-pand ernaast dat nog niet in de tekening staat.
+      setBuur(d == null && p && bagAan ? zichtbareBuren.find(b => b.vlakken.some(v => binnen(p, { rings: v } as DakDeel))) ?? null : null);
       if (d != null && d !== gekozen) toonDeel(delen[d]);
     }
     if (s?.soort === 'punt') setSprong(null);
@@ -251,11 +276,22 @@ export default function TekeningBewerken() {
     wijzig(deelWeg(delen, gekozen));
     setGekozen(null); setPunt(null); setMelding(null);
   }
+  function pandToevoegen() {
+    if (!buur) return;
+    const nieuw = voegPandToe(delen, buur.id, buur.vlakken);
+    wijzig(nieuw);
+    setBuur(null); setGekozen(nieuw.length - 1);
+  }
   function deelKlopt() {
     if (gekozen == null) return;
     wijzig(delen.map((d, i) => i === gekozen ? { ...d, zekerheid: 'zeker', toelichting: undefined } : d));
   }
 
+  const zichtbareBuren = buren.filter(b => {
+    const ps = b.vlakken.flat(2);
+    const m = ps.reduce((t, q) => ({ x: t.x + q.x / ps.length, y: t.y + q.y / ps.length }), { x: 0, y: 0 });
+    return deelOp(delen, m) == null; // al (deels) getekend? dan niet meer aanbieden
+  });
   const origineel = useMemo(() => (tekening?.detectie?.parts ?? []).filter(d => d.rings?.[0]?.length >= 3), [tekening]);
   const gewijzigd = JSON.stringify(delen) !== JSON.stringify(origineel);
   // Een verschoven maat die niet meer past bij de getekende lengte wordt op het gebouwscherm vanzelf oranje gemeld.
@@ -339,6 +375,8 @@ export default function TekeningBewerken() {
                     <rect x={vak.minX} y={-vak.maxY} width={vak.maxX - vak.minX} height={vak.maxY - vak.minY} className="r360-bewerk__grond" />
                     {foto && !fotoFout && <image href={luchtfotoUrl(vak)} x={vak.minX + fotoSchuif.x} y={-vak.maxY - fotoSchuif.y}
                       width={vak.maxX - vak.minX} height={vak.maxY - vak.minY} preserveAspectRatio="none" onError={() => setFotoFout(true)} />}
+                    {bagAan && zichtbareBuren.map(b => <path key={b.id} d={pad(b.vlakken.flat())} fillRule="evenodd" vectorEffect="non-scaling-stroke"
+                      className={b === buur ? 'r360-bewerk__buur r360-bewerk__buur--gekozen' : 'r360-bewerk__buur'} />)}
                     {bagAan && bagRingen.map((ring, i) => <path key={i} d={pad([ring])} className="r360-bewerk__bag" vectorEffect="non-scaling-stroke" />)}
                     {delen.map((d, i) => (
                       <path key={i} d={pad(d.rings)} fillRule="evenodd" vectorEffect="non-scaling-stroke"
@@ -380,9 +418,20 @@ export default function TekeningBewerken() {
                 {foto && <p className="r360-bron">{fotoFout ? 'De luchtfoto kon niet worden geladen. Controleer je internet of probeer het later opnieuw.' : LUCHTFOTO_BRON}</p>}
 
                 <div className="r360-bewerk__paneel" data-testid="bewerk-paneel">
-                  {!deel ? (
+                  {buur ? (
+                    <>
+                      <p><b>BAG-pand {buur.id}</b>{buur.bouwjaar ? ` · bouwjaar ${buur.bouwjaar}` : ''} · {Math.round(buur.vlakken.reduce((t, v) => t + deelOpp({ rings: v } as DakDeel), 0))} m²</p>
+                      <p className="r360-small">Dit pand staat nog niet in de tekening. Hoort het bij dit gebouw, voeg het dan toe als dak.
+                        Je krijgt de omtrek uit de BAG; pas de hoeken daarna aan op de foto.</p>
+                      <div className="r360-bewerk__acties">
+                        <IonButton size="small" onClick={pandToevoegen} data-testid="pand-toevoegen">Toevoegen als dak</IonButton>
+                        <IonButton size="small" fill="clear" onClick={() => setBuur(null)}>Annuleren</IonButton>
+                      </div>
+                    </>
+                  ) : !deel ? (
                     <p>Tik op een dakdeel. Sleep dan de blauwe punten naar de echte dakrand op de foto. Met <b>+</b> midden op een lijn
-                      maak je een extra hoek. Zoom in met twee vingers of met de knoppen.</p>
+                      maak je een extra hoek. Zoom in met twee vingers of met de knoppen.
+                      {zichtbareBuren.length > 0 && <> Grijze vlakken zijn BAG-panden ernaast: tik erop om er een dak bij te maken.</>}</p>
                   ) : (
                     <>
                       <p><b>{naam(deel)}</b> · {Math.round(deelOpp(deel))} m²
