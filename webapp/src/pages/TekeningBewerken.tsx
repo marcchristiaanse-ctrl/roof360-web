@@ -14,7 +14,7 @@ import {
 import { bewaarTekening } from '../opslaan';
 import { haalPandOpId } from '../bag';
 import {
-  bijwerken, deelOp, deelOpp, groep, haalWeg, kopie, LUCHTFOTO_BRON, luchtfotoUrl, springNaar, verplaats, voegToe,
+  bijwerken, deelOp, deelOpp, deelWeg, groep, haalWeg, kopie, LUCHTFOTO_BRON, luchtfotoUrl, springNaar, verplaats, voegToe,
   type PuntRef, type Vak,
 } from '../bewerken';
 import { useBedrijf } from '../useBedrijf';
@@ -245,6 +245,12 @@ export default function TekeningBewerken() {
     if (!nieuw) { setMelding('Dit punt kan niet weg: een dakdeel heeft minstens 3 hoeken nodig.'); return; }
     wijzig(nieuw); setPunt(null); setMelding(null);
   }
+  // Een deel dat er niet hoort (bijvoorbeeld een koelunit die als lichtstraat is herkend) helemaal weghalen.
+  function deelWeghalen() {
+    if (gekozen == null) return;
+    wijzig(deelWeg(delen, gekozen));
+    setGekozen(null); setPunt(null); setMelding(null);
+  }
   function deelKlopt() {
     if (gekozen == null) return;
     wijzig(delen.map((d, i) => i === gekozen ? { ...d, zekerheid: 'zeker', toelichting: undefined } : d));
@@ -385,6 +391,7 @@ export default function TekeningBewerken() {
                       <div className="r360-bewerk__acties">
                         {punt && <IonButton size="small" fill="outline" color="danger" onClick={puntWeg} data-testid="punt-weg">Punt weghalen</IonButton>}
                         {nakijken(deel) && <IonButton size="small" fill="outline" onClick={deelKlopt} data-testid="deel-klopt">Dit deel klopt</IonButton>}
+                        <IonButton size="small" fill="outline" color="danger" onClick={deelWeghalen} data-testid="deel-weg">Deel weghalen</IonButton>
                         <IonButton size="small" fill="clear" onClick={() => { setGekozen(null); setPunt(null); }}>Klaar met dit deel</IonButton>
                       </div>
                     </>

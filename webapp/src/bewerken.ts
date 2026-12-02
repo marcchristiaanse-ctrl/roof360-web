@@ -54,6 +54,18 @@ export function haalWeg(delen: DakDeel[], p: RDPunt): DakDeel[] | null {
   return kan ? nieuw : null;
 }
 
+/** Een deel weghalen. Was het een gat in een ander deel (zoals een lichtstraat in een dak), dan verdwijnt dat gat
+ * ook, zodat het dak eromheen weer dicht is. */
+export function deelWeg(delen: DakDeel[], index: number): DakDeel[] {
+  const weg = delen[index];
+  const buiten = weg.rings[0] ?? [];
+  const zelfde = (ring: RDPunt[]) => ring.length === buiten.length && ring.every(q => buiten.some(p => afst(p, q) <= MARGE));
+  return delen.filter((_, i) => i !== index).map(d => {
+    const rings = d.rings.filter((ring, r) => r === 0 || !zelfde(ring));
+    return rings.length === d.rings.length ? d : { ...d, rings };
+  });
+}
+
 /** Waar je punt naartoe springt: een hoek in de buurt, anders een lijn in de buurt, anders waar je vinger is. */
 export function springNaar(p: RDPunt, hoeken: RDPunt[], lijnen: [RDPunt, RDPunt][], straal: number):
   { punt: RDPunt; soort: 'hoek' | 'lijn' | null } {
