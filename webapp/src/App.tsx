@@ -9,6 +9,7 @@ import Binnenkort from './pages/Binnenkort';
 import Account from './pages/Account';
 import Gebouwen from './pages/Gebouwen';
 import Gebouw from './pages/Gebouw';
+import TekeningBewerken from './pages/TekeningBewerken';
 import BagZoeken from './pages/BagZoeken';
 import NieuwGebouw from './pages/NieuwGebouw';
 import Projecten from './pages/Projecten';
@@ -46,6 +47,7 @@ export default function App() {
           <Route exact path="/account" component={Account} />
           <Route exact path="/gebouwen" component={Gebouwen} />
           <Route exact path="/gebouwen/:id" component={Gebouw} />
+          <Route exact path="/gebouwen/:id/aanpassen" component={TekeningBewerken} />
           <Route exact path="/gebouw-toevoegen/bag" component={BagZoeken} />
           <Route exact path="/gebouw-toevoegen/handmatig" component={NieuwGebouw} />
           <Route exact path="/projecten" component={Projecten} />
