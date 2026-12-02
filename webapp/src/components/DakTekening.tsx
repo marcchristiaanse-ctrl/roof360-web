@@ -78,12 +78,13 @@ type Vak = { x: number; y: number; b: number; h: number };
 const raakt = (a: Vak, b: Vak, marge: number) =>
   a.x - marge < b.x + b.b && b.x - marge < a.x + a.b && a.y - marge < b.y + b.h && b.y - marge < a.y + a.h;
 
-export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekozen, onKiesLijn, waarschuwing = [], onKiesDeel, gebruikt = [], onTik, tekenPunten, lagen, bagRingen = [] }: {
+export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekozen, onKiesLijn, waarschuwing = [], onKiesDeel, gebruikt = [], onTik, tekenPunten, lagen, bagRingen = [], opSchaal }: {
   detectie: Detectie; schaal: number; dakvlakken: DakvlakSamenvatting[];
   metingen?: MeetLijn[]; gekozen?: Lijn | null; onKiesLijn?: (l: Lijn) => void; waarschuwing?: MeetLijn[];
   onKiesDeel?: (d: DakDeel) => void; gebruikt?: string[]; // delen aantikken; gebruikt = al overgenomen (grijs)
   onTik?: (p: RDPunt) => void; tekenPunten?: RDPunt[];   // zelf tekenen: tik = hoekpunt (springt naar hoeken en lijnen)
   lagen?: Lagen; bagRingen?: RDPunt[][];                  // met lagen: kleuren, BAG-omtrek, maatvoering zoals iOS
+  opSchaal?: boolean;                                     // false: alleen gemeten lijnen zijn precies (plaatselijk rekken)
 }) {
   const delen = (detectie.parts ?? []).filter(d => d.rings?.[0]?.length >= 3);
   if (delen.length === 0) return <p className="r360-leeg">Deze tekening heeft geen dakdelen.</p>;
@@ -171,7 +172,7 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
           </g>
         );
       })}
-      {lagen?.maatvoering && <Maatvoering lijnen={alleLijnen} metingen={metingen} schaal={schaal} letter={letter}
+      {lagen?.maatvoering && <Maatvoering lijnen={alleLijnen} metingen={metingen} schaal={schaal} letter={letter} opSchaal={opSchaal}
         sx={sx} sy={sy} breedte={breedte} hoogte={hoogte} bezet={namen ? delen.map(d => naamVak(d)) : []} gekozen={gekozen} />}
       {herkend && namen && delen.map(d => (
         <g key={`label-${d.kind}-${d.number}`} transform={`translate(${sx(d.labelPoint.x)},${sy(d.labelPoint.y)})`} pointerEvents="none">
@@ -195,11 +196,12 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
 // Lengte bij elke lijn die lang genoeg is (zoals iOS): gemeten lijnen vet en groen met een vinkje,
 // berekende lijnen met "≈" zolang er nog geen maat is ingevuld. Gemeten lijnen eerst; een maat die over
 // een eerdere heen zou vallen of buiten beeld valt, laten we weg.
-function Maatvoering({ lijnen: alle, metingen, schaal, letter, sx, sy, breedte, hoogte, bezet, gekozen }: {
-  lijnen: Lijn[]; metingen: MeetLijn[]; schaal: number; letter: number;
+function Maatvoering({ lijnen: alle, metingen, schaal, letter, sx, sy, breedte, hoogte, bezet, gekozen, opSchaal }: {
+  lijnen: Lijn[]; metingen: MeetLijn[]; schaal: number; letter: number; opSchaal?: boolean;
   sx: (x: number) => number; sy: (y: number) => number; breedte: number; hoogte: number; bezet: Vak[]; gekozen?: Lijn | null;
 }) {
-  const metSchaal = metingen.some(m => alle.some(l => zelfdeLijn(l, m.start, m.end)));
+  // Met één schaal zijn na een maat alle lijnen op schaal; bij plaatselijk rekken alleen de gemeten lijnen.
+  const metSchaal = opSchaal ?? metingen.some(m => alle.some(l => zelfdeLijn(l, m.start, m.end)));
   const grootte = letter * 0.78;
   const bezetVakken = [...bezet];
   const items = alle

@@ -1,5 +1,6 @@
 // Eén gebouw: adres, daktekening en de versies ervan.
-// Op de tekening kun je een lijn aantikken en de echte maat invullen: dan schaalt alles mee.
+// Op de tekening kun je een lijn aantikken en de echte maat invullen: die lijn krijgt precies die lengte en de
+// tekening rekt daar plaatselijk mee (rekken.ts). De rest van het gebouw blijft staan.
 import {
   IonBackButton, IonButtons, IonContent, IonHeader, IonItem, IonLabel, IonList, IonNote,
   IonPage, IonSpinner, IonTitle, IonToolbar, IonButton, useIonViewWillEnter,
@@ -7,7 +8,8 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { IonInput, IonText } from '@ionic/react';
 import { lijnen, naam, zelfdeLijn, type Lijn } from '../components/DakTekening';
-import { afwijking, controleerMaat, procent, schaalFactor, TOEGESTANE_AFWIJKING, type Monster } from '../schaal';
+import { controleerMaat, TOEGESTANE_AFWIJKING } from '../schaal';
+import { rekken } from '../rekken';
 import { leesGetal } from '../components/GetalInvoer';
 import { bewaarTekening } from '../opslaan';
 import { bagPandVanGebouw, startTekeningUitBag } from '../bagTekening';
@@ -111,16 +113,22 @@ export default function Gebouw() {
     return () => { actief = false; };
   }, [tekening]);
 
-  // Alleen metingen op lijnen die nog in de tekening staan tellen mee (zoals in de iOS-app).
-  const delen = tekening?.detectie?.parts ?? [];
+  // De herkende tekening staat in echte meters. Elke ingevulde maat rekt de tekening daar plaatselijk op
+  // (geen schaal meer voor het hele gebouw). Metingen bewaren we met de punten van de tekening zoals die was.
+  const origineel = useMemo(() => tekening?.detectie?.parts ?? [], [tekening]);
+  const gerekt = useMemo(() => rekken(origineel, metingen), [origineel, metingen]);
+  const delen = gerekt.delen;
+  const schaal = 1;
   const alleLijnen = useMemo(() => lijnen(delen), [delen]);
+  // Alleen metingen op lijnen die nog in de tekening staan tellen mee (zoals in de iOS-app).
   const actief = metingen
-    .map(m => ({ m, l: alleLijnen.find(l => zelfdeLijn(l, m.start, m.end)) }))
+    .map(m => ({ m, l: alleLijnen.find(l => zelfdeLijn(l, gerekt.naar(m.start), gerekt.naar(m.end))) }))
     .filter((x): x is { m: MeetLijn; l: Lijn } => !!x.l);
-  const monster = (x: { m: MeetLijn; l: Lijn }): Monster => ({ gemeten: x.m.lengthMeters, getekend: x.l.lengte });
-  const schaal = actief.length ? schaalFactor(actief.map(monster)) : (versie?.scale_factor ?? 1);
-  const afwijkend = actief.filter(x => !x.m.isDeviationConfirmed && afwijking(monster(x), schaal) > TOEGESTANE_AFWIJKING);
-  const lijnMeting = lijn ? metingen.find(m => zelfdeLijn(lijn, m.start, m.end)) : undefined;
+  const opTekening = (m: MeetLijn): MeetLijn => ({ ...m, start: gerekt.naar(m.start), end: gerekt.naar(m.end) });
+  // Past een maat niet (twee maten die elkaar tegenspreken), dan waarschuwen.
+  const verschil = (x: { m: MeetLijn; l: Lijn }) => Math.abs(x.l.lengte - x.m.lengthMeters) / x.m.lengthMeters;
+  const afwijkend = actief.filter(x => !x.m.isDeviationConfirmed && verschil(x) > TOEGESTANE_AFWIJKING);
+  const lijnMeting = lijn ? metingen.find(m => zelfdeLijn(lijn, gerekt.naar(m.start), gerekt.naar(m.end))) : undefined;
   const totaal = delen.filter(d => d.kind === 'roof').reduce((t, d) => t + oppervlakte(d, schaal, tekening?.dakvlakken ?? []), 0);
   const totaalSchuin = delen.filter(d => d.kind === 'roof')
     .reduce((t, d) => t + (schuinOppervlakte(d, schaal, tekening?.dakvlakken ?? []) ?? oppervlakte(d, schaal, tekening?.dakvlakken ?? [])), 0);
@@ -145,7 +153,7 @@ export default function Gebouw() {
         ['Roof360-code', b.roof360_building_id],
         ...(versie?.bag_pand_id ? [['BAG-pand', versie.bag_pand_id] as [string, string]] : []),
         ...(versie ? [['Tekening', `versie ${versie.version_number} · ${bronNaam[versie.source_type]} · ${datum(versie.created_at)}`] as [string, string]] : []),
-        ['Schaal', actief.length ? `uit ${actief.length} ${actief.length === 1 ? 'ingemeten maat' : 'ingemeten maten'}` : 'nog geen maat ingemeten (lengtes uit de tekening)'],
+        ['Maten', actief.length ? `${actief.length} ${actief.length === 1 ? 'maat' : 'maten'} ingemeten, tekening daar op maat gebracht` : 'nog geen maat ingemeten (lengtes uit de tekening)'],
       ];
       const rijen = delen.map(d => {
         const schuin = schuinOppervlakte(d, schaal, dv);
@@ -169,7 +177,7 @@ export default function Gebouw() {
 
   function kiesLijn(l: Lijn) {
     setLijn(l); setMaatFout(null); setOpslaan(null);
-    const m = metingen.find(x => zelfdeLijn(l, x.start, x.end));
+    const m = metingen.find(x => zelfdeLijn(l, gerekt.naar(x.start), gerekt.naar(x.end)));
     setMaat(m ? String(m.lengthMeters).replace('.', ',') : '');
   }
   function maatZetten() {
@@ -177,14 +185,14 @@ export default function Gebouw() {
     const g = leesGetal(maat);
     const f = controleerMaat(g, lijn.lengte);
     if (f) { setMaatFout(f); return; }
-    const oud = metingen.find(x => zelfdeLijn(lijn, x.start, x.end));
+    const oud = metingen.find(x => zelfdeLijn(lijn, gerekt.naar(x.start), gerekt.naar(x.end)));
     setMetingen([...metingen.filter(x => x !== oud),
-      { start: lijn.start, end: lijn.end, lengthMeters: g!, measuredAt: oud?.measuredAt ?? new Date().toISOString(), isDeviationConfirmed: false }]);
+      { start: gerekt.terug(lijn.start), end: gerekt.terug(lijn.end), lengthMeters: g!, measuredAt: oud?.measuredAt ?? new Date().toISOString(), isDeviationConfirmed: false }]);
     setGewijzigd(true); setLijn(null); setMaat(''); setMaatFout(null);
   }
   function maatWissen() {
     if (!lijn) return;
-    setMetingen(metingen.filter(x => !zelfdeLijn(lijn, x.start, x.end)));
+    setMetingen(metingen.filter(x => !zelfdeLijn(lijn, gerekt.naar(x.start), gerekt.naar(x.end))));
     setGewijzigd(true); setLijn(null); setMaat('');
   }
   function bevestig(m: MeetLijn) {
@@ -214,7 +222,9 @@ export default function Gebouw() {
     if (!bedrijf || !b || !tekening?.detectie || !versie) return;
     setOpslaan('bezig'); setFout(null);
     try {
-      const detectie = { ...tekening.detectie, measuredEdges: metingen };
+      // De opgerekte tekening bewaren, met de maten op de nieuwe punten. Opnieuw rekken verandert dan niets meer;
+      // de eerste herkenning blijft in original_detection_json.
+      const detectie = { ...tekening.detectie, parts: delen, measuredEdges: metingen.map(opTekening) };
       await bewaarTekening(bedrijf.tenant_id, b.id, {
         source_type: versie.source_type === 'measured' ? 'measured' : metingen.length || detectie.isEdited ? 'corrected' : versie.source_type,
         source_app: 'measure_web',
@@ -302,15 +312,15 @@ export default function Gebouw() {
                     {tekening?.detectie && <LaagKnoppen lagen={lagen} onWijzig={setLagen} metBag={bagRingen.length > 0} />}
                     <div className="r360-tekening-kader" ref={kader}>
                       {!tekening ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
-                        : tekening.detectie ? <DakTekening detectie={tekening.detectie} schaal={schaal} dakvlakken={tekening.dakvlakken}
-                            metingen={metingen} gekozen={lijn} onKiesLijn={kiesLijn} waarschuwing={afwijkend.map(x => x.m)}
+                        : tekening.detectie ? <DakTekening detectie={{ ...tekening.detectie, parts: delen }} schaal={schaal} dakvlakken={tekening.dakvlakken}
+                            metingen={metingen.map(opTekening)} gekozen={lijn} onKiesLijn={kiesLijn} waarschuwing={afwijkend.map(x => opTekening(x.m))} opSchaal={false}
                             lagen={lagen} bagRingen={bagRingen} />
                         : <p className="r360-leeg">Deze versie heeft geen tekening om te tonen.</p>}
                     </div>
                     {tekening?.detectie && delen.length > 0 && (
                       <>
                         <p className="r360-uitleg">
-                          {lijn ? 'Vul de echte lengte van de blauwe lijn in.' : 'Tik op een lijn in de tekening en vul de echte maat in. Alle andere lijnen en oppervlaktes schalen dan mee.'}
+                          {lijn ? 'Vul de echte lengte van de blauwe lijn in.' : 'Tik op een lijn in de tekening en vul de echte maat in. Die lijn krijgt precies die lengte; lijnen die eraan vastzitten rekken mee, de rest blijft staan.'}
                         </p>
                         {lijn && (
                           <IonList inset>
@@ -333,15 +343,14 @@ export default function Gebouw() {
                         )}
                         <IonList inset>
                           <IonItem>
-                            <IonLabel>Schaal</IonLabel>
-                            <IonNote slot="end">{actief.length === 0 ? 'Nog geen maat ingevuld'
-                              : `${schaal.toLocaleString('nl-NL', { maximumFractionDigits: 4 })} · uit ${actief.length} ${actief.length === 1 ? 'maat' : 'maten'}`}</IonNote>
+                            <IonLabel>Ingemeten maten</IonLabel>
+                            <IonNote slot="end">{actief.length === 0 ? 'Nog geen maat ingevuld' : `${actief.length} ${actief.length === 1 ? 'maat' : 'maten'}, tekening op maat`}</IonNote>
                           </IonItem>
                           {afwijkend.map(x => (
                             <IonItem key={x.m.start.x + ',' + x.m.start.y}>
                               <IonLabel className="ion-text-wrap">
-                                <IonText className="r360-waarschuwing"><p>Deze maat ({x.m.lengthMeters.toLocaleString('nl-NL')} m) wijkt {procent(afwijking(monster(x), schaal))} af van de schaal
-                                  (verwacht {(x.l.lengte * schaal).toLocaleString('nl-NL', { maximumFractionDigits: 2 })} m). Controleer de lijn en de maat.</p></IonText>
+                                <IonText className="r360-waarschuwing"><p>Deze maat ({x.m.lengthMeters.toLocaleString('nl-NL')} m) past niet bij de andere maten: de lijn
+                                  wordt {x.l.lengte.toLocaleString('nl-NL', { maximumFractionDigits: 2 })} m. Controleer de lijn en de maten.</p></IonText>
                               </IonLabel>
                               <IonButton slot="end" size="small" fill="outline" onClick={() => bevestig(x.m)}>Klopt</IonButton>
                             </IonItem>
