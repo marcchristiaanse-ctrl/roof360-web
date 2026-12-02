@@ -2,7 +2,7 @@
 // Op de tekening kun je een lijn aantikken en de echte maat invullen: dan schaalt alles mee.
 import {
   IonBackButton, IonButtons, IonContent, IonHeader, IonItem, IonLabel, IonList, IonNote,
-  IonPage, IonSpinner, IonTitle, IonToolbar, IonButton,
+  IonPage, IonSpinner, IonTitle, IonToolbar, IonButton, useIonViewWillEnter,
 } from '@ionic/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { IonInput, IonText } from '@ionic/react';
@@ -59,6 +59,9 @@ export default function Gebouw() {
   const kader = useRef<HTMLDivElement>(null);
   const [pdfBezig, setPdfBezig] = useState(false);
   const [pdfFout, setPdfFout] = useState<string | null>(null);
+  // Terug van "Tekening aanpassen": opnieuw laden, zodat de nieuwe versie er staat.
+  const eerder = useRef(false);
+  useIonViewWillEnter(() => { if (eerder.current) setHerladen(h => h + 1); eerder.current = true; });
 
   useEffect(() => {
     if (!bedrijf) return;
@@ -414,6 +417,16 @@ export default function Gebouw() {
                       </IonList>
                     )}
 
+                    {tekening?.detectie && delen.length > 0 && !alleenBagContour && (
+                      <>
+                        <div className="r360-form__actions">
+                          <IonButton expand="block" fill="outline" routerLink={`/gebouwen/${b.id}/aanpassen?versie=${gekozen}`} data-testid="tekening-aanpassen">
+                            Tekening aanpassen op luchtfoto
+                          </IonButton>
+                        </div>
+                        <p className="r360-uitleg">Sleep de hoeken van een dakdeel naar de echte dakrand op de luchtfoto. Wordt een nieuwe versie.</p>
+                      </>
+                    )}
                     {tekening?.detectie && delen.length > 0 && (
                       <>
                         {pdfFout && <Melding tekst={pdfFout} />}
