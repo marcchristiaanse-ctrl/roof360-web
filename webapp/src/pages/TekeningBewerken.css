@@ -1,0 +1,29 @@
+/* Daktekening aanpassen op de luchtfoto */
+.r360-bewerk-kader { position: relative; margin: 6px 16px 0; border-radius: 10px; overflow: hidden; background: #DADDE0; }
+.r360-bewerk { display: block; width: 100%; height: 62vh; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.r360-bewerk__grond { fill: #E9ECEA; }
+.r360-bewerk__bag { fill: none; stroke: #FF9500; stroke-width: 1.5; }
+.r360-bewerk__deel { fill: rgba(0, 189, 235, 0.12); stroke: #FFFFFF; stroke-width: 1.5; stroke-linejoin: round; }
+.r360-bewerk__deel--luifel { fill: rgba(255, 45, 85, 0.12); }
+.r360-bewerk__deel--nakijken { stroke: #FFE14D; stroke-dasharray: 5 4; }
+.r360-bewerk__deel--gekozen { fill: rgba(0, 189, 235, 0.22); stroke: #00BDEB; stroke-width: 3; stroke-dasharray: none; }
+.r360-bewerk__naam { fill: #FFFFFF; font-weight: 700; paint-order: stroke; stroke: rgba(10, 26, 46, 0.75); stroke-width: 3px; }
+.r360-bewerk__punt { fill: #FFFFFF; stroke: #00BDEB; stroke-width: 3; cursor: move; }
+.r360-bewerk__punt--actief { fill: #00BDEB; stroke: #FFFFFF; }
+.r360-bewerk__midden circle { fill: rgba(10, 26, 46, 0.6); cursor: copy; }
+.r360-bewerk__midden path { stroke: #FFFFFF; stroke-width: 2; pointer-events: none; }
+.r360-bewerk__sprong { fill: none; stroke: #34C759; stroke-width: 2.5; }
+.r360-bewerk__zoom { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.r360-bewerk__zoom button { width: 40px; height: 40px; border-radius: 10px; border: 0; background: rgba(255, 255, 255, 0.92);
+  color: #0A1A2E; font: 600 20px/1 inherit; font-family: inherit; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); cursor: pointer; }
+.r360-bewerk__paneel { margin: 10px 16px 0; padding: 12px 14px; background: #FFFFFF; border-radius: 10px; font-size: 15px; line-height: 1.4; color: #0A1A2E; }
+.r360-bewerk__paneel p { margin: 0 0 6px; }
+.r360-bewerk__acties { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.r360-bron { margin: 4px 20px 0; font-size: 11px; color: rgba(60, 60, 67, 0.6); }
+.r360-fotoschuif { margin: 6px 16px 0; padding: 10px 12px; background: #FFFFFF; border-radius: 10px; font-size: 13px; color: #0A1A2E;
+  display: flex; flex-direction: column; gap: 8px; }
+.r360-fotoschuif__knoppen { display: flex; gap: 6px; }
+.r360-fotoschuif__knoppen button { min-width: 44px; height: 36px; border-radius: 8px; border: 0; background: rgba(0, 189, 235, 0.12);
+  color: #0A7EA4; font: 600 16px/1 inherit; font-family: inherit; cursor: pointer; }
+.r360-bewerk__buur { fill: rgba(255, 255, 255, 0.18); stroke: #FFFFFF; stroke-width: 1.5; stroke-dasharray: 3 4; cursor: pointer; }
+.r360-bewerk__buur--gekozen { fill: rgba(255, 149, 0, 0.3); stroke: #FF9500; stroke-dasharray: none; stroke-width: 3; }

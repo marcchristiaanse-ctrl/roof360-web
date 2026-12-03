@@ -1,17 +1,24 @@
 // Eén gebouw: adres, daktekening en de versies ervan.
-// Op de tekening kun je een lijn aantikken en de echte maat invullen: dan schaalt alles mee.
+// Op de tekening kun je een lijn aantikken en de echte maat invullen: die lijn krijgt precies die lengte en de
+// tekening rekt daar plaatselijk mee (rekken.ts). De rest van het gebouw blijft staan.
 import {
   IonBackButton, IonButtons, IonContent, IonHeader, IonItem, IonLabel, IonList, IonNote,
-  IonPage, IonSpinner, IonTitle, IonToolbar, IonButton,
+  IonPage, IonSpinner, IonTitle, IonToolbar, IonButton, useIonViewWillEnter,
 } from '@ionic/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { IonInput, IonText } from '@ionic/react';
 import { lijnen, naam, zelfdeLijn, type Lijn } from '../components/DakTekening';
-import { afwijking, controleerMaat, procent, schaalFactor, TOEGESTANE_AFWIJKING, type Monster } from '../schaal';
+import { controleerMaat, TOEGESTANE_AFWIJKING } from '../schaal';
+import { rekken } from '../rekken';
 import { leesGetal } from '../components/GetalInvoer';
 import { bewaarTekening } from '../opslaan';
+import { bagPandVanGebouw, startTekeningUitBag } from '../bagTekening';
+import { startTekeningUitHerkenning } from '../dakherkenning';
 import { useParams } from 'react-router-dom';
-import { DakTekening, oppervlakte } from '../components/DakTekening';
+import { DakTekening, geenDakbedekking, kleur, korteNaam, LaagKnoppen, LAGEN_BIJ_OPENEN, nakijken, oppervlakte, schuinOppervlakte, type Lagen } from '../components/DakTekening';
+import { haalPandOpId } from '../bag';
+import { maakDaktekeningPdf } from '../daktekeningPdf';
+import type { HerkenBronnen, RDPunt } from '../gegevens';
 import {
   adresRegel, besteVersie, bronNaam, gebouwTitel, haalGebouw, haalTekening, haalVersies,
   type GebouwLink, type MeetLijn, type Tekening, type TekeningVersie,
@@ -22,9 +29,10 @@ import { datumKort } from './Projecten';
 import { Melding, NietIngelogd } from './Gebouwen';
 import './Account.css';
 import './Gebouwen.css';
+import { locale } from '../taal';
 
 const datum = (iso: string) =>
-  new Date(iso).toLocaleString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  new Date(iso).toLocaleString(locale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export default function Gebouw() {
   const { id } = useParams<{ id: string }>();
@@ -43,6 +51,20 @@ export default function Gebouw() {
   const [herladen, setHerladen] = useState(0);
   const [fout, setFout] = useState<string | null>(null);
   const [projecten, setProjecten] = useState<Project[]>([]);
+  // Gebouw zonder tekening: het BAG-pand om mee te beginnen (null = geen BAG-pand bekend).
+  const [bagPand, setBagPand] = useState<string | null | undefined>(undefined);
+  const [bagBezig, setBagBezig] = useState(false);
+  const [bagFout, setBagFout] = useState<string | null>(null);
+  const [herkenBezig, setHerkenBezig] = useState(false);
+  // Lagen in de tekening (zoals iOS): bij openen alleen BAG en Herkend.
+  const [lagen, setLagen] = useState<Lagen>(LAGEN_BIJ_OPENEN);
+  const [bagRingen, setBagRingen] = useState<RDPunt[][]>([]);
+  const kader = useRef<HTMLDivElement>(null);
+  const [pdfBezig, setPdfBezig] = useState(false);
+  const [pdfFout, setPdfFout] = useState<string | null>(null);
+  // Terug van "Tekening aanpassen": opnieuw laden, zodat de nieuwe versie er staat.
+  const eerder = useRef(false);
+  useIonViewWillEnter(() => { if (eerder.current) setHerladen(h => h + 1); eerder.current = true; });
 
   useEffect(() => {
     if (!bedrijf) return;
@@ -52,6 +74,8 @@ export default function Gebouw() {
       .then(([l, v]) => {
         if (!actief) return;
         setLink(l); setVersies(v); setGekozen(besteVersie(v)?.id ?? null);
+        setBagPand(undefined);
+        if (v.length === 0) bagPandVanGebouw(id).then(p => actief && setBagPand(p));
         setGewijzigd(false);
       })
       .then(() => haalProjecten(bedrijf.tenant_id, id).then(p => actief && setProjecten(p)).catch(() => setProjecten([])))
@@ -74,21 +98,87 @@ export default function Gebouw() {
   const versie = versies.find(v => v.id === gekozen);
   const b = link?.building;
 
-  // Alleen metingen op lijnen die nog in de tekening staan tellen mee (zoals in de iOS-app).
-  const delen = tekening?.detectie?.parts ?? [];
+  // De BAG-omtrek voor de laag "BAG": uit de dakherkenning zelf, anders even bij PDOK opvragen.
+  useEffect(() => {
+    setBagRingen([]);
+    const d = tekening?.detectie;
+    if (!d) return;
+    const eigen = d.bagRings as RDPunt[][] | undefined;
+    if (Array.isArray(eigen) && eigen.length) { setBagRingen(eigen); return; }
+    const pand = versie?.bag_pand_id ?? d.pandID;
+    if (!pand) return;
+    let actief = true;
+    haalPandOpId(pand, { lat: b?.latitude ?? null, lon: b?.longitude ?? null })
+      .then(p => actief && p && setBagRingen(p.vlakken.flat()))
+      .catch(() => undefined);
+    return () => { actief = false; };
+  }, [tekening]);
+
+  // De herkende tekening staat in echte meters. Elke ingevulde maat rekt de tekening daar plaatselijk op
+  // (geen schaal meer voor het hele gebouw). Metingen bewaren we met de punten van de tekening zoals die was.
+  const origineel = useMemo(() => tekening?.detectie?.parts ?? [], [tekening]);
+  const gerekt = useMemo(() => rekken(origineel, metingen), [origineel, metingen]);
+  const delen = gerekt.delen;
+  const schaal = 1;
   const alleLijnen = useMemo(() => lijnen(delen), [delen]);
+  // Alleen metingen op lijnen die nog in de tekening staan tellen mee (zoals in de iOS-app).
   const actief = metingen
-    .map(m => ({ m, l: alleLijnen.find(l => zelfdeLijn(l, m.start, m.end)) }))
+    .map(m => ({ m, l: alleLijnen.find(l => zelfdeLijn(l, gerekt.naar(m.start), gerekt.naar(m.end))) }))
     .filter((x): x is { m: MeetLijn; l: Lijn } => !!x.l);
-  const monster = (x: { m: MeetLijn; l: Lijn }): Monster => ({ gemeten: x.m.lengthMeters, getekend: x.l.lengte });
-  const schaal = actief.length ? schaalFactor(actief.map(monster)) : (versie?.scale_factor ?? 1);
-  const afwijkend = actief.filter(x => !x.m.isDeviationConfirmed && afwijking(monster(x), schaal) > TOEGESTANE_AFWIJKING);
-  const lijnMeting = lijn ? metingen.find(m => zelfdeLijn(lijn, m.start, m.end)) : undefined;
+  const opTekening = (m: MeetLijn): MeetLijn => ({ ...m, start: gerekt.naar(m.start), end: gerekt.naar(m.end) });
+  // Past een maat niet (twee maten die elkaar tegenspreken), dan waarschuwen.
+  const verschil = (x: { m: MeetLijn; l: Lijn }) => Math.abs(x.l.lengte - x.m.lengthMeters) / x.m.lengthMeters;
+  const afwijkend = actief.filter(x => !x.m.isDeviationConfirmed && verschil(x) > TOEGESTANE_AFWIJKING);
+  const lijnMeting = lijn ? metingen.find(m => zelfdeLijn(lijn, gerekt.naar(m.start), gerekt.naar(m.end))) : undefined;
   const totaal = delen.filter(d => d.kind === 'roof').reduce((t, d) => t + oppervlakte(d, schaal, tekening?.dakvlakken ?? []), 0);
+  const totaalSchuin = delen.filter(d => d.kind === 'roof')
+    .reduce((t, d) => t + (schuinOppervlakte(d, schaal, tekening?.dakvlakken ?? []) ?? oppervlakte(d, schaal, tekening?.dakvlakken ?? [])), 0);
+  // Lichtstraten en glas: geen dakbedekking, dus van het totaal af (netto dakbedekking).
+  const openingen = delen.filter(geenDakbedekking).reduce((t, d) => t + oppervlakte(d, schaal, tekening?.dakvlakken ?? []), 0);
+  const nogNakijken = delen.filter(nakijken).length;
+  const bronnenRegel = herkendMet(tekening?.detectie?.bronnen);
+  // Alleen de BAG-omtrek (nog niet herkend): dan kan de dakherkenning het alsnog doen.
+  const alleenBagContour = tekening?.detectie?.source === 'bag_contour' && versie?.source_type === 'auto_detected';
+  const pandVanVersie = versie?.bag_pand_id ?? tekening?.detectie?.pandID ?? null;
+
+  // PDF van de tekening zoals hij nu in beeld staat (met de lagen die aan staan).
+  async function pdfMaken() {
+    const svg = kader.current?.querySelector('svg');
+    if (!svg || !b || !tekening?.detectie) return;
+    setPdfBezig(true); setPdfFout(null);
+    try {
+      const dv = tekening.dakvlakken;
+      const m2 = (n: number) => `${Math.round(n).toLocaleString(locale())} m²`;
+      const titel = link ? gebouwTitel(link) : adresRegel(b);
+      const regels: [string, string][] = [
+        ['Roof360-code', b.roof360_building_id],
+        ...(versie?.bag_pand_id ? [['BAG-pand', versie.bag_pand_id] as [string, string]] : []),
+        ...(versie ? [['Tekening', `versie ${versie.version_number} · ${bronNaam[versie.source_type]} · ${datum(versie.created_at)}`] as [string, string]] : []),
+        ['Maten', actief.length ? `${actief.length} ${actief.length === 1 ? 'maat' : 'maten'} ingemeten, tekening daar op maat gebracht` : 'nog geen maat ingemeten (lengtes uit de tekening)'],
+      ];
+      const rijen = delen.map(d => {
+        const schuin = schuinOppervlakte(d, schaal, dv);
+        const boven = oppervlakte(d, schaal, dv);
+        return { naam: naam(d) + (nakijken(d) ? ' (controleren)' : ''), helling: d.slopeDegrees ? `${Math.round(d.slopeDegrees)}°` : '-', vanBoven: m2(boven), echt: m2(schuin ?? boven) };
+      });
+      const totalen: [string, string][] = [['Totaal daken, van boven', m2(gewijzigd ? totaal : versie?.total_area_m2 ?? totaal)]];
+      if (totaalSchuin > totaal * 1.01) totalen.push(['Totaal echt dakvlak', m2(totaalSchuin)]);
+      if (openingen > 0) {
+        totalen.push(['Min lichtstraten en glas', `- ${m2(openingen)}`]);
+        totalen.push(['Netto dakbedekking', m2(totaalSchuin - openingen)]);
+      }
+      if (bronnenRegel) regels.push(['Herkend met', bronnenRegel]);
+      const veilig = titel.replace(/[^\p{L}\p{N} ,.-]+/gu, '').trim().slice(0, 60) || 'gebouw';
+      await maakDaktekeningPdf(svg, {
+        bedrijf: bedrijf?.tenant_name, adres: titel === adresRegel(b) ? titel : `${titel}\n${adresRegel(b)}`,
+        regels, rijen, totalen, bestandsnaam: `Daktekening ${veilig}${versie ? ` v${versie.version_number}` : ''}.pdf`,
+      });
+    } catch (e) { setPdfFout(`De PDF kon niet worden gemaakt: ${(e as Error).message}`); } finally { setPdfBezig(false); }
+  }
 
   function kiesLijn(l: Lijn) {
     setLijn(l); setMaatFout(null); setOpslaan(null);
-    const m = metingen.find(x => zelfdeLijn(l, x.start, x.end));
+    const m = metingen.find(x => zelfdeLijn(l, gerekt.naar(x.start), gerekt.naar(x.end)));
     setMaat(m ? String(m.lengthMeters).replace('.', ',') : '');
   }
   function maatZetten() {
@@ -96,25 +186,46 @@ export default function Gebouw() {
     const g = leesGetal(maat);
     const f = controleerMaat(g, lijn.lengte);
     if (f) { setMaatFout(f); return; }
-    const oud = metingen.find(x => zelfdeLijn(lijn, x.start, x.end));
+    const oud = metingen.find(x => zelfdeLijn(lijn, gerekt.naar(x.start), gerekt.naar(x.end)));
     setMetingen([...metingen.filter(x => x !== oud),
-      { start: lijn.start, end: lijn.end, lengthMeters: g!, measuredAt: oud?.measuredAt ?? new Date().toISOString(), isDeviationConfirmed: false }]);
+      { start: gerekt.terug(lijn.start), end: gerekt.terug(lijn.end), lengthMeters: g!, measuredAt: oud?.measuredAt ?? new Date().toISOString(), isDeviationConfirmed: false }]);
     setGewijzigd(true); setLijn(null); setMaat(''); setMaatFout(null);
   }
   function maatWissen() {
     if (!lijn) return;
-    setMetingen(metingen.filter(x => !zelfdeLijn(lijn, x.start, x.end)));
+    setMetingen(metingen.filter(x => !zelfdeLijn(lijn, gerekt.naar(x.start), gerekt.naar(x.end))));
     setGewijzigd(true); setLijn(null); setMaat('');
   }
   function bevestig(m: MeetLijn) {
     setMetingen(metingen.map(x => x === m ? { ...x, isDeviationConfirmed: true } : x));
     setGewijzigd(true);
   }
+  // "Dak automatisch herkennen" (zoals in de iOS-app): een nieuwe tekeningversie uit de AHN-hoogtekaart.
+  async function herkennen(pandId: string | null | undefined) {
+    if (!bedrijf || !b || !pandId) return;
+    setHerkenBezig(true); setBagFout(null);
+    try {
+      await bewaarTekening(bedrijf.tenant_id, b.id, await startTekeningUitHerkenning(pandId));
+      setHerladen(h => h + 1);
+    } catch (e) { setBagFout((e as Error).message); } finally { setHerkenBezig(false); }
+  }
+
+  async function beginMetBag() {
+    if (!bedrijf || !b || !bagPand) return;
+    setBagBezig(true); setBagFout(null);
+    try {
+      await bewaarTekening(bedrijf.tenant_id, b.id, await startTekeningUitBag(bagPand, { lat: b.latitude, lon: b.longitude }));
+      setHerladen(h => h + 1);
+    } catch (e) { setBagFout((e as Error).message); } finally { setBagBezig(false); }
+  }
+
   async function tekeningOpslaan() {
     if (!bedrijf || !b || !tekening?.detectie || !versie) return;
     setOpslaan('bezig'); setFout(null);
     try {
-      const detectie = { ...tekening.detectie, measuredEdges: metingen };
+      // De opgerekte tekening bewaren, met de maten op de nieuwe punten. Opnieuw rekken verandert dan niets meer;
+      // de eerste herkenning blijft in original_detection_json.
+      const detectie = { ...tekening.detectie, parts: delen, measuredEdges: metingen.map(opTekening) };
       await bewaarTekening(bedrijf.tenant_id, b.id, {
         source_type: versie.source_type === 'measured' ? 'measured' : metingen.length || detectie.isEdited ? 'corrected' : versie.source_type,
         source_app: 'measure_web',
@@ -180,25 +291,43 @@ export default function Gebouw() {
 
                 <div className="r360-section">Daktekening</div>
                 {versies.length === 0 ? (
-                  <Melding tekst="Voor dit gebouw is nog geen daktekening opgeslagen." />
+                  <>
+                    <Melding tekst={bagPand
+                      ? 'Voor dit gebouw is nog geen daktekening. Laat de daken automatisch herkennen uit de hoogtekaart (AHN), of begin met alleen de omtrek van het pand uit de BAG.'
+                      : 'Voor dit gebouw is nog geen daktekening opgeslagen.'} />
+                    {bagFout && <Melding tekst={bagFout} />}
+                    {herkenBezig && <p className="r360-uitleg">Daken herkennen... dit duurt meestal een paar seconden, bij grote gebouwen tot een halve minuut.</p>}
+                    {bagPand && (
+                      <div className="r360-form__actions r360-knoppen">
+                        <IonButton expand="block" onClick={() => herkennen(bagPand)} disabled={herkenBezig || bagBezig} data-testid="herken-dak">
+                          {herkenBezig ? <IonSpinner name="crescent" /> : 'Dak automatisch herkennen'}
+                        </IonButton>
+                        <IonButton expand="block" fill="outline" onClick={beginMetBag} disabled={bagBezig || herkenBezig} data-testid="begin-bag">
+                          {bagBezig ? <IonSpinner name="crescent" /> : 'Begin met BAG-contour'}
+                        </IonButton>
+                      </div>
+                    )}
+                  </>
                 ) : (
                   <>
-                    <div className="r360-tekening-kader">
+                    {tekening?.detectie && <LaagKnoppen lagen={lagen} onWijzig={setLagen} metBag={bagRingen.length > 0} />}
+                    <div className="r360-tekening-kader" ref={kader}>
                       {!tekening ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
-                        : tekening.detectie ? <DakTekening detectie={tekening.detectie} schaal={schaal} dakvlakken={tekening.dakvlakken}
-                            metingen={metingen} gekozen={lijn} onKiesLijn={kiesLijn} waarschuwing={afwijkend.map(x => x.m)} />
+                        : tekening.detectie ? <DakTekening detectie={{ ...tekening.detectie, parts: delen }} schaal={schaal} dakvlakken={tekening.dakvlakken}
+                            metingen={metingen.map(opTekening)} gekozen={lijn} onKiesLijn={kiesLijn} waarschuwing={afwijkend.map(x => opTekening(x.m))} opSchaal={false}
+                            lagen={lagen} bagRingen={bagRingen} />
                         : <p className="r360-leeg">Deze versie heeft geen tekening om te tonen.</p>}
                     </div>
                     {tekening?.detectie && delen.length > 0 && (
                       <>
                         <p className="r360-uitleg">
-                          {lijn ? 'Vul de echte lengte van de blauwe lijn in.' : 'Tik op een lijn in de tekening en vul de echte maat in. Alle andere lijnen en oppervlaktes schalen dan mee.'}
+                          {lijn ? 'Vul de echte lengte van de blauwe lijn in.' : 'Tik op een lijn in de tekening en vul de echte maat in. Die lijn krijgt precies die lengte; lijnen die eraan vastzitten rekken mee, de rest blijft staan.'}
                         </p>
                         {lijn && (
                           <IonList inset>
                             <IonItem>
                               <IonLabel>Volgens de tekening</IonLabel>
-                              <IonNote slot="end">{(lijn.lengte * schaal).toLocaleString('nl-NL', { maximumFractionDigits: 2 })} m</IonNote>
+                              <IonNote slot="end">{(lijn.lengte * schaal).toLocaleString(locale(), { maximumFractionDigits: 2 })} m</IonNote>
                             </IonItem>
                             <IonItem>
                               <IonInput label="Echte maat (m)" type="text" inputmode="decimal" value={maat} autofocus
@@ -215,15 +344,14 @@ export default function Gebouw() {
                         )}
                         <IonList inset>
                           <IonItem>
-                            <IonLabel>Schaal</IonLabel>
-                            <IonNote slot="end">{actief.length === 0 ? 'Nog geen maat ingevuld'
-                              : `${schaal.toLocaleString('nl-NL', { maximumFractionDigits: 4 })} · uit ${actief.length} ${actief.length === 1 ? 'maat' : 'maten'}`}</IonNote>
+                            <IonLabel>Ingemeten maten</IonLabel>
+                            <IonNote slot="end">{actief.length === 0 ? 'Nog geen maat ingevuld' : `${actief.length} ${actief.length === 1 ? 'maat' : 'maten'}, tekening op maat`}</IonNote>
                           </IonItem>
                           {afwijkend.map(x => (
                             <IonItem key={x.m.start.x + ',' + x.m.start.y}>
                               <IonLabel className="ion-text-wrap">
-                                <IonText className="r360-waarschuwing"><p>Deze maat ({x.m.lengthMeters.toLocaleString('nl-NL')} m) wijkt {procent(afwijking(monster(x), schaal))} af van de schaal
-                                  (verwacht {(x.l.lengte * schaal).toLocaleString('nl-NL', { maximumFractionDigits: 2 })} m). Controleer de lijn en de maat.</p></IonText>
+                                <IonText className="r360-waarschuwing"><p>Deze maat ({x.m.lengthMeters.toLocaleString(locale())} m) past niet bij de andere maten: de lijn
+                                  wordt {x.l.lengte.toLocaleString(locale(), { maximumFractionDigits: 2 })} m. Controleer de lijn en de maten.</p></IonText>
                               </IonLabel>
                               <IonButton slot="end" size="small" fill="outline" onClick={() => bevestig(x.m)}>Klopt</IonButton>
                             </IonItem>
@@ -238,21 +366,109 @@ export default function Gebouw() {
                         )}
                       </>
                     )}
-                    {tekening?.detectie?.parts && (
-                      <IonList inset>
-                        {tekening.detectie.parts.map(d => (
-                          <IonItem key={`${d.kind}-${d.number}`}>
-                            <IonLabel>{naam(d)}</IonLabel>
-                            <IonNote slot="end">{Math.round(oppervlakte(d, schaal, tekening.dakvlakken))} m²</IonNote>
-                          </IonItem>
-                        ))}
+                    {tekening?.detectie?.parts && lagen.herkend && lagen.legenda && (
+                      <IonList inset data-testid="legenda">
+                        {tekening.detectie.parts.map((d, i) => {
+                          const schuin = schuinOppervlakte(d, schaal, tekening.dakvlakken);
+                          return (
+                            <IonItem key={`${d.kind}-${d.number}`}>
+                              <IonLabel>
+                                <span className="r360-kleurvak" style={{ background: kleur(d, i) + '5C', borderColor: kleur(d, i) }} />
+                                {naam(d)}{korteNaam(d) !== naam(d) && <span className="r360-small"> ({korteNaam(d)})</span>}
+                                {schuin != null && <p>schuin dak, {Math.round(d.slopeDegrees ?? 0)}°</p>}
+                                {d.maten && geenDakbedekking(d) && <p>{maat2(d.maten.lengte)} × {maat2(d.maten.breedte)} m, geen dakbedekking</p>}
+                                {nakijken(d) && <IonText className="r360-waarschuwing"><p className="ion-text-wrap">Controleren{d.toelichting ? `: ${d.toelichting}` : ' op het dak'}</p></IonText>}
+                                {!nakijken(d) && d.toelichting && !geenDakbedekking(d) && <p className="ion-text-wrap">{d.toelichting}</p>}
+                              </IonLabel>
+                              <IonNote slot="end">
+                                {schuin != null
+                                  ? <>{Math.round(schuin)} m²<br /><span className="r360-small">van boven {Math.round(oppervlakte(d, schaal, tekening.dakvlakken))} m²</span></>
+                                  : `${Math.round(oppervlakte(d, schaal, tekening.dakvlakken))} m²`}
+                              </IonNote>
+                            </IonItem>
+                          );
+                        })}
                         {(versie?.total_area_m2 != null || totaal > 0) && (
                           <IonItem>
-                            <IonLabel className="r360-row-title">Totaal daken</IonLabel>
+                            <IonLabel className="r360-row-title">{totaalSchuin > totaal * 1.01 ? 'Totaal daken, van boven' : 'Totaal daken'}</IonLabel>
                             <IonNote slot="end" className="r360-row-title">{Math.round(gewijzigd ? totaal : versie?.total_area_m2 ?? totaal)} m²</IonNote>
                           </IonItem>
                         )}
+                        {totaalSchuin > totaal * 1.01 && (
+                          <IonItem>
+                            <IonLabel className="ion-text-wrap">Totaal echt dakvlak<p>schuine daken op ware grootte</p></IonLabel>
+                            <IonNote slot="end" className="r360-row-title">{Math.round(totaalSchuin)} m²</IonNote>
+                          </IonItem>
+                        )}
+                        {openingen > 0 && (
+                          <>
+                            <IonItem>
+                              <IonLabel className="ion-text-wrap">Min lichtstraten en glas<p>daar komt geen dakbedekking</p></IonLabel>
+                              <IonNote slot="end">- {Math.round(openingen)} m²</IonNote>
+                            </IonItem>
+                            <IonItem data-testid="netto">
+                              <IonLabel className="r360-row-title">Netto dakbedekking</IonLabel>
+                              <IonNote slot="end" className="r360-row-title">{Math.round(totaalSchuin - openingen)} m²</IonNote>
+                            </IonItem>
+                          </>
+                        )}
+                        {nogNakijken > 0 && (
+                          <IonItem lines="none">
+                            <IonLabel className="ion-text-wrap r360-waarschuwing">
+                              {nogNakijken === 1 ? '1 deel' : `${nogNakijken} delen`} met een stippellijn: de herkenning twijfelt, controleer op het dak.
+                            </IonLabel>
+                          </IonItem>
+                        )}
+                        {bronnenRegel && (
+                          <IonItem lines="none">
+                            <IonLabel className="ion-text-wrap"><p className="r360-small">Herkend met {bronnenRegel}</p></IonLabel>
+                          </IonItem>
+                        )}
                       </IonList>
+                    )}
+
+                    {tekening?.detectie && delen.length > 0 && !alleenBagContour && (
+                      <>
+                        <div className="r360-form__actions">
+                          <IonButton expand="block" fill="outline" routerLink={`/gebouwen/${b.id}/aanpassen?versie=${gekozen}`} data-testid="tekening-aanpassen">
+                            Tekening aanpassen op luchtfoto
+                          </IonButton>
+                        </div>
+                        <p className="r360-uitleg">Sleep de hoeken van een dakdeel naar de echte dakrand op de luchtfoto. Wordt een nieuwe versie.</p>
+                      </>
+                    )}
+                    {tekening?.detectie && delen.length > 0 && (
+                      <>
+                        {pdfFout && <Melding tekst={pdfFout} />}
+                        <div className="r360-form__actions">
+                          <IonButton expand="block" fill="outline" onClick={pdfMaken} disabled={pdfBezig} data-testid="pdf-maken">
+                            {pdfBezig ? <IonSpinner name="crescent" /> : 'PDF van de daktekening'}
+                          </IonButton>
+                        </div>
+                        <p className="r360-uitleg">De PDF toont de tekening met de lagen die nu aan staan. Zet bijvoorbeeld Maatvoering en Daknummers aan voor een tekening met alle maten.</p>
+                      </>
+                    )}
+                    {!alleenBagContour && versie?.source_type === 'auto_detected' && pandVanVersie && (
+                      <>
+                        {bagFout && <Melding tekst={bagFout} />}
+                        <div className="r360-form__actions">
+                          <IonButton expand="block" fill="outline" onClick={() => herkennen(pandVanVersie)} disabled={herkenBezig} data-testid="opnieuw-herkennen">
+                            {herkenBezig ? <IonSpinner name="crescent" /> : 'Dak opnieuw herkennen'}
+                          </IonButton>
+                        </div>
+                        <p className="r360-uitleg">Maakt een nieuwe versie met de nieuwste herkenning. De huidige versie blijft bewaard.</p>
+                      </>
+                    )}
+                    {alleenBagContour && pandVanVersie && (
+                      <>
+                        <Melding tekst="Deze tekening is alleen de omtrek van het pand uit de BAG. Laat de daken automatisch herkennen voor een tekening met alle dakdelen en luifels (wordt een nieuwe versie)." />
+                        {bagFout && <Melding tekst={bagFout} />}
+                        <div className="r360-form__actions">
+                          <IonButton expand="block" onClick={() => herkennen(pandVanVersie)} disabled={herkenBezig} data-testid="herken-dak">
+                            {herkenBezig ? <IonSpinner name="crescent" /> : 'Dak automatisch herkennen'}
+                          </IonButton>
+                        </div>
+                      </>
                     )}
 
                     <div className="r360-section">Versies</div>
@@ -285,4 +501,15 @@ function Rij({ label, waarde }: { label: string; waarde: string }) {
       <IonNote slot="end" className="r360-waarde">{waarde}</IonNote>
     </IonItem>
   );
+}
+
+const maat2 = (m: number) => m.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+// "AHN hoogtekaart, 3D BAG (meting 2022) en luchtfoto PDOK (alle CC BY 4.0)" voor onder de legenda en in de PDF.
+function herkendMet(b: HerkenBronnen | undefined): string | null {
+  if (!b || (!b.bag3d && !b.luchtfoto)) return null;
+  const namen = ['AHN-hoogtekaart'];
+  if (b.bag3d) namen.push(`3D BAG van TU Delft${b.bag3d.jaar ? ` (meting ${b.bag3d.jaar})` : ''}`);
+  if (b.luchtfoto) namen.push('luchtfoto van PDOK');
+  return `${namen.slice(0, -1).join(', ')} en ${namen[namen.length - 1]} (alle CC BY 4.0)`;
 }

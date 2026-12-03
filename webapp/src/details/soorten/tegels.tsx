@@ -3,11 +3,12 @@ import { Aantal, Berekend, Getal, Groep, Keuze, Menu, Notitie, Rij, Uitleg, fmt,
 import { totaalAantal, twee, type Soort } from '../soort';
 import { conditie, naamVan, ongeldigeMaat, waarnemingJNO, type Opt } from './gedeeld';
 import type { Data } from '../opslag';
+import { locale } from '../../taal';
 
 const tegelTypes = ['Betontegel', 'Grindtegel', 'Draintegel', 'Keramische tegel', 'Natuursteen', 'Rubbertegel', 'Terrastegel'];
 const plaatsingen: Opt = [['no_carrier', 'Geen tegeldrager'], ['bituminous_carrier', 'Bitumineuze tegeldrager'], ['rubber_granulate_carrier', 'Rubber granulaattegeldrager']];
 const opp = (d: Data, aantal: number) => { const l = num(d, 'lengthMillimeters'), b = num(d, 'widthMillimeters'); return aantal >= 1 && pos(l) && pos(b) ? aantal * l! * b! / 1e6 : null; };
-const nl0 = (n: number | null) => n == null || Number.isNaN(n) ? '-' : n.toLocaleString('nl-NL', { maximumFractionDigits: 0 });
+const nl0 = (n: number | null) => n == null || Number.isNaN(n) ? '-' : n.toLocaleString(locale(), { maximumFractionDigits: 0 });
 
 export const tegels: Soort = {
   soort: 'tiles', naam: 'Tegels', enkelvoud: 'Tegels', code: n => `TE-${twee(n)}`,
@@ -41,7 +42,7 @@ export const tegels: Soort = {
         <Groep titel="Algemeen">
           <Rij label="Code" waarde={code} />
           <Aantal waarde={aantal} onWijzig={zetAantal} />
-          <Berekend label="Oppervlakte (m²)" waarde={a != null ? a.toLocaleString('nl-NL', { maximumFractionDigits: 2 }) : null} />
+          <Berekend label="Oppervlakte (m²)" waarde={a != null ? a.toLocaleString(locale(), { maximumFractionDigits: 2 }) : null} />
         </Groep>
         <Groep titel="Tegelmaat">
           <Uitleg>L × B × dikte</Uitleg>

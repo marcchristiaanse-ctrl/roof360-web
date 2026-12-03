@@ -1,8 +1,9 @@
 // Gebouwen van je bedrijf, alleen lezen uit Supabase (dezelfde als in de iOS-app).
 import {
   IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonItem, IonLabel, IonList,
-  IonNote, IonPage, IonSearchbar, IonSelect, IonSelectOption, IonSpinner, IonText, IonTitle, IonToolbar,
+  IonIcon, IonNote, IonPage, IonSearchbar, IonSelect, IonSelectOption, IonSpinner, IonText, IonTitle, IonToolbar,
 } from '@ionic/react';
+import { addOutline, searchOutline } from 'ionicons/icons';
 import { useEffect, useMemo, useState } from 'react';
 import { adresRegel, besteVersie, bronNaam, gebouwTitel, haalGebouwen, haalVersies, type GebouwLink, type TekeningVersie } from '../gegevens';
 import { useBedrijf } from '../useBedrijf';
@@ -80,6 +81,7 @@ export default function Gebouwen() {
                   </IonItem>
                 </IonList>
               )}
+              {!zoek.trim() && <GebouwToevoegen />}
               <div className="r360-section">
                 {bedrijven.length > 1 ? 'Gebouwen' : `Gebouwen van ${bedrijf.tenant_name}`}
                 {gebouwen && ` · ${gebouwen.length}`}
@@ -87,9 +89,12 @@ export default function Gebouwen() {
               {fout ? <Melding tekst={fout} /> : gebouwen === null ? (
                 <div className="r360-midden"><IonSpinner name="crescent" /></div>
               ) : gebouwen.length === 0 ? (
-                <Melding tekst="Je bedrijf heeft nog geen gebouwen op de server. Gebouwen die je in de iOS-app koppelt, verschijnen hier vanzelf." />
+                <Melding tekst="Je bedrijf heeft nog geen gebouwen op de server. Voeg er hierboven een toe." />
               ) : zichtbaar.length === 0 ? (
-                <Melding tekst="Geen gebouw gevonden met deze zoekterm." />
+                <>
+                  <Melding tekst="Geen gebouw gevonden met deze zoekterm. Zoek via BAG of voeg het gebouw handmatig toe." />
+                  <GebouwToevoegen />
+                </>
               ) : (
                 <IonList inset>
                   {zichtbaar.map(l => {
@@ -110,14 +115,38 @@ export default function Gebouwen() {
                 </IonList>
               )}
               <p className="r360-uitleg">
-                Alleen lezen: hier verandert niets aan je gegevens. Opnames (dakvlakken, details, foto's) staan nog
-                alleen op je iPhone en komen later.
+                Een nieuw gebouw komt op de Roof360-server en is daarna ook voor de rest van je bedrijf te zien.
               </p>
             </>
           )}
         </div>
       </IonContent>
     </IonPage>
+  );
+}
+
+// Zelfde twee knoppen als "Nieuw gebouw toevoegen" in de iOS-app.
+function GebouwToevoegen() {
+  return (
+    <>
+      <div className="r360-section">Nieuw gebouw toevoegen</div>
+      <IonList inset>
+        <IonItem button detail routerLink="/gebouw-toevoegen/bag" data-testid="zoeken-via-bag">
+          <IonIcon slot="start" icon={searchOutline} className="r360-actie-icoon" />
+          <IonLabel>
+            <h2>Zoeken via BAG</h2>
+            <p>Zoek een Nederlands adres via de BAG</p>
+          </IonLabel>
+        </IonItem>
+        <IonItem button detail routerLink="/gebouw-toevoegen/handmatig">
+          <IonIcon slot="start" icon={addOutline} className="r360-actie-icoon" />
+          <IonLabel className="ion-text-wrap">
+            <h2>Handmatig toevoegen</h2>
+            <p>Voor buitenlandse adressen of wanneer BAG niet gebruikt kan worden</p>
+          </IonLabel>
+        </IonItem>
+      </IonList>
+    </>
   );
 }
 

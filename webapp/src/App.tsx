@@ -9,6 +9,9 @@ import Binnenkort from './pages/Binnenkort';
 import Account from './pages/Account';
 import Gebouwen from './pages/Gebouwen';
 import Gebouw from './pages/Gebouw';
+import TekeningBewerken from './pages/TekeningBewerken';
+import BagZoeken from './pages/BagZoeken';
+import NieuwGebouw from './pages/NieuwGebouw';
 import Projecten from './pages/Projecten';
 import NieuwProject from './pages/NieuwProject';
 import ProjectScherm from './pages/ProjectScherm';
@@ -17,14 +20,15 @@ import { serviceRoutes } from './modules/service/routes';
 import OpnameOverzicht from './pages/OpnameOverzicht';
 import OnderdeelScherm from './pages/OnderdeelScherm';
 import DetailScherm from './pages/DetailScherm';
+import { t } from './taal';
 
 // Altijd iPhone-stijl, ook op Android en Windows, zodat het overal hetzelfde voelt.
 setupIonicReact({ mode: 'ios' });
 
 const schermen = [
-  { pad: '/opdrachtgevers', titel: 'Opdrachtgevers' },
-  { pad: '/snelle-fotos', titel: "Snelle foto's" },
-  { pad: '/agenda', titel: 'Agenda' },
+  { pad: '/opdrachtgevers', titel: t('home.tile.clients.title') },
+  { pad: '/snelle-fotos', titel: t('home.tile.quickPhotos.title') },
+  { pad: '/agenda', titel: t('home.agenda.title') },
 ];
 
 // Voorbeeldversie (npm run voorbeeld): werkt los van een webadres, voor een snelle preview.
@@ -45,6 +49,9 @@ export default function App() {
           <Route exact path="/account" component={Account} />
           <Route exact path="/gebouwen" component={Gebouwen} />
           <Route exact path="/gebouwen/:id" component={Gebouw} />
+          <Route exact path="/gebouwen/:id/aanpassen" component={TekeningBewerken} />
+          <Route exact path="/gebouw-toevoegen/bag" component={BagZoeken} />
+          <Route exact path="/gebouw-toevoegen/handmatig" component={NieuwGebouw} />
           <Route exact path="/projecten" component={Projecten} />
           <Route exact path="/nieuw-project" component={NieuwProject} />
           <Route exact path="/projecten/:id" component={ProjectScherm} />

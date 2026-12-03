@@ -10,6 +10,7 @@ import { stukSuffix, twee, type Soort } from '../soort';
 import { naamVan, type Opt } from './gedeeld';
 import type { Data } from '../opslag';
 import { biebToevoegen, haalBieb, haalVoorkeuren, voorkeurToevoegen, voorkeurVerwijderen, type BiebItem, type Voorkeur } from '../media';
+import { locale } from '../../taal';
 
 const types: Opt = [['ventilation', 'Ventilatiedoorvoer'], ['anjo', 'Anjo'], ['vent', 'Ontluchting'], ['cable', 'Kabeldoorvoer'],
   ['empty', 'Loze doorvoer'], ['air_conditioning', 'Aircodoorvoer'], ['other', 'Anders'], ['not_assessed', 'Niet beoordeeld']];
@@ -19,7 +20,7 @@ const kappen: Opt = [['aluminum', 'Aluminium'], ['plastic', 'Kunststof'], ['no_c
 type Maat = { a: number; b: number | null; naam?: string | null };
 const ENKEL = [30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 125, 130, 140, 150, 160, 170, 180, 200, 220, 250, 300, 350, 400, 450, 500, 600, 700, 800];
 const COMBI: [number, number][] = [[70, 80], [90, 100], [110, 125], [150, 160]];
-const deel = (n: number) => Number.isInteger(n) ? String(n) : n.toLocaleString('nl-NL', { maximumFractionDigits: 1 });
+const deel = (n: number) => Number.isInteger(n) ? String(n) : n.toLocaleString(locale(), { maximumFractionDigits: 1 });
 const sleutelDeel = (n: number) => Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
 const sleutel = (m: Maat) => m.b != null ? `${sleutelDeel(m.a)}/${sleutelDeel(m.b)}` : sleutelDeel(m.a);
 const maatNaam = (m: Maat) => m.naam || (m.b != null ? `Ø ${deel(m.a)}/${deel(m.b)} mm` : `Ø ${deel(m.a)} mm`);
