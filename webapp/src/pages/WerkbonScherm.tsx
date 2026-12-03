@@ -15,7 +15,7 @@ import {
   soortNaam, statusNamen, urgentieNamen, werkbonBewaren, werkbonFotoToevoegen, werkbonFotoVerwijderen,
   zoekArtikelen, type Artikel, type Melding as MeldingT, type Regel, type RegelSoort, type Werkbon,
   type WerkbonFoto, type WerkbonStatus, haalMedewerkers, magToewijzen, toewijzingNamen, werkbonAntwoord,
-  werkbonToewijzen, type Medewerker,
+  werkbonToewijzen, type Medewerker, ontvangstBericht, whatsappLink, whatsappNummer,
 } from '../werkbon';
 import { leesGetal } from '../components/GetalInvoer';
 import { useBedrijf } from '../useBedrijf';
@@ -88,6 +88,15 @@ export default function WerkbonScherm() {
                     <IonLabel className="r360-small">Contact: {melding.contact_name}
                       {melding.contact_phone && <> · <a href={`tel:${melding.contact_phone}`}>{melding.contact_phone}</a></>}
                     </IonLabel>
+                  </IonItem>
+                )}
+                {melding && whatsappNummer(melding.contact_phone) && (
+                  <IonItem lines="none">
+                    <IonButton size="small" fill="outline" target="_blank" rel="noopener"
+                      href={whatsappLink(whatsappNummer(melding.contact_phone)!,
+                        ontvangstBericht(melding, gebouw ? gebouwTitel(gebouw) : '', bedrijf?.tenant_name ?? ''))}>
+                      WhatsApp: melding ontvangen
+                    </IonButton>
                   </IonItem>
                 )}
                 <IonItem>
