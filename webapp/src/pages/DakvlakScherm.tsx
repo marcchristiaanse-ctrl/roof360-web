@@ -27,6 +27,7 @@ import { dakvlakVoorDeel, deelToevoegen, laadGebouwTekening, randenVoorDeel, ver
 
 import './Account.css';
 import './Gebouwen.css';
+import { locale } from '../taal';
 
 type Velden = Pick<Dakvlak, 'code' | 'plane_type' | 'other_type_description' | 'free_description' | 'has_slope' | 'slope_type' | 'manual_gross_area_m2'>;
 
@@ -344,7 +345,7 @@ export default function DakvlakScherm() {
   );
 
   const omtrek = randen.reduce((s, r) => s + opSchaal(r), 0);
-  const nl = (n: number, c = 2) => n.toLocaleString('nl-NL', { maximumFractionDigits: c });
+  const nl = (n: number, c = 2) => n.toLocaleString(locale(), { maximumFractionDigits: c });
 
   return (
     <IonPage>

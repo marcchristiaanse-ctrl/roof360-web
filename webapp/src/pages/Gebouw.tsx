@@ -29,9 +29,10 @@ import { datumKort } from './Projecten';
 import { Melding, NietIngelogd } from './Gebouwen';
 import './Account.css';
 import './Gebouwen.css';
+import { locale } from '../taal';
 
 const datum = (iso: string) =>
-  new Date(iso).toLocaleString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  new Date(iso).toLocaleString(locale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export default function Gebouw() {
   const { id } = useParams<{ id: string }>();
@@ -147,7 +148,7 @@ export default function Gebouw() {
     setPdfBezig(true); setPdfFout(null);
     try {
       const dv = tekening.dakvlakken;
-      const m2 = (n: number) => `${Math.round(n).toLocaleString('nl-NL')} m²`;
+      const m2 = (n: number) => `${Math.round(n).toLocaleString(locale())} m²`;
       const titel = link ? gebouwTitel(link) : adresRegel(b);
       const regels: [string, string][] = [
         ['Roof360-code', b.roof360_building_id],
@@ -326,7 +327,7 @@ export default function Gebouw() {
                           <IonList inset>
                             <IonItem>
                               <IonLabel>Volgens de tekening</IonLabel>
-                              <IonNote slot="end">{(lijn.lengte * schaal).toLocaleString('nl-NL', { maximumFractionDigits: 2 })} m</IonNote>
+                              <IonNote slot="end">{(lijn.lengte * schaal).toLocaleString(locale(), { maximumFractionDigits: 2 })} m</IonNote>
                             </IonItem>
                             <IonItem>
                               <IonInput label="Echte maat (m)" type="text" inputmode="decimal" value={maat} autofocus
@@ -349,8 +350,8 @@ export default function Gebouw() {
                           {afwijkend.map(x => (
                             <IonItem key={x.m.start.x + ',' + x.m.start.y}>
                               <IonLabel className="ion-text-wrap">
-                                <IonText className="r360-waarschuwing"><p>Deze maat ({x.m.lengthMeters.toLocaleString('nl-NL')} m) past niet bij de andere maten: de lijn
-                                  wordt {x.l.lengte.toLocaleString('nl-NL', { maximumFractionDigits: 2 })} m. Controleer de lijn en de maten.</p></IonText>
+                                <IonText className="r360-waarschuwing"><p>Deze maat ({x.m.lengthMeters.toLocaleString(locale())} m) past niet bij de andere maten: de lijn
+                                  wordt {x.l.lengte.toLocaleString(locale(), { maximumFractionDigits: 2 })} m. Controleer de lijn en de maten.</p></IonText>
                               </IonLabel>
                               <IonButton slot="end" size="small" fill="outline" onClick={() => bevestig(x.m)}>Klopt</IonButton>
                             </IonItem>
@@ -502,7 +503,7 @@ function Rij({ label, waarde }: { label: string; waarde: string }) {
   );
 }
 
-const maat2 = (m: number) => m.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const maat2 = (m: number) => m.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 // "AHN hoogtekaart, 3D BAG (meting 2022) en luchtfoto PDOK (alle CC BY 4.0)" voor onder de legenda en in de PDF.
 function herkendMet(b: HerkenBronnen | undefined): string | null {

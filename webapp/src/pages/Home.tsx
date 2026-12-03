@@ -8,19 +8,20 @@ import {
   IconBuilding, IconBuildings, IconCalendarClock, IconCamera,
   IconFolder, IconPersonCircle, IconPlusSquare, IconResume,
 } from '../components/icons';
+import { t } from '../taal';
 import './Home.css';
 
 // Voorbeeld zolang er nog geen inlog en gegevens zijn. Later komt dit uit Supabase.
-const laatsteWerk = { titel: 'Voorbeeldstraat 1 · DV-01', regel: 'Voorbeeld · Dakvlak' };
-const agendaVandaag = 'Geen opnames vandaag';
+const laatsteWerk = { titel: 'Voorbeeldstraat 1 · DV-01', regel: t('home.resume.exampleLine') };
+const agendaVandaag = t('home.agenda.empty');
 
 const tegels = [
-  { title: 'Nieuw project', subtitle: 'Start een nieuwe meting', icon: <IconPlusSquare />, href: '/nieuw-project' },
-  { title: 'Projecten', subtitle: 'Bekijk en beheer', icon: <IconFolder />, href: '/projecten' },
-  { title: 'Opdrachtgevers', subtitle: 'Beheer je relaties', icon: <IconBuildings />, href: '/opdrachtgevers' },
-  { title: 'Gebouwen', subtitle: 'Bekijk en beheer gebouwen', icon: <IconBuilding />, href: '/gebouwen' },
-  { title: "Snelle foto's", subtitle: 'Maak en voeg direct toe', icon: <IconCamera />, href: '/snelle-fotos' },
-  { title: 'Account', subtitle: 'Inloggen en lidmaatschappen', icon: <IconPersonCircle />, href: '/account' },
+  { title: t('home.tile.newProject.title'), subtitle: t('home.tile.newProject.subtitle'), icon: <IconPlusSquare />, href: '/nieuw-project' },
+  { title: t('home.tile.projects.title'), subtitle: t('home.tile.projects.subtitle'), icon: <IconFolder />, href: '/projecten' },
+  { title: t('home.tile.clients.title'), subtitle: t('home.tile.clients.subtitle'), icon: <IconBuildings />, href: '/opdrachtgevers' },
+  { title: t('home.tile.buildings.title'), subtitle: t('home.tile.buildings.subtitle'), icon: <IconBuilding />, href: '/gebouwen' },
+  { title: t('home.tile.quickPhotos.title'), subtitle: t('home.tile.quickPhotos.subtitle'), icon: <IconCamera />, href: '/snelle-fotos' },
+  { title: t('home.tile.account.title'), subtitle: t('home.tile.account.subtitle'), icon: <IconPersonCircle />, href: '/account' },
 ];
 
 export default function Home() {
@@ -40,13 +41,13 @@ export default function Home() {
         <main className="r360-home__body" onClick={open}>
           <header className="r360-home__header">
             <h1>Roof360 Measure</h1>
-            <p className="r360-home__subtitle">Inmeten en inspecteren van platte daken</p>
-            <p className="r360-home__slogan">SNEL · NAUWKEURIG · PROFESSIONEEL</p>
+            <p className="r360-home__subtitle">{t('home.subtitle')}</p>
+            <p className="r360-home__slogan">{t('home.slogan')}</p>
           </header>
 
-          <HomeCard icon={<IconResume />} caption="HERVAT LAATSTE WERK"
+          <HomeCard icon={<IconResume />} caption={t('home.resume.caption')}
             title={laatsteWerk.titel} lines={[laatsteWerk.regel]} href="/projecten" />
-          <HomeCard icon={<IconCalendarClock />} title="Agenda" lines={[agendaVandaag]} href="/agenda" />
+          <HomeCard icon={<IconCalendarClock />} title={t('home.agenda.title')} lines={[agendaVandaag]} href="/agenda" />
 
           <nav className="r360-home__grid">
             {tegels.map(t => <HomeTile key={t.href} {...t} />)}

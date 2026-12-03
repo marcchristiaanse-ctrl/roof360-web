@@ -2,6 +2,7 @@
 // Coördinaten zijn RD New (meters, x naar het oosten, y naar het noorden).
 // Met onKiesLijn kun je een lijn aantikken om er een echte maat bij in te vullen.
 import type { DakDeel, DakvlakSamenvatting, Detectie, MeetLijn, RDPunt } from '../gegevens';
+import { locale } from '../taal';
 
 export function naam(d: DakDeel) {
   const eigen = d.customName?.trim();
@@ -72,7 +73,7 @@ export function kleur(d: DakDeel, index: number): string {
 }
 
 // Lengte zoals de iOS-app hem schrijft: "70,64 m¹".
-export const meter1 = (m: number) => `${m.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m¹`;
+export const meter1 = (m: number) => `${m.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m¹`;
 
 type Vak = { x: number; y: number; b: number; h: number };
 const raakt = (a: Vak, b: Vak, marge: number) =>
@@ -166,7 +167,7 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
               className={klasse} strokeWidth={letter / (isGekozen || m ? 3 : 6)} strokeLinecap="round" />
             {((m && !lagen?.maatvoering) || isGekozen) && (
               <text x={mx} y={my - letter * 0.35} textAnchor="middle" fontSize={letter * 0.75} className="r360-lijn__tekst">
-                {(m ? m.lengthMeters : l.lengte * schaal).toLocaleString('nl-NL', { maximumFractionDigits: 2 })} m
+                {(m ? m.lengthMeters : l.lengte * schaal).toLocaleString(locale(), { maximumFractionDigits: 2 })} m
               </text>
             )}
           </g>

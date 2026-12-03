@@ -21,6 +21,7 @@ import { useBedrijf } from '../useBedrijf';
 import { Melding, NietIngelogd } from './Gebouwen';
 import './Gebouwen.css';
 import './TekeningBewerken.css';
+import { locale } from '../taal';
 
 type Stand = { delen: DakDeel[]; metingen: MeetLijn[] };
 type Kijk = { x: number; y: number; w: number; h: number }; // viewBox; in de SVG is y = -RD y (noord boven)
@@ -377,7 +378,7 @@ export default function TekeningBewerken() {
                       <button type="button" onClick={() => setFotoSchuif({ x: 0, y: 0 })}>Terug</button>
                     </div>
                     {(fotoSchuif.x !== 0 || fotoSchuif.y !== 0) && <span className="r360-small">
-                      {Math.abs(fotoSchuif.x).toLocaleString('nl-NL')} m {fotoSchuif.x >= 0 ? 'oost' : 'west'}, {Math.abs(fotoSchuif.y).toLocaleString('nl-NL')} m {fotoSchuif.y >= 0 ? 'noord' : 'zuid'}</span>}
+                      {Math.abs(fotoSchuif.x).toLocaleString(locale())} m {fotoSchuif.x >= 0 ? 'oost' : 'west'}, {Math.abs(fotoSchuif.y).toLocaleString(locale())} m {fotoSchuif.y >= 0 ? 'noord' : 'zuid'}</span>}
                   </div>
                 )}
                 <div className="r360-bewerk-kader">
