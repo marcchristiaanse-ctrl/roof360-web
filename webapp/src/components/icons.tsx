@@ -52,3 +52,27 @@ export const IconCalendarClock = (p: P) => (
 export const Chevron = (p: P) => (
   <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden {...p}><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
 );
+
+// Iconen voor de onderdelen op het startscherm.
+export const IconRuler = (p: P) => (
+  <svg {...base} {...p}><rect x="1.5" y="8" width="21" height="8" rx="2" fill="currentColor" />
+    {[0, 1, 2, 3, 4, 5].map(i => <rect key={i} x={4 + i * 3.2} y="8" width="1.3" height={i % 2 ? 2.6 : 4} fill={cut} />)}</svg>
+);
+export const IconWrench = (p: P) => (
+  <svg {...base} {...p}><path fill="currentColor" d="M20.6 6.2a5.5 5.5 0 0 1-7.1 6.6l-7.2 7.6a2.2 2.2 0 1 1-3.2-3l7.5-7.3A5.5 5.5 0 0 1 17.8 3.4l-3.2 3.3.6 2.1 2.1.6z" />
+    <circle cx="4.7" cy="18.9" r="1" fill={cut} /></svg>
+);
+export const IconClipboardCheck = (p: P) => (
+  <svg {...base} {...p}><rect x="4" y="3.5" width="16" height="19" rx="2.5" fill="currentColor" />
+    <rect x="8.5" y="2" width="7" height="3.6" rx="1.2" fill="currentColor" stroke={cut} strokeWidth="1" />
+    <path d="m8 13.5 2.7 2.7L16.2 10" fill="none" stroke={cut} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+);
+export const IconCalculator = (p: P) => (
+  <svg {...base} {...p}><rect x="4" y="2" width="16" height="20" rx="2.5" fill="currentColor" />
+    <rect x="6.8" y="4.8" width="10.4" height="4" rx="1" fill={cut} />
+    {[0, 1, 2].map(c => [0, 1, 2].map(r => <rect key={`${c}${r}`} x={7 + c * 3.6} y={11.2 + r * 3.4} width="2.4" height="2.2" rx=".5" fill={cut} />))}</svg>
+);
+export const IconLock = (p: P) => (
+  <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden {...p}><rect x="5" y="10.5" width="14" height="10.5" rx="2.2" fill="currentColor" />
+    <path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5" fill="none" stroke="currentColor" strokeWidth="2.2" /></svg>
+);
