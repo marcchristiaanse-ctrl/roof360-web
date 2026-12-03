@@ -163,7 +163,62 @@ export function voegPandToe(delen: DakDeel[], pandId: string, vlakken: RDPunt[][
       areaSquareMeters: 0, labelPoint: { x: 0, y: 0 }, zekerheid: 'controleren',
       toelichting: `omtrek van BAG-pand ${pandId}, nog niet herkend`, bronnen: ['bag'],
     };
-    return bijwerken([], [deel])[0];
+    return deel;
   });
-  return [...delen, ...nieuw];
+  let uit = delen;
+  for (const deel of nieuw) {
+    const [aangepast, vast] = sluitAan(uit, deel, AANSLUIT_MARGE);
+    uit = [...aangepast, bijwerken([], [vast])[0]];
+  }
+  return uit;
+}
+
+// Tot hoe ver (m) een toegevoegd pand vanzelf aansluit op de dakdelen ernaast. BAG-omtrekken en herkende
+// dakranden liggen vaak een meter of twee uit elkaar, terwijl de daken in het echt tegen elkaar aan liggen.
+export const AANSLUIT_MARGE = 3;
+
+function opLijn(p: RDPunt, a: RDPunt, b: RDPunt) {
+  const dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy;
+  const t = len2 < 1e-9 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  const q = { x: a.x + t * dx, y: a.y + t * dy };
+  return { q, t, d: afst(p, q) };
+}
+
+/** Een nieuw deel laten aansluiten op de bestaande delen: hoeken dichtbij een bestaande hoek gaan daarop liggen,
+ * hoeken dichtbij een bestaande rand gaan op die rand (en worden daar ook een hoek), en bestaande hoeken
+ * dichtbij een rand van het nieuwe deel worden ook een hoek van het nieuwe deel. Zo delen ze hun rand en
+ * schuiven ze later samen mee. */
+export function sluitAan(delen: DakDeel[], nieuw: DakDeel, marge: number): [DakDeel[], DakDeel] {
+  const hoeken = delen.flatMap(d => d.rings.flat());
+  let bestaand = delen;
+  const randen = () => bestaand.flatMap(d => d.rings.flatMap(r => r.map((a, i) => [a, r[(i + 1) % r.length]] as [RDPunt, RDPunt])));
+  // 1. hoeken van het nieuwe deel naar een hoek of rand ernaast
+  const rings = nieuw.rings.map(ring => ring.map(v => {
+    const h = hoeken.reduce<RDPunt | null>((best, q) => afst(q, v) < marge && (!best || afst(q, v) < afst(best, v)) ? q : best, null);
+    if (h) return { ...h };
+    let beste: { q: RDPunt; a: RDPunt; b: RDPunt; d: number } | null = null;
+    for (const [a, b] of randen()) {
+      const { q, d } = opLijn(v, a, b);
+      if (d < marge && (!beste || d < beste.d)) beste = { q, a, b, d };
+    }
+    if (!beste) return v;
+    bestaand = voegToe(bestaand, beste.a, beste.b, beste.q);
+    return { ...beste.q };
+  }));
+  // 2. bestaande hoeken dichtbij een rand van het nieuwe deel: ook een hoek van het nieuwe deel maken
+  const alle = bestaand.flatMap(d => d.rings.flat());
+  const vast = rings.map(ring => {
+    const uit: RDPunt[] = [];
+    ring.forEach((a, i) => {
+      const b = ring[(i + 1) % ring.length];
+      uit.push(a);
+      const tussen = alle
+        .map(e => ({ e, ...opLijn(e, a, b) }))
+        .filter(x => x.d < marge && x.t > 0.001 && x.t < 0.999 && afst(x.e, a) > MARGE && afst(x.e, b) > MARGE)
+        .sort((x, y) => x.t - y.t);
+      for (const x of tussen) if (!uit.some(u => afst(u, x.e) <= MARGE)) uit.push({ ...x.e });
+    });
+    return uit.filter((q, i) => afst(q, uit[(i + 1) % uit.length]) > MARGE); // geen dubbele hoeken
+  });
+  return [bestaand, { ...nieuw, rings: vast }];
 }

@@ -14,7 +14,7 @@ import {
 import { bewaarTekening } from '../opslaan';
 import { haalBuren, haalPandOpId, type BagPand } from '../bag';
 import {
-  binnen, bijwerken, deelOp, deelOpp, deelWeg, groep, voegPandToe, haalWeg, kopie, LUCHTFOTO_BRON, luchtfotoUrl, springNaar, verplaats, voegToe,
+  AANSLUIT_MARGE, binnen, bijwerken, deelOp, deelOpp, deelWeg, groep, sluitAan, voegPandToe, haalWeg, kopie, LUCHTFOTO_BRON, luchtfotoUrl, springNaar, verplaats, voegToe,
   type PuntRef, type Vak,
 } from '../bewerken';
 import { useBedrijf } from '../useBedrijf';
@@ -282,6 +282,18 @@ export default function TekeningBewerken() {
     wijzig(nieuw);
     setBuur(null); setGekozen(nieuw.length - 1);
   }
+  // Een los dakdeel laten aansluiten op de delen ernaast (gaten tot 3 m dicht), zodat ze een rand delen.
+  function deelAansluiten() {
+    if (gekozen == null) return;
+    const anderen = delen.filter((_, i) => i !== gekozen);
+    const [aangepast, vast] = sluitAan(anderen, delen[gekozen], AANSLUIT_MARGE);
+    if (JSON.stringify(vast.rings) === JSON.stringify(delen[gekozen].rings) && JSON.stringify(aangepast) === JSON.stringify(anderen)) {
+      setMelding(`Geen ander dakdeel binnen ${AANSLUIT_MARGE} m van dit deel.`); return;
+    }
+    const nieuw = [...aangepast];
+    nieuw.splice(gekozen, 0, bijwerken([], [vast])[0]);
+    wijzig(nieuw); setMelding(null);
+  }
   function deelKlopt() {
     if (gekozen == null) return;
     wijzig(delen.map((d, i) => i === gekozen ? { ...d, zekerheid: 'zeker', toelichting: undefined } : d));
@@ -440,6 +452,7 @@ export default function TekeningBewerken() {
                       <div className="r360-bewerk__acties">
                         {punt && <IonButton size="small" fill="outline" color="danger" onClick={puntWeg} data-testid="punt-weg">Punt weghalen</IonButton>}
                         {nakijken(deel) && <IonButton size="small" fill="outline" onClick={deelKlopt} data-testid="deel-klopt">Dit deel klopt</IonButton>}
+                        <IonButton size="small" fill="outline" onClick={deelAansluiten} data-testid="deel-aansluiten">Aansluiten op buren</IonButton>
                         <IonButton size="small" fill="outline" color="danger" onClick={deelWeghalen} data-testid="deel-weg">Deel weghalen</IonButton>
                         <IonButton size="small" fill="clear" onClick={() => { setGekozen(null); setPunt(null); }}>Klaar met dit deel</IonButton>
                       </div>
