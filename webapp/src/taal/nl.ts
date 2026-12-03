@@ -37,6 +37,7 @@ export const nl = {
   'home.general.title': 'Algemeen',
   'module.status.soon': 'Binnenkort',
   'module.status.off': 'Niet actief',
+  'module.status.trial': 'Proef t/m',
   'module.measure.name': 'Opname',
   'module.measure.short': 'Daken inmeten',
   'module.measure.about': 'Daken opmeten en vastleggen: dakvlakken, maten, details en foto’s, met een daktekening per gebouw.',
@@ -64,6 +65,8 @@ export const nl = {
   'module.info.on': 'Dit onderdeel staat aan voor jouw bedrijf.',
   'module.info.soon': 'Dit onderdeel wordt nog gebouwd. Zodra het klaar is, kan het voor jouw bedrijf worden aangezet.',
   'module.info.off': 'Dit onderdeel staat niet aan voor jouw bedrijf. Neem contact op met Roof360 om het aan te zetten.',
+  'module.info.soonOwned': 'Dit onderdeel staat al klaar voor jouw bedrijf, maar wordt nog gebouwd. Zodra het af is, kun je het hier openen.',
+  'module.info.until': 'Geldig t/m',
 
   // ── Account ──
   'account.title': 'Account',

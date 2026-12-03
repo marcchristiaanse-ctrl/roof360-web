@@ -34,6 +34,7 @@ export const fr: Partial<Record<Sleutel, string>> = {
   'home.general.title': 'Général',
   'module.status.soon': 'Bientôt',
   'module.status.off': 'Inactif',
+  'module.status.trial': 'Essai jusqu’au',
   'module.measure.name': 'Relevé',
   'module.measure.short': 'Mesurer les toits',
   'module.measure.about': 'Mesurer et documenter les toits : surfaces, cotes, détails et photos, avec un plan de toiture par bâtiment.',
@@ -61,6 +62,8 @@ export const fr: Partial<Record<Sleutel, string>> = {
   'module.info.on': 'Ce module est actif pour votre entreprise.',
   'module.info.soon': 'Ce module est encore en construction. Dès qu’il sera prêt, il pourra être activé pour votre entreprise.',
   'module.info.off': 'Ce module n’est pas actif pour votre entreprise. Contactez Roof360 pour l’activer.',
+  'module.info.soonOwned': 'Ce module est déjà prévu pour votre entreprise, mais il est encore en cours de développement. Dès qu’il sera prêt, vous pourrez l’ouvrir ici.',
+  'module.info.until': 'Valable jusqu’au',
 
   'account.title': 'Compte',
   'account.loggedInAs': 'Connecté en tant que',
