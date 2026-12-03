@@ -15,5 +15,5 @@ head = """<!doctype html>
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}[hidden]{display:none!important}img{max-width:100%}</style>
 """
 title_end = app.index("</style>") + len("</style>")
-(d / "index.html").write_text(head + app[:title_end] + "\n</head>\n<body>\n" + app[title_end:] + "\n</body>\n</html>\n")
-print("index.html gemaakt")
+(d / "prototype.html").write_text(head + app[:title_end] + "\n</head>\n<body>\n" + app[title_end:] + "\n</body>\n</html>\n")
+print("prototype.html gemaakt")
