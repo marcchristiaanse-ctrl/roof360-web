@@ -1,0 +1,16 @@
+/* Service: werkbonnen */
+.r360-wb-titel { font-size: 20px; font-weight: 700; margin: 4px 0 2px; }
+.r360-wb-status {
+  display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: rgba(14, 165, 233, 0.12); color: #0369a1;
+}
+.r360-wb-status.is-completed, .r360-wb-status.is-invoiced { background: rgba(22, 163, 74, 0.12); color: #15803d; }
+.r360-wb-status.is-cancelled { background: rgba(100, 116, 139, 0.15); color: #475569; }
+.r360-wb-status.is-on_site, .r360-wb-status.is-en_route { background: rgba(234, 179, 8, 0.15); color: #a16207; }
+.r360-wb-aantal { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.r360-wb-rij { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.r360-wb-foto { position: relative; }
+.r360-wb-foto button {
+  position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0;
+  background: rgba(15, 23, 42, 0.65); color: #fff; font-size: 13px; line-height: 26px; padding: 0; cursor: pointer;
+}
