@@ -14,7 +14,8 @@ import {
   haalMelding, haalRegels, haalWerkbon, haalWerkbonFotos, regelSoorten, regelToevoegen, regelVerwijderen,
   soortNaam, statusNamen, urgentieNamen, werkbonBewaren, werkbonFotoToevoegen, werkbonFotoVerwijderen,
   zoekArtikelen, type Artikel, type Melding as MeldingT, type Regel, type RegelSoort, type Werkbon,
-  type WerkbonFoto, type WerkbonStatus,
+  type WerkbonFoto, type WerkbonStatus, haalMedewerkers, magToewijzen, toewijzingNamen, werkbonAntwoord,
+  werkbonToewijzen, type Medewerker,
 } from '../werkbon';
 import { leesGetal } from '../components/GetalInvoer';
 import { useBedrijf } from '../useBedrijf';
@@ -100,6 +101,8 @@ export default function WerkbonScherm() {
                   </IonSelect>
                 </IonItem>
               </IonList>
+
+              {t && <Toewijzing t={t} bon={bon} setBon={setBon} rol={bedrijf?.role} mij={sessie.user.id} />}
 
               {fout && <IonList inset><IonItem><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem></IonList>}
 
@@ -352,5 +355,77 @@ function WerkbonFotos({ t, werkbonId }: { t: string; werkbonId: string }) {
     </IonList>
     <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={e => toevoegen(e.target.files)} />
     <input ref={album} type="file" accept="image/*" multiple hidden onChange={e => toevoegen(e.target.files)} />
+  </>;
+}
+
+// Wie doet de klus. De planner kiest een medewerker; die accepteert of weigert (met reden),
+// zodat de planner bij weigeren iemand anders kan kiezen.
+function Toewijzing({ t, bon, setBon, rol, mij }: {
+  t: string; bon: Werkbon; setBon: (w: Werkbon) => void; rol?: string; mij: string;
+}) {
+  const [mensen, setMensen] = useState<Medewerker[] | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const [weigeren, setWeigeren] = useState(false);
+  const [reden, setReden] = useState('');
+  useEffect(() => { haalMedewerkers(t).then(setMensen).catch(e => { setFout(e.message); setMensen([]); }); }, [t]);
+
+  const status = bon.assignment_status ?? 'none';
+  const wie = bon.assigned_user_id ? (mensen?.find(m => m.user_id === bon.assigned_user_id)?.name ?? 'Medewerker') : null;
+  const ikBen = bon.assigned_user_id === mij;
+  const open = !['completed', 'invoiced', 'cancelled'].includes(bon.status);
+  const magWeigeren = ikBen && open && ['draft', 'planned'].includes(bon.status) && ['pending', 'accepted'].includes(status);
+
+  async function doe(actie: () => Promise<Werkbon>) {
+    setBezig(true); setFout(null);
+    try { setBon(await actie()); setWeigeren(false); setReden(''); }
+    catch (x) { setFout((x as Error).message); }
+    finally { setBezig(false); }
+  }
+
+  return <>
+    <div className="r360-section">Monteur</div>
+    <IonList inset>
+      <IonItem lines={magToewijzen(rol) && open ? 'full' : 'none'}>
+        <IonLabel className="ion-text-wrap">
+          <h3 className="r360-row-title">{wie ? (ikBen ? `${wie} (jij)` : wie) : 'Nog niemand'}</h3>
+          {status === 'declined' && bon.assignment_note && <p>Reden: {bon.assignment_note}</p>}
+          {status === 'declined' && magToewijzen(rol) && <p>Kies hieronder een andere monteur.</p>}
+        </IonLabel>
+        {wie && <IonNote slot="end" className={`r360-wb-toewijzing r360-wb-toewijzing--${status}`}>{toewijzingNamen[status]}</IonNote>}
+      </IonItem>
+      {magToewijzen(rol) && open && mensen && mensen.length > 0 && (
+        <IonItem lines={magWeigeren || (ikBen && status === 'pending') ? 'full' : 'none'}>
+          <IonSelect label={bon.assigned_user_id ? 'Andere monteur' : 'Toewijzen aan'} interface="action-sheet" disabled={bezig}
+            value={bon.assigned_user_id ?? ''} placeholder="Kies"
+            onIonChange={e => { const v = String(e.detail.value ?? ''); if (v !== (bon.assigned_user_id ?? '')) doe(() => werkbonToewijzen(t, bon.id, v || null)); }}>
+            <IonSelectOption value="">Niemand</IonSelectOption>
+            {mensen.map(m => <IonSelectOption key={m.user_id} value={m.user_id}>{m.name}{m.user_id === mij ? ' (jij)' : ''}</IonSelectOption>)}
+          </IonSelect>
+        </IonItem>
+      )}
+      {ikBen && status === 'pending' && !weigeren && (
+        <IonItem lines="none">
+          <IonButton slot="start" disabled={bezig} onClick={() => doe(() => werkbonAntwoord(t, bon.id, true))}>Accepteren</IonButton>
+          {magWeigeren && <IonButton slot="end" fill="outline" color="danger" disabled={bezig} onClick={() => setWeigeren(true)}>Weigeren</IonButton>}
+        </IonItem>
+      )}
+      {magWeigeren && status === 'accepted' && !weigeren && (
+        <IonItem lines="none">
+          <IonButton fill="clear" color="danger" size="small" onClick={() => setWeigeren(true)}>Toch weigeren</IonButton>
+        </IonItem>
+      )}
+      {weigeren && <>
+        <IonItem>
+          <IonTextarea className="r360-wb-reden" label="Waarom kun je niet? (niet verplicht)" labelPlacement="stacked" autoGrow maxlength={500}
+            value={reden} onIonInput={e => setReden(String(e.detail.value ?? ''))} />
+        </IonItem>
+        <IonItem lines="none">
+          <IonButton slot="start" color="danger" disabled={bezig} onClick={() => doe(() => werkbonAntwoord(t, bon.id, false, reden))}>Weigering versturen</IonButton>
+          <IonButton slot="end" fill="clear" onClick={() => { setWeigeren(false); setReden(''); }}>Annuleren</IonButton>
+        </IonItem>
+      </>}
+      {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
+    </IonList>
   </>;
 }

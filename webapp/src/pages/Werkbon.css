@@ -14,3 +14,10 @@
   position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0;
   background: rgba(15, 23, 42, 0.65); color: #fff; font-size: 13px; line-height: 26px; padding: 0; cursor: pointer;
 }
+
+/* Toewijzing: klein label met de stand van het antwoord */
+.r360-wb-toewijzing { font-size: 13px; padding: 2px 8px; border-radius: 10px; }
+.r360-wb-toewijzing--pending { background: rgba(255, 196, 9, .18); color: #8a6100; }
+.r360-wb-toewijzing--accepted { background: rgba(45, 211, 111, .16); color: #1e7f45; }
+.r360-wb-toewijzing--declined { background: rgba(235, 68, 90, .14); color: #b3263a; }
+.r360-wb-filter { margin: 8px 16px 0; width: auto; }

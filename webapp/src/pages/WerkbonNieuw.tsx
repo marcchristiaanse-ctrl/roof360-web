@@ -2,12 +2,12 @@
 // De database maakt eerst de melding (M-2026-0001) en dan de werkbon (WB-2026-0001).
 import {
   IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonInput, IonItem, IonLabel, IonList,
-  IonPage, IonSearchbar, IonSegment, IonSegmentButton, IonSpinner, IonText, IonTextarea, IonTitle, IonToolbar,
+  IonPage, IonSearchbar, IonSegment, IonSelect, IonSelectOption, IonSegmentButton, IonSpinner, IonText, IonTextarea, IonTitle, IonToolbar,
 } from '@ionic/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import { gebouwTitel, haalGebouwen, type GebouwLink } from '../gegevens';
-import { nieuweWerkbon, urgentieNamen, type Melding as MeldingT } from '../werkbon';
+import { haalMedewerkers, magToewijzen, nieuweWerkbon, urgentieNamen, werkbonToewijzen, type Medewerker, type Melding as MeldingT } from '../werkbon';
 import { useBedrijf } from '../useBedrijf';
 import { Melding, NietIngelogd } from './Gebouwen';
 import './Account.css';
@@ -26,11 +26,14 @@ export default function WerkbonNieuw() {
   const [urgentie, setUrgentie] = useState<MeldingT['urgency']>('normal');
   const [contact, setContact] = useState('');
   const [telefoon, setTelefoon] = useState('');
+  const [mensen, setMensen] = useState<Medewerker[]>([]);
+  const [monteur, setMonteur] = useState('');
   const [bezig, setBezig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
 
   useEffect(() => {
     if (bedrijf) haalGebouwen(bedrijf.tenant_id).then(setGebouwen).catch(e => setFout(e.message));
+    if (bedrijf && magToewijzen(bedrijf.role)) haalMedewerkers(bedrijf.tenant_id).then(setMensen).catch(() => setMensen([]));
   }, [bedrijf?.tenant_id]);
 
   const gekozen = gebouwen?.find(g => g.building?.id === gebouw);
@@ -46,6 +49,8 @@ export default function WerkbonNieuw() {
       const w = await nieuweWerkbon(bedrijf.tenant_id, {
         gebouwId: gebouw, titel, omschrijving, urgentie, contactNaam: contact, contactTelefoon: telefoon,
       });
+      // Monteur kiezen mag mislukken: de werkbon staat er dan al, toewijzen kan ook in de bon zelf.
+      if (monteur) await werkbonToewijzen(bedrijf.tenant_id, w.id, monteur).catch(() => {});
       history.replace(`/werkbonnen/${w.id}`);
     } catch (x) { setFout((x as Error).message); }
     finally { setBezig(false); }
@@ -113,6 +118,20 @@ export default function WerkbonNieuw() {
                 <IonItem><IonInput label="Naam" labelPlacement="stacked" value={contact} onIonInput={e => setContact(String(e.detail.value ?? ''))} /></IonItem>
                 <IonItem><IonInput label="Telefoon" labelPlacement="stacked" type="tel" value={telefoon} onIonInput={e => setTelefoon(String(e.detail.value ?? ''))} /></IonItem>
               </IonList>
+
+              {mensen.length > 0 && <>
+                <div className="r360-section">Monteur (niet verplicht)</div>
+                <IonList inset>
+                  <IonItem>
+                    <IonSelect label="Toewijzen aan" interface="action-sheet" value={monteur} placeholder="Later kiezen"
+                      onIonChange={e => setMonteur(String(e.detail.value ?? ''))}>
+                      <IonSelectOption value="">Later kiezen</IonSelectOption>
+                      {mensen.map(m => <IonSelectOption key={m.user_id} value={m.user_id}>{m.name}{m.user_id === sessie.user.id ? ' (jij)' : ''}</IonSelectOption>)}
+                    </IonSelect>
+                  </IonItem>
+                </IonList>
+                <p className="r360-uitleg">De monteur ziet de werkbon onder "Voor mij" en kan accepteren of weigeren.</p>
+              </>}
 
               {fout && <IonList inset><IonItem><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem></IonList>}
               <div className="r360-form__actions">

@@ -1,12 +1,12 @@
 // Service: alle werkbonnen van je bedrijf, nieuwste eerst.
 import {
   IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList,
-  IonNote, IonPage, IonSearchbar, IonSpinner, IonTitle, IonToolbar, useIonViewWillEnter,
+  IonNote, IonPage, IonSearchbar, IonSegment, IonSegmentButton, IonSpinner, IonTitle, IonToolbar, useIonViewWillEnter,
 } from '@ionic/react';
 import { add } from 'ionicons/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { gebouwTitel, haalGebouwen, type GebouwLink } from '../gegevens';
-import { haalWerkbonnen, statusNamen, type Werkbon } from '../werkbon';
+import { haalMedewerkers, haalWerkbonnen, statusNamen, toewijzingNamen, type Werkbon } from '../werkbon';
 import { useBedrijf } from '../useBedrijf';
 import { Melding, NietIngelogd } from './Gebouwen';
 import { datumKort } from './Projecten';
@@ -21,11 +21,15 @@ export default function Werkbonnen() {
   const [gebouwen, setGebouwen] = useState<Record<string, GebouwLink>>({});
   const [fout, setFout] = useState<string | null>(null);
   const [zoek, setZoek] = useState('');
+  const [namen, setNamen] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState<'alle' | 'mij'>('alle');
+  const mij = sessie ? sessie.user.id : null;
 
   const ophalen = useCallback(() => {
     if (!bedrijf) return;
     setFout(null);
     haalWerkbonnen(bedrijf.tenant_id).then(setBonnen).catch(e => setFout(e.message));
+    haalMedewerkers(bedrijf.tenant_id).then(l => setNamen(Object.fromEntries(l.map(m => [m.user_id, m.name])))).catch(() => {});
     haalGebouwen(bedrijf.tenant_id).then(l => setGebouwen(Object.fromEntries(l.filter(g => g.building).map(g => [g.building!.id, g])))).catch(() => {});
   }, [bedrijf?.tenant_id]);
   useEffect(ophalen, [ophalen]);
@@ -34,8 +38,9 @@ export default function Werkbonnen() {
   const adres = (id: string) => (gebouwen[id] ? gebouwTitel(gebouwen[id]) : '');
   const zichtbaar = useMemo(() => {
     const z = zoek.trim().toLowerCase();
-    return (bonnen ?? []).filter(b => !z || [b.number, b.title, adres(b.building_id)].some(x => x?.toLowerCase().includes(z)));
-  }, [bonnen, zoek, gebouwen]);
+    return (bonnen ?? []).filter(b => filter === 'alle' || b.assigned_user_id === mij).filter(b => !z || [b.number, b.title, adres(b.building_id)].some(x => x?.toLowerCase().includes(z)));
+  }, [bonnen, zoek, gebouwen, filter, mij]);
+  const voorMij = (bonnen ?? []).filter(b => b.assigned_user_id === mij && b.assignment_status === 'pending').length;
 
   return (
     <IonPage>
@@ -60,6 +65,12 @@ export default function Werkbonnen() {
             : fout ? <Melding tekst={fout} />
             : bonnen === null ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
             : <>
+              {(bonnen ?? []).some(b => b.assigned_user_id === mij) && (
+                <IonSegment value={filter} onIonChange={e => setFilter(e.detail.value as 'alle' | 'mij')} className="r360-wb-filter">
+                  <IonSegmentButton value="alle">Alle</IonSegmentButton>
+                  <IonSegmentButton value="mij">Voor mij{voorMij ? ` (${voorMij} nieuw)` : ''}</IonSegmentButton>
+                </IonSegment>
+              )}
               <div className="r360-section">{bonnen.length === 1 ? '1 werkbon' : `${bonnen.length} werkbonnen`}</div>
               {bonnen.length === 0 ? <Melding tekst="Nog geen werkbonnen. Maak de eerste met de knop hieronder." />
                 : zichtbaar.length === 0 ? <Melding tekst="Geen werkbon gevonden." />
@@ -69,7 +80,10 @@ export default function Werkbonnen() {
                       <IonLabel>
                         <h2 className="r360-row-title">{b.title}</h2>
                         <p>{b.number} · {adres(b.building_id)}</p>
-                        <p><span className={`r360-wb-status is-${b.status}`}>{statusNamen[b.status]}</span></p>
+                        <p><span className={`r360-wb-status is-${b.status}`}>{statusNamen[b.status]}</span>
+                          {b.assigned_user_id && <> · {b.assigned_user_id === mij ? 'Jij' : (namen[b.assigned_user_id] ?? 'Medewerker')}{' '}
+                            <span className={`r360-wb-toewijzing r360-wb-toewijzing--${b.assignment_status}`}>{toewijzingNamen[b.assignment_status ?? 'pending']}</span></>}
+                        </p>
                       </IonLabel>
                       <IonNote slot="end">{datumKort(b.created_at)}</IonNote>
                     </IonItem>
