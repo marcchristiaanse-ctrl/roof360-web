@@ -54,7 +54,7 @@ export default function App() {
           <Route exact path="/onderdelen/:code" component={OnderdeelInfo} />
           <Route exact path="/werkbonnen" component={Werkbonnen} />
           <Route exact path="/werkbonnen/nieuw" component={WerkbonNieuw} />
-          <Route exact path="/werkbonnen/:id" component={WerkbonScherm} />
+          <Route exact path="/werkbonnen/:id([0-9a-fA-F-]{36})" component={WerkbonScherm} />
           <Route exact path="/materiaallijsten" component={Materiaallijsten} />
           <Route exact path="/gebouwen" component={Gebouwen} />
           <Route exact path="/gebouwen/:id" component={Gebouw} />
