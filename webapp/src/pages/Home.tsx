@@ -3,19 +3,18 @@
 // De opmaak is nagebouwd van HomeView.swift in de iOS-app.
 import { IonContent, IonPage } from '@ionic/react';
 import { useHistory } from 'react-router-dom';
-import { useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { HomeTile } from '../components/HomeTile';
 import { HomeCard } from '../components/HomeCard';
 import {
   IconBuilding, IconBuildings, IconCalculator, IconCalendarClock, IconCamera, IconClipboardCheck,
   IconFolder, IconLock, IconPersonCircle, IconPlusSquare, IconResume, IconRuler, IconWrench,
 } from '../components/icons';
-import { t } from '../taal';
+import { locale, t } from '../taal';
 import {
-  bewaarOnderdeel, laatsteOnderdeel, onderdelen, statusVoorBedrijf, type OnderdeelCode,
+  abonnementVan, bewaarOnderdeel, laatsteOnderdeel, onderdelen, statusVoorBedrijf, useAbonnementen,
+  type OnderdeelCode,
 } from '../onderdelen';
-import { useBedrijf } from '../useBedrijf';
-import { useServiceAan } from '../modules/service/gegevens';
 import './Home.css';
 
 // Voorbeeld zolang er nog geen inlog en gegevens zijn. Later komt dit uit Supabase.
@@ -42,15 +41,17 @@ const algemeneTegels = [
   { title: t('home.tile.account.title'), subtitle: t('home.tile.account.subtitle'), icon: <IconPersonCircle />, href: '/account' },
 ];
 
+const datum = (iso: string) =>
+  new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+
 export default function Home() {
   const history = useHistory();
-  const [gekozen, setGekozen] = useState<OnderdeelCode>(laatsteOnderdeel);
-
-  // Service staat aan als de server dat voor dit bedrijf zegt (tenant_modules via my_modules).
-  // Het echte slot zit in de database; dit bepaalt alleen wat je ziet.
-  const { bedrijf } = useBedrijf();
-  const serviceAan = useServiceAan(bedrijf?.tenant_id);
-  const status = (code: OnderdeelCode) => (code === 'service' && serviceAan ? 'aan' : statusVoorBedrijf(code));
+  const abon = useAbonnementen();
+  const [gekozen, setGekozen] = useState<OnderdeelCode>(() => laatsteOnderdeel(abon));
+  // Staat het gekozen onderdeel niet (meer) aan voor dit bedrijf, kies dan een dat wel aan staat.
+  useEffect(() => {
+    if (statusVoorBedrijf(gekozen, abon) !== 'aan') setGekozen(laatsteOnderdeel(abon));
+  }, [abon]);
 
   // Klikken op een tegel of kaart: binnen de app naar het volgende scherm.
   const open = (e: MouseEvent) => {
@@ -61,7 +62,7 @@ export default function Home() {
   };
 
   const kies = (code: OnderdeelCode) => {
-    if (status(code) !== 'aan') { history.push(`/onderdelen/${code}`); return; }
+    if (statusVoorBedrijf(code, abon) !== 'aan') { history.push(`/onderdelen/${code}`); return; }
     setGekozen(code);
     bewaarOnderdeel(code);
   };
@@ -81,8 +82,9 @@ export default function Home() {
             <div className="r360-home__section">{t('home.modules.title')}</div>
             <div className="r360-modules" role="tablist">
               {onderdelen.map(o => {
-                const st = status(o.code);
-                const aan = st === 'aan';
+                const status = statusVoorBedrijf(o.code, abon);
+                const proef = abonnementVan(o.code, abon);
+                const aan = status === 'aan';
                 const actief = aan && o.code === gekozen;
                 return (
                   <button key={o.code} type="button" role="tab" aria-selected={actief}
@@ -92,7 +94,9 @@ export default function Home() {
                     <span className="r360-module__text">
                       <span className="r360-module__name">{t(o.naam)}</span>
                       <span className="r360-module__status">
-                        {aan ? t(o.kort) : <><IconLock /> {t(st === 'binnenkort' ? 'module.status.soon' : 'module.status.off')}</>}
+                        {aan
+                          ? (proef?.status === 'trial' && proef.tot ? `${t('module.status.trial')} ${datum(proef.tot)}` : t(o.kort))
+                          : <><IconLock /> {t(status === 'binnenkort' ? 'module.status.soon' : 'module.status.off')}</>}
                       </span>
                     </span>
                   </button>
@@ -110,7 +114,7 @@ export default function Home() {
             </nav>
           </>}
 
-          {gekozen === 'service' && serviceAan && (
+          {gekozen === 'service' && (
             <nav className="r360-home__grid" aria-label={t('module.service.name')}>
               {serviceTegels.map(x => <HomeTile key={x.href} {...x} />)}
             </nav>

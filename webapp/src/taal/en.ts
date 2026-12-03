@@ -35,6 +35,7 @@ export const en: Partial<Record<Sleutel, string>> = {
   'home.general.title': 'General',
   'module.status.soon': 'Coming soon',
   'module.status.off': 'Not active',
+  'module.status.trial': 'Trial until',
   'module.measure.name': 'Survey',
   'module.measure.short': 'Measure roofs',
   'module.measure.about': 'Measure and record roofs: roof planes, dimensions, details and photos, with a roof drawing per building.',
@@ -62,6 +63,8 @@ export const en: Partial<Record<Sleutel, string>> = {
   'module.info.on': 'This module is active for your company.',
   'module.info.soon': 'This module is still being built. Once it is ready, it can be switched on for your company.',
   'module.info.off': 'This module is not active for your company. Contact Roof360 to switch it on.',
+  'module.info.soonOwned': 'This module is already set up for your company, but it is still being built. As soon as it is ready, you can open it here.',
+  'module.info.until': 'Valid until',
 
   'account.title': 'Account',
   'account.loggedInAs': 'Signed in as',

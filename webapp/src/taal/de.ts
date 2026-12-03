@@ -36,6 +36,7 @@ export const de: Partial<Record<Sleutel, string>> = {
   'home.general.title': 'Allgemein',
   'module.status.soon': 'Demnächst',
   'module.status.off': 'Nicht aktiv',
+  'module.status.trial': 'Test bis',
   'module.measure.name': 'Aufmaß',
   'module.measure.short': 'Dächer aufmessen',
   'module.measure.about': 'Dächer aufmessen und erfassen: Dachflächen, Maße, Details und Fotos, mit einer Dachzeichnung pro Gebäude.',
@@ -63,6 +64,8 @@ export const de: Partial<Record<Sleutel, string>> = {
   'module.info.on': 'Dieses Modul ist für Ihr Unternehmen aktiv.',
   'module.info.soon': 'Dieses Modul wird noch gebaut. Sobald es fertig ist, kann es für Ihr Unternehmen eingeschaltet werden.',
   'module.info.off': 'Dieses Modul ist für Ihr Unternehmen nicht aktiv. Wenden Sie sich an Roof360, um es einzuschalten.',
+  'module.info.soonOwned': 'Dieses Modul ist für Ihr Unternehmen bereits freigeschaltet, wird aber noch entwickelt. Sobald es fertig ist, können Sie es hier öffnen.',
+  'module.info.until': 'Gültig bis',
 
   'account.title': 'Konto',
   'account.loggedInAs': 'Angemeldet als',
