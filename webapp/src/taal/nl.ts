@@ -31,6 +31,8 @@ export const nl = {
   'home.tile.quickPhotos.subtitle': 'Maak en voeg direct toe',
   'home.tile.account.title': 'Account',
   'home.tile.account.subtitle': 'Inloggen, lidmaatschappen en taal',
+  'home.tile.service.title': 'Calamiteiten',
+  'home.tile.service.subtitle': 'Lekkages en werkbonnen',
 
   // ── Onderdelen (modules) op het startscherm ──
   'home.modules.title': 'Onderdelen',

@@ -32,6 +32,10 @@ const opnameTegels = [
   { title: t('home.tile.quickPhotos.title'), subtitle: t('home.tile.quickPhotos.subtitle'), icon: <IconCamera />, href: '/snelle-fotos' },
 ];
 
+const serviceTegels = [
+  { title: t('home.tile.service.title'), subtitle: t('home.tile.service.subtitle'), icon: <IconCalendarClock />, href: '/calamiteiten' },
+];
+
 const algemeneTegels = [
   { title: t('home.tile.clients.title'), subtitle: t('home.tile.clients.subtitle'), icon: <IconBuildings />, href: '/opdrachtgevers' },
   { title: t('home.tile.account.title'), subtitle: t('home.tile.account.subtitle'), icon: <IconPersonCircle />, href: '/account' },
@@ -109,6 +113,12 @@ export default function Home() {
               {opnameTegels.map(x => <HomeTile key={x.href} {...x} />)}
             </nav>
           </>}
+
+          {gekozen === 'service' && (
+            <nav className="r360-home__grid" aria-label={t('module.service.name')}>
+              {serviceTegels.map(x => <HomeTile key={x.href} {...x} />)}
+            </nav>
+          )}
 
           <section aria-label={t('home.general.title')}>
             <div className="r360-home__section">{t('home.general.title')}</div>

@@ -28,6 +28,8 @@ export const en: Partial<Record<Sleutel, string>> = {
   'home.tile.quickPhotos.subtitle': 'Take and add right away',
   'home.tile.account.title': 'Account',
   'home.tile.account.subtitle': 'Sign in, memberships and language',
+  'home.tile.service.title': 'Emergencies',
+  'home.tile.service.subtitle': 'Leaks and work orders',
 
   'home.modules.title': 'Modules',
   'home.general.title': 'General',

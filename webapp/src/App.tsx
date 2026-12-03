@@ -16,6 +16,7 @@ import Projecten from './pages/Projecten';
 import NieuwProject from './pages/NieuwProject';
 import ProjectScherm from './pages/ProjectScherm';
 import DakvlakScherm from './pages/DakvlakScherm';
+import { serviceRoutes } from './modules/service/routes';
 import OpnameOverzicht from './pages/OpnameOverzicht';
 import OnderdeelScherm from './pages/OnderdeelScherm';
 import DetailScherm from './pages/DetailScherm';
@@ -57,6 +58,7 @@ export default function App() {
           <Route exact path="/nieuw-project" component={NieuwProject} />
           <Route exact path="/projecten/:id" component={ProjectScherm} />
           <Route exact path="/projecten/:projectId/dakvlakken/:id" component={DakvlakScherm} />
+          {serviceRoutes}
           <Route exact path="/projecten/:projectId/dakvlakken/:id/opname" component={OpnameOverzicht} />
           <Route exact path="/projecten/:projectId/dakvlakken/:id/opname/:onderdeelId" component={OnderdeelScherm} />
           <Route exact path="/projecten/:projectId/dakvlakken/:id/opname/:onderdeelId/:detailId" component={DetailScherm} />

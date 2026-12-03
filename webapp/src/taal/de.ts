@@ -29,6 +29,8 @@ export const de: Partial<Record<Sleutel, string>> = {
   'home.tile.quickPhotos.subtitle': 'Aufnehmen und direkt hinzufügen',
   'home.tile.account.title': 'Konto',
   'home.tile.account.subtitle': 'Anmelden, Mitgliedschaften und Sprache',
+  'home.tile.service.title': 'Notfälle',
+  'home.tile.service.subtitle': 'Undichtigkeiten und Arbeitsaufträge',
 
   'home.modules.title': 'Module',
   'home.general.title': 'Allgemein',
