@@ -32,6 +32,12 @@ export const de: Partial<Record<Sleutel, string>> = {
 
   'home.modules.title': 'Module',
   'home.general.title': 'Allgemein',
+  'home.tile.newWorkOrder.title': 'Neuer Arbeitsauftrag',
+  'home.tile.newWorkOrder.subtitle': 'Meldung und Auftrag anlegen',
+  'home.tile.workOrders.title': 'Arbeitsaufträge',
+  'home.tile.workOrders.subtitle': 'Alle Aufträge Ihres Unternehmens',
+  'home.tile.materials.title': 'Materiallisten',
+  'home.tile.materials.subtitle': 'Excel-Listen einlesen',
   'module.status.soon': 'Demnächst',
   'module.status.off': 'Nicht aktiv',
   'module.status.trial': 'Test bis',

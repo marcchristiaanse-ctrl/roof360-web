@@ -35,6 +35,12 @@ export const nl = {
   // ── Onderdelen (modules) op het startscherm ──
   'home.modules.title': 'Onderdelen',
   'home.general.title': 'Algemeen',
+  'home.tile.newWorkOrder.title': 'Nieuwe werkbon',
+  'home.tile.newWorkOrder.subtitle': 'Melding en werkbon maken',
+  'home.tile.workOrders.title': 'Werkbonnen',
+  'home.tile.workOrders.subtitle': 'Alle bonnen van je bedrijf',
+  'home.tile.materials.title': 'Materiaallijsten',
+  'home.tile.materials.subtitle': 'Excel-lijsten inlezen',
   'module.status.soon': 'Binnenkort',
   'module.status.off': 'Niet actief',
   'module.status.trial': 'Proef t/m',

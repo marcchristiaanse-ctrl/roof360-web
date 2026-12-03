@@ -1,0 +1,128 @@
+// Nieuwe werkbon: gebouw kiezen, wat is er aan de hand (de melding), hoe dringend.
+// De database maakt eerst de melding (M-2026-0001) en dan de werkbon (WB-2026-0001).
+import {
+  IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonInput, IonItem, IonLabel, IonList,
+  IonPage, IonSearchbar, IonSegment, IonSegmentButton, IonSpinner, IonText, IonTextarea, IonTitle, IonToolbar,
+} from '@ionic/react';
+import { useEffect, useMemo, useState } from 'react';
+import { useHistory, useLocation } from 'react-router-dom';
+import { gebouwTitel, haalGebouwen, type GebouwLink } from '../gegevens';
+import { nieuweWerkbon, urgentieNamen, type Melding as MeldingT } from '../werkbon';
+import { useBedrijf } from '../useBedrijf';
+import { Melding, NietIngelogd } from './Gebouwen';
+import './Account.css';
+import './Gebouwen.css';
+import './Werkbon.css';
+
+export default function WerkbonNieuw() {
+  const { sessie, laden, fout: bedrijfFout, bedrijf } = useBedrijf();
+  const history = useHistory();
+  const vooraf = new URLSearchParams(useLocation().search).get('gebouw');
+  const [gebouwen, setGebouwen] = useState<GebouwLink[] | null>(null);
+  const [gebouw, setGebouw] = useState<string | null>(vooraf);
+  const [zoek, setZoek] = useState('');
+  const [titel, setTitel] = useState('');
+  const [omschrijving, setOmschrijving] = useState('');
+  const [urgentie, setUrgentie] = useState<MeldingT['urgency']>('normal');
+  const [contact, setContact] = useState('');
+  const [telefoon, setTelefoon] = useState('');
+  const [bezig, setBezig] = useState(false);
+  const [fout, setFout] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (bedrijf) haalGebouwen(bedrijf.tenant_id).then(setGebouwen).catch(e => setFout(e.message));
+  }, [bedrijf?.tenant_id]);
+
+  const gekozen = gebouwen?.find(g => g.building?.id === gebouw);
+  const lijst = useMemo(() => {
+    const z = zoek.trim().toLowerCase();
+    return (gebouwen ?? []).filter(g => g.building && (!z || gebouwTitel(g).toLowerCase().includes(z))).slice(0, 30);
+  }, [gebouwen, zoek]);
+
+  async function maak() {
+    if (!bedrijf || !gebouw || !titel.trim()) return;
+    setBezig(true); setFout(null);
+    try {
+      const w = await nieuweWerkbon(bedrijf.tenant_id, {
+        gebouwId: gebouw, titel, omschrijving, urgentie, contactNaam: contact, contactTelefoon: telefoon,
+      });
+      history.replace(`/werkbonnen/${w.id}`);
+    } catch (x) { setFout((x as Error).message); }
+    finally { setBezig(false); }
+  }
+
+  return (
+    <IonPage>
+      <IonHeader translucent>
+        <IonToolbar>
+          <IonButtons slot="start"><IonBackButton defaultHref="/werkbonnen" text="Werkbonnen" /></IonButtons>
+          <IonTitle>Nieuwe werkbon</IonTitle>
+        </IonToolbar>
+      </IonHeader>
+      <IonContent fullscreen className="r360-form">
+        <div className="r360-form__body">
+          {laden ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
+            : !sessie ? <NietIngelogd />
+            : bedrijfFout ? <Melding tekst={bedrijfFout} />
+            : !bedrijf ? <Melding tekst="Je bent nog niet actief bij een bedrijf." />
+            : <>
+              <div className="r360-section">Gebouw</div>
+              {gekozen ? (
+                <IonList inset>
+                  <IonItem>
+                    <IonLabel><h2 className="r360-row-title">{gebouwTitel(gekozen)}</h2></IonLabel>
+                    <IonButton slot="end" fill="clear" onClick={() => setGebouw(null)}>Wijzig</IonButton>
+                  </IonItem>
+                </IonList>
+              ) : gebouwen === null ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
+                : gebouwen.length === 0 ? <Melding tekst="Je bedrijf heeft nog geen gebouwen. Voeg eerst een gebouw toe bij Opname > Gebouwen." />
+                : <>
+                  <IonSearchbar placeholder="Zoek op adres of naam" value={zoek} onIonInput={e => setZoek(String(e.detail.value ?? ''))} />
+                  <IonList inset>
+                    {lijst.map(g => (
+                      <IonItem key={g.id} button detail={false} onClick={() => setGebouw(g.building!.id)}>
+                        <IonLabel>{gebouwTitel(g)}</IonLabel>
+                      </IonItem>
+                    ))}
+                    {lijst.length === 0 && <IonItem><IonLabel className="r360-small">Geen gebouw gevonden.</IonLabel></IonItem>}
+                  </IonList>
+                </>}
+
+              <div className="r360-section">Melding</div>
+              <IonList inset>
+                <IonItem>
+                  <IonInput label="Titel" labelPlacement="stacked" placeholder="Bijvoorbeeld: Lekkage boven keuken"
+                    value={titel} onIonInput={e => setTitel(String(e.detail.value ?? ''))} maxlength={200} />
+                </IonItem>
+                <IonItem>
+                  <IonTextarea label="Wat is er aan de hand?" labelPlacement="stacked" autoGrow rows={3}
+                    value={omschrijving} onIonInput={e => setOmschrijving(String(e.detail.value ?? ''))} />
+                </IonItem>
+                <IonItem lines="none"><IonLabel className="r360-small">Hoe dringend?</IonLabel></IonItem>
+                <IonItem>
+                  <IonSegment value={urgentie} onIonChange={e => setUrgentie(e.detail.value as MeldingT['urgency'])}>
+                    {(['normal', 'within_24h', 'emergency'] as const).map(u => (
+                      <IonSegmentButton key={u} value={u}><IonLabel>{urgentieNamen[u]}</IonLabel></IonSegmentButton>
+                    ))}
+                  </IonSegment>
+                </IonItem>
+              </IonList>
+
+              <div className="r360-section">Contact op locatie (niet verplicht)</div>
+              <IonList inset>
+                <IonItem><IonInput label="Naam" labelPlacement="stacked" value={contact} onIonInput={e => setContact(String(e.detail.value ?? ''))} /></IonItem>
+                <IonItem><IonInput label="Telefoon" labelPlacement="stacked" type="tel" value={telefoon} onIonInput={e => setTelefoon(String(e.detail.value ?? ''))} /></IonItem>
+              </IonList>
+
+              {fout && <IonList inset><IonItem><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem></IonList>}
+              <div className="r360-form__actions">
+                <IonButton expand="block" disabled={bezig || !gebouw || !titel.trim()} onClick={maak}>
+                  {bezig ? <IonSpinner name="crescent" /> : 'Werkbon maken'}
+                </IonButton>
+              </div>
+            </>}
+        </div>
+      </IonContent>
+    </IonPage>
+  );
+}

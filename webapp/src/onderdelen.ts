@@ -38,7 +38,7 @@ export const onderdelen: Onderdeel[] = [
 
 // Welke onderdelen al gebouwd zijn in deze app. Een gekocht maar nog niet gebouwd
 // onderdeel toont "Binnenkort".
-const gebouwd: OnderdeelCode[] = ['measure'];
+const gebouwd: OnderdeelCode[] = ['measure', 'service'];
 
 // Terugval als we (nog) niet weten wat het bedrijf heeft.
 const vasteStatus: Record<OnderdeelCode, OnderdeelStatus> = {

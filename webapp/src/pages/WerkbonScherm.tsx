@@ -1,0 +1,356 @@
+// Eén werkbon: de melding, regels (uren, reistijd, materiaal, overig), foto's en de oplossing.
+// Materiaal kies je uit de materiaallijsten van je bedrijf: typ een paar letters en kies een
+// treffer. De lijst zelf is nergens in zijn geheel te zien.
+import {
+  IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonInput, IonItem, IonLabel, IonList,
+  IonNote, IonPage, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonSpinner, IonText,
+  IonTextarea, IonTitle, IonToggle, IonToolbar,
+} from '@ionic/react';
+import { useEffect, useRef, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { gebouwTitel, haalGebouw, type GebouwLink } from '../gegevens';
+import { links } from '../details/media';
+import {
+  haalMelding, haalRegels, haalWerkbon, haalWerkbonFotos, regelSoorten, regelToevoegen, regelVerwijderen,
+  soortNaam, statusNamen, urgentieNamen, werkbonBewaren, werkbonFotoToevoegen, werkbonFotoVerwijderen,
+  zoekArtikelen, type Artikel, type Melding as MeldingT, type Regel, type RegelSoort, type Werkbon,
+  type WerkbonFoto, type WerkbonStatus,
+} from '../werkbon';
+import { leesGetal } from '../components/GetalInvoer';
+import { useBedrijf } from '../useBedrijf';
+import { Melding, NietIngelogd } from './Gebouwen';
+import { datum } from '../taal';
+import './Account.css';
+import './Gebouwen.css';
+import '../details/details.css';
+import './Werkbon.css';
+
+const vandaag = () => new Date().toISOString().slice(0, 10);
+const getal = (n: number) => n.toLocaleString('nl-NL', { maximumFractionDigits: 2 });
+
+export default function WerkbonScherm() {
+  const { id } = useParams<{ id: string }>();
+  const { sessie, laden, fout: bedrijfFout, bedrijf } = useBedrijf();
+  const t = bedrijf?.tenant_id;
+  const [bon, setBon] = useState<Werkbon | null | undefined>(undefined);
+  const [melding, setMelding] = useState<MeldingT | null>(null);
+  const [gebouw, setGebouw] = useState<GebouwLink | null>(null);
+  const [regels, setRegels] = useState<Regel[]>([]);
+  const [fout, setFout] = useState<string | null>(null);
+
+  async function laad() {
+    try {
+      const w = await haalWerkbon(id); setBon(w);
+      if (!w) return;
+      setRegels(await haalRegels(id));
+      if (w.incident_id) haalMelding(w.incident_id).then(setMelding).catch(() => {});
+      if (t) haalGebouw(t, w.building_id).then(setGebouw).catch(() => {});
+    } catch (x) { setFout((x as Error).message); setBon(null); }
+  }
+  useEffect(() => { if (t) laad(); }, [id, t]);
+
+  async function bewaarVeld(velden: Partial<Werkbon>) {
+    if (!t || !bon) return;
+    try { setBon(await werkbonBewaren(t, bon, velden)); setFout(null); }
+    catch (x) { setFout((x as Error).message); }
+  }
+
+  const totaal = (s: RegelSoort) => regels.filter(r => r.line_type === s).reduce((n, r) => n + Number(r.quantity), 0);
+
+  return (
+    <IonPage>
+      <IonHeader translucent>
+        <IonToolbar>
+          <IonButtons slot="start"><IonBackButton defaultHref="/werkbonnen" text="" /></IonButtons>
+          <IonTitle>{bon?.number ?? 'Werkbon'}</IonTitle>
+        </IonToolbar>
+      </IonHeader>
+      <IonContent fullscreen className="r360-form">
+        <div className="r360-form__body">
+          {laden ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
+            : !sessie ? <NietIngelogd />
+            : bedrijfFout ? <Melding tekst={bedrijfFout} />
+            : bon === undefined ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
+            : bon === null ? <Melding tekst={fout ?? 'Deze werkbon bestaat niet (meer).'} />
+            : <>
+              <IonList inset>
+                <IonItem lines="none">
+                  <IonLabel className="ion-text-wrap">
+                    <h1 className="r360-wb-titel">{bon.title}</h1>
+                    <p>{bon.number}{gebouw ? ` · ${gebouwTitel(gebouw)}` : ''}</p>
+                    {melding && <p>Melding {melding.number} · {urgentieNamen[melding.urgency]} · {datum(melding.reported_at, { day: 'numeric', month: 'short' })}</p>}
+                  </IonLabel>
+                </IonItem>
+                {melding?.description && <IonItem lines="none"><IonText className="r360-small ion-text-wrap">{melding.description}</IonText></IonItem>}
+                {(melding?.contact_name || melding?.contact_phone) && (
+                  <IonItem lines="none">
+                    <IonLabel className="r360-small">Contact: {melding.contact_name}
+                      {melding.contact_phone && <> · <a href={`tel:${melding.contact_phone}`}>{melding.contact_phone}</a></>}
+                    </IonLabel>
+                  </IonItem>
+                )}
+                <IonItem>
+                  <IonSelect label="Status" value={bon.status} interface="action-sheet"
+                    onIonChange={e => {
+                      const s = e.detail.value as WerkbonStatus;
+                      bewaarVeld({ status: s, completed_at: s === 'completed' ? new Date().toISOString() : bon.completed_at });
+                    }}>
+                    {(['planned', 'en_route', 'on_site', 'completed', 'cancelled'] as const).map(s =>
+                      <IonSelectOption key={s} value={s}>{statusNamen[s]}</IonSelectOption>)}
+                  </IonSelect>
+                </IonItem>
+              </IonList>
+
+              {fout && <IonList inset><IonItem><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem></IonList>}
+
+              <div className="r360-section">Uren, reistijd en materiaal</div>
+              <IonList inset>
+                {regels.length === 0 && <IonItem><IonLabel className="r360-small">Nog niets toegevoegd.</IonLabel></IonItem>}
+                {regels.map(r => (
+                  <IonItem key={r.id}>
+                    <IonLabel className="ion-text-wrap">
+                      <h3 className="r360-row-title">{r.description}</h3>
+                      <p>{soortNaam(r.line_type)}{r.article_code ? ` · ${r.article_code}` : ''}{r.work_date ? ` · ${datum(r.work_date, { day: 'numeric', month: 'short' })}` : ''}</p>
+                    </IonLabel>
+                    <IonNote slot="end" className="r360-wb-aantal">{getal(Number(r.quantity))} {r.unit ?? ''}</IonNote>
+                    <IonButton slot="end" fill="clear" color="danger" size="small" aria-label="Regel verwijderen"
+                      onClick={async () => { if (!t) return; try { await regelVerwijderen(t, r); setRegels(regels.filter(x => x.id !== r.id)); } catch (x) { setFout((x as Error).message); } }}>
+                      ✕
+                    </IonButton>
+                  </IonItem>
+                ))}
+                {(totaal('labour') > 0 || totaal('travel') > 0) && (
+                  <IonItem lines="none">
+                    <IonLabel className="r360-small">
+                      Totaal: {getal(totaal('labour'))} uur werk{totaal('travel') > 0 ? `, ${getal(totaal('travel'))} uur reistijd` : ''}
+                    </IonLabel>
+                  </IonItem>
+                )}
+              </IonList>
+              {t && <NieuweRegel t={t} werkbonId={bon.id} volgorde={regels.reduce((m, r) => Math.max(m, r.sort_order), -1) + 1}
+                toegevoegd={r => setRegels([...regels, r])} />}
+
+              <WerkbonFotos t={t!} werkbonId={bon.id} />
+
+              <div className="r360-section">Oplossing</div>
+              <IonList inset>
+                <Tekstveld label="Bevindingen" waarde={bon.findings} bewaar={v => bewaarVeld({ findings: v })} />
+                <Tekstveld label="Oorzaak" waarde={bon.cause} bewaar={v => bewaarVeld({ cause: v })} />
+                <Tekstveld label="Oplossing / uitgevoerd werk" waarde={bon.solution} bewaar={v => bewaarVeld({ solution: v })} />
+                <IonItem lines="none"><IonLabel className="r360-small">Soort herstel</IonLabel></IonItem>
+                <IonItem>
+                  <IonSegment value={bon.repair_type ?? ''} onIonChange={e => bewaarVeld({ repair_type: (e.detail.value || null) as Werkbon['repair_type'] })}>
+                    <IonSegmentButton value="temporary"><IonLabel>Tijdelijk</IonLabel></IonSegmentButton>
+                    <IonSegmentButton value="permanent"><IonLabel>Definitief</IonLabel></IonSegmentButton>
+                  </IonSegment>
+                </IonItem>
+                <IonItem>
+                  <IonToggle checked={bon.follow_up_needed} onIonChange={e => bewaarVeld({ follow_up_needed: e.detail.checked })}>Vervolg nodig</IonToggle>
+                </IonItem>
+                {bon.follow_up_needed && <Tekstveld label="Wat moet er nog gebeuren?" waarde={bon.follow_up_note} bewaar={v => bewaarVeld({ follow_up_note: v })} />}
+              </IonList>
+
+              {bon.status !== 'completed' && (
+                <div className="r360-form__actions">
+                  <IonButton expand="block" onClick={() => bewaarVeld({ status: 'completed', completed_at: new Date().toISOString() })}>
+                    Werkbon afronden
+                  </IonButton>
+                </div>
+              )}
+              <p className="r360-uitleg">De prijs voor de klant komt in een volgende stap. Uren, reistijd en materiaal worden nu al bewaard.</p>
+            </>}
+        </div>
+      </IonContent>
+    </IonPage>
+  );
+}
+
+function Tekstveld({ label, waarde, bewaar }: { label: string; waarde: string | null; bewaar: (v: string | null) => void }) {
+  const [tekst, setTekst] = useState(waarde ?? '');
+  useEffect(() => setTekst(waarde ?? ''), [waarde]);
+  return (
+    <IonItem>
+      <IonTextarea label={label} labelPlacement="stacked" autoGrow rows={2} value={tekst}
+        onIonInput={e => setTekst(String(e.detail.value ?? ''))}
+        onIonBlur={() => { const v = tekst.trim() || null; if (v !== (waarde ?? null)) bewaar(v); }} />
+    </IonItem>
+  );
+}
+
+// De keuzelijst: Uren / Reistijd / Materiaal / Overig, met daaronder de juiste velden.
+function NieuweRegel({ t, werkbonId, volgorde, toegevoegd }: {
+  t: string; werkbonId: string; volgorde: number; toegevoegd: (r: Regel) => void;
+}) {
+  const [soort, setSoort] = useState<RegelSoort>('labour');
+  const [aantal, setAantal] = useState('');
+  const [eenheid, setEenheid] = useState('uur');
+  const [omschrijving, setOmschrijving] = useState('');
+  const [dag, setDag] = useState(vandaag());
+  const [zoek, setZoek] = useState('');
+  const [treffers, setTreffers] = useState<Artikel[]>([]);
+  const [zoeken, setZoeken] = useState(false);
+  const [artikel, setArtikel] = useState<Artikel | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const [fout, setFout] = useState<string | null>(null);
+  const klok = useRef<number>();
+
+  function kiesSoort(s: RegelSoort) {
+    setSoort(s); setEenheid(regelSoorten.find(x => x.code === s)!.eenheid);
+    setArtikel(null); setZoek(''); setTreffers([]); setOmschrijving(''); setFout(null);
+  }
+  useEffect(() => {
+    if (soort !== 'material' || artikel) return;
+    window.clearTimeout(klok.current);
+    if (zoek.trim().length < 2) { setTreffers([]); return; }
+    klok.current = window.setTimeout(async () => {
+      setZoeken(true);
+      try { setTreffers(await zoekArtikelen(t, zoek)); setFout(null); }
+      catch (x) { setFout((x as Error).message); }
+      finally { setZoeken(false); }
+    }, 250);
+  }, [zoek, soort, artikel]);
+
+  function kiesArtikel(a: Artikel) {
+    setArtikel(a); setOmschrijving(a.name); setEenheid(a.unit || 'st'); setTreffers([]);
+  }
+
+  const n = leesGetal(aantal);
+  const beschrijving = soort === 'labour' ? (omschrijving.trim() || 'Uren')
+    : soort === 'travel' ? (omschrijving.trim() || 'Reistijd')
+    : soort === 'material' ? (artikel?.name ?? zoek.trim())
+    : omschrijving.trim();
+  const klaar = n !== null && n > 0 && beschrijving.length > 0;
+
+  async function voegToe() {
+    if (!klaar) return;
+    setBezig(true); setFout(null);
+    try {
+      const r = await regelToevoegen(t, werkbonId, {
+        soort, omschrijving: beschrijving, aantal: n!, eenheid,
+        datum: soort === 'labour' || soort === 'travel' ? dag : null, artikel, volgorde,
+      });
+      toegevoegd(r);
+      setAantal(''); setOmschrijving(''); setZoek(''); setArtikel(null);
+      if (soort === 'material') setEenheid('st');
+    } catch (x) { setFout((x as Error).message); }
+    finally { setBezig(false); }
+  }
+
+  return (
+    <IonList inset className="r360-wb-nieuw">
+      <IonItem>
+        <IonSelect label="Toevoegen" value={soort} interface="popover" onIonChange={e => kiesSoort(e.detail.value)}>
+          {regelSoorten.map(s => <IonSelectOption key={s.code} value={s.code}>{s.naam}</IonSelectOption>)}
+        </IonSelect>
+      </IonItem>
+
+      {soort === 'material' && (artikel ? (
+        <IonItem>
+          <IonLabel className="ion-text-wrap"><h3 className="r360-row-title">{artikel.name}</h3><p>{artikel.code} · {artikel.list_name}</p></IonLabel>
+          <IonButton slot="end" fill="clear" onClick={() => { setArtikel(null); setOmschrijving(''); }}>Wijzig</IonButton>
+        </IonItem>
+      ) : <>
+        <IonItem>
+          <IonInput label="Zoek materiaal" labelPlacement="stacked" placeholder="Typ artikelnummer of een deel van de naam"
+            value={zoek} onIonInput={e => setZoek(String(e.detail.value ?? ''))} clearInput />
+          {zoeken && <IonSpinner slot="end" name="crescent" />}
+        </IonItem>
+        {treffers.map(a => (
+          <IonItem key={a.id} button detail={false} onClick={() => kiesArtikel(a)}>
+            <IonLabel className="ion-text-wrap"><h3>{a.name}</h3><p>{a.code}{a.unit ? ` · per ${a.unit}` : ''}{a.category ? ` · ${a.category}` : ''}</p></IonLabel>
+          </IonItem>
+        ))}
+        {zoek.trim().length >= 2 && !zoeken && treffers.length === 0 && !fout && (
+          <IonItem lines="none"><IonLabel className="r360-small ion-text-wrap">Niets gevonden in de materiaallijsten. Je kunt het toch toevoegen met deze omschrijving.</IonLabel></IonItem>
+        )}
+      </>)}
+
+      {(soort === 'labour' || soort === 'travel' || soort === 'other') && (
+        <IonItem>
+          <IonInput label={soort === 'other' ? 'Omschrijving' : 'Omschrijving (niet verplicht)'} labelPlacement="stacked"
+            placeholder={soort === 'labour' ? 'Bijvoorbeeld: 2 man' : soort === 'travel' ? 'Bijvoorbeeld: heen en terug' : 'Bijvoorbeeld: hoogwerker'}
+            value={omschrijving} onIonInput={e => setOmschrijving(String(e.detail.value ?? ''))} />
+        </IonItem>
+      )}
+      <div className="r360-wb-rij">
+        <IonItem>
+          <IonInput label={soort === 'labour' || soort === 'travel' ? 'Aantal' : 'Hoeveelheid'} labelPlacement="stacked" inputmode="decimal"
+            placeholder="0" value={aantal} onIonInput={e => setAantal(String(e.detail.value ?? ''))} />
+        </IonItem>
+        <IonItem>
+          {soort === 'travel'
+            ? <IonSelect label="Eenheid" labelPlacement="stacked" value={eenheid} onIonChange={e => setEenheid(e.detail.value)}>
+                <IonSelectOption value="uur">uur</IonSelectOption><IonSelectOption value="km">km</IonSelectOption>
+              </IonSelect>
+            : <IonInput label="Eenheid" labelPlacement="stacked" value={eenheid} readonly={soort === 'labour'}
+                onIonInput={e => setEenheid(String(e.detail.value ?? ''))} />}
+        </IonItem>
+        {(soort === 'labour' || soort === 'travel') && (
+          <IonItem>
+            <IonInput label="Datum" labelPlacement="stacked" type="date" value={dag} onIonInput={e => setDag(String(e.detail.value ?? vandaag()))} />
+          </IonItem>
+        )}
+      </div>
+      {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
+      <IonItem lines="none">
+        <IonButton slot="end" disabled={!klaar || bezig} onClick={voegToe}>{bezig ? <IonSpinner name="crescent" /> : 'Toevoegen'}</IonButton>
+      </IonItem>
+    </IonList>
+  );
+}
+
+function WerkbonFotos({ t, werkbonId }: { t: string; werkbonId: string }) {
+  const [fotos, setFotos] = useState<WerkbonFoto[]>([]);
+  const [url, setUrl] = useState<Record<string, string>>({});
+  const [bezig, setBezig] = useState(false);
+  const [fout, setFout] = useState<string | null>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const album = useRef<HTMLInputElement>(null);
+
+  async function laad() {
+    try {
+      const f = await haalWerkbonFotos(werkbonId); setFotos(f);
+      setUrl(await links(f.map(x => x.thumbnail_path ?? x.storage_path)));
+    } catch (x) { setFout((x as Error).message); }
+  }
+  useEffect(() => { laad(); }, [werkbonId]);
+
+  async function toevoegen(lijst: FileList | null) {
+    if (!lijst?.length) return;
+    setBezig(true); setFout(null);
+    let volgorde = fotos.reduce((m, f) => Math.max(m, f.sort_order), -1) + 1;
+    for (const b of Array.from(lijst)) {
+      try { await werkbonFotoToevoegen(t, werkbonId, b, volgorde++); }
+      catch (x) { setFout(`Foto kon niet worden toegevoegd: ${(x as Error).message}`); }
+    }
+    await laad();
+    setBezig(false);
+    if (camera.current) camera.current.value = '';
+    if (album.current) album.current.value = '';
+  }
+
+  return <>
+    <div className="r360-section">Foto's ({fotos.length})</div>
+    <IonList inset>
+      {fotos.length > 0 && <IonItem><div className="r360-fotoraster">
+        {fotos.map(f => (
+          <div key={f.id} className="r360-fototegel r360-wb-foto">
+            {url[f.thumbnail_path ?? f.storage_path] ? <img src={url[f.thumbnail_path ?? f.storage_path]} alt="Foto" loading="lazy" /> : <IonSpinner name="crescent" />}
+            <button type="button" aria-label="Foto verwijderen"
+              onClick={async () => { try { await werkbonFotoVerwijderen(t, f); await laad(); } catch (x) { setFout((x as Error).message); } }}>✕</button>
+          </div>
+        ))}
+      </div></IonItem>}
+      <IonItem>
+        <div className="r360-fotoknoppen">
+          <IonButton fill="clear" size="small" disabled={bezig} onClick={() => camera.current?.click()}>Foto maken</IonButton>
+          <IonButton fill="clear" size="small" disabled={bezig} onClick={() => album.current?.click()}>Uit Foto's</IonButton>
+          {bezig && <IonSpinner name="crescent" />}
+        </div>
+      </IonItem>
+      {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
+    </IonList>
+    <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={e => toevoegen(e.target.files)} />
+    <input ref={album} type="file" accept="image/*" multiple hidden onChange={e => toevoegen(e.target.files)} />
+  </>;
+}
