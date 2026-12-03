@@ -1,12 +1,17 @@
-# Roof360 Measure Web (voorbeeld)
+# Roof360 web
 
-Los voorbeeld van Roof360 Measure als webapp. De iOS-app in ~/Documents/Roof360Measure is NIET aangeraakt.
+Openbare startpagina: `index.html` (Roof360 met de onderdelen Opname, Service, Onderhoud, Calculatie; knop naar de app in `nieuw/`).
+Foto achter de kop: `thuis-dakfoto.jpg` (Erasmusbrug door Sanna Xu, Unsplash).
 
-Bekijken: https://marcchristiaanse-ctrl.github.io/roof360-web/ (Emlid-testpagina: https://marcchristiaanse-ctrl.github.io/roof360-web/emlid/)
+## Oude proefversie
+
+Los voorbeeld van Roof360 Measure als webapp, nu op `prototype.html`. De iOS-app in ~/Documents/Roof360Measure is NIET aangeraakt.
+
+Bekijken: https://marcchristiaanse-ctrl.github.io/roof360-web/prototype.html (Emlid-testpagina: https://marcchristiaanse-ctrl.github.io/roof360-web/emlid/)
 
 Bestanden
 - app.html            de app zelf (bron)
-- index.html          zelfde app als losse webpagina, gemaakt met `python3 bouw-index.py`
+- prototype.html      zelfde app als losse webpagina, gemaakt met `python3 bouw-index.py`
 - testgebouwen.js     8 testgebouwen: BAG-omtrek, buren, herkende daken (Python-prototype), luchtfoto (PDOK)
 - manifest.webmanifest, icoon-180.png, icoon-512.png   voor "Zet op beginscherm" op de iPhone
 
@@ -27,7 +32,7 @@ Opnieuw opgebouwd met de look and feel van de iOS-app.
 - Broncode: map `webapp/`. Kleuren en maten staan op één plek: `webapp/src/theme/roof360.css`.
 - Bouwen: `cd webapp && npm install && npm run build` (zet het resultaat in de map `nieuw/`).
 - Proberen op je eigen computer: `cd webapp && npm run dev`.
-- Klaar: thuisscherm. De andere schermen zijn nog leeg.
+- Startscherm: kies bovenaan het onderdeel (Opname, Service, Onderhoud, Calculatie). Welke onderdelen aan staan, staat voorlopig vast in `webapp/src/onderdelen.ts`; later per bedrijf uit de database.
 - Achtergrondfoto: Erasmusbrug door Sanna Xu, Unsplash (https://unsplash.com/photos/l7syX8QoV1g).
 
 Nooit wachtwoorden, geheime sleutels of slimme logica in deze repo: hij is openbaar.

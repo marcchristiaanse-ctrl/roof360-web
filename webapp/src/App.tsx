@@ -19,6 +19,7 @@ import DakvlakScherm from './pages/DakvlakScherm';
 import OpnameOverzicht from './pages/OpnameOverzicht';
 import OnderdeelScherm from './pages/OnderdeelScherm';
 import DetailScherm from './pages/DetailScherm';
+import OnderdeelInfo from './pages/OnderdeelInfo';
 import { t } from './taal';
 
 // Altijd iPhone-stijl, ook op Android en Windows, zodat het overal hetzelfde voelt.
@@ -46,6 +47,7 @@ export default function App() {
         <IonRouterOutlet>
           <Route exact path="/" component={Home} />
           <Route exact path="/account" component={Account} />
+          <Route exact path="/onderdelen/:code" component={OnderdeelInfo} />
           <Route exact path="/gebouwen" component={Gebouwen} />
           <Route exact path="/gebouwen/:id" component={Gebouw} />
           <Route exact path="/gebouwen/:id/aanpassen" component={TekeningBewerken} />
