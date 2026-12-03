@@ -17,8 +17,12 @@ export type Werkbon = {
   instructions: string | null; status: WerkbonStatus; findings: string | null; cause: string | null;
   work_performed: string | null; solution: string | null; repair_type: 'temporary' | 'permanent' | null;
   follow_up_needed: boolean; follow_up_note: string | null; completed_at: string | null;
+  assigned_user_id: string | null; assignment_status?: Toewijzing; assignment_note?: string | null;
+  assigned_at?: string | null; assignment_responded_at?: string | null;
   created_at: string; updated_at: string; version: number; deleted_at: string | null;
 };
+export type Toewijzing = 'none' | 'pending' | 'accepted' | 'declined';
+export type Medewerker = { user_id: string; name: string; role: string };
 export type RegelSoort = 'labour' | 'travel' | 'material' | 'other';
 export type Regel = {
   id: string; work_order_id: string; line_type: RegelSoort; description: string; quantity: number;
@@ -89,6 +93,35 @@ export async function nieuweWerkbon(tenantId: string, w: {
 
 export const werkbonBewaren = (tenantId: string, w: Werkbon, velden: Partial<Werkbon>) =>
   bewaar<Werkbon>(tenantId, 'work_orders', { id: w.id, ...velden });
+
+// ---------------- Toewijzen (migratie 0014) ----------------
+// Alleen via deze functies: de database weigert toewijzen via save_record.
+export const toewijzingNamen: Record<Toewijzing, string> = {
+  none: 'Nog niet toegewezen', pending: 'Wacht op antwoord', accepted: 'Geaccepteerd', declined: 'Geweigerd',
+};
+export const TOEWIJZEN_NIET_KLAAR = 'Toewijzen staat nog niet klaar in Supabase. Plak eerst de SQL van de toewijs-stap.';
+const toewijsFout = (m: string) =>
+  new Error(/assign_work_order|respond_work_order|service_assignees|assignment_status/.test(m)
+    && /does not exist|not find|schema cache|could not find/i.test(m) ? TOEWIJZEN_NIET_KLAAR
+    : /cannot be assigned/.test(m) ? 'Deze persoon kan geen werkbon krijgen.'
+    : /no longer be declined/.test(m) ? 'Weigeren kan niet meer: de werkbon is al onderweg of op locatie.'
+    : /not assigned to you/.test(m) ? 'Deze werkbon staat niet op jouw naam.'
+    : /work order is closed/.test(m) ? 'Deze werkbon is afgesloten.'
+    : /insufficient privileges/.test(m) ? 'Je mag geen werkbonnen toewijzen.'
+    : m);
+async function rpc<T>(naam: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.rpc(naam, args);
+  if (error) throw toewijsFout(error.message);
+  return data as T;
+}
+export const haalMedewerkers = (tenantId: string) =>
+  rpc<Medewerker[]>('service_assignees', { p_tenant_id: tenantId });
+export const werkbonToewijzen = (tenantId: string, werkbonId: string, userId: string | null) =>
+  rpc<Werkbon>('assign_work_order', { p_tenant_id: tenantId, p_work_order_id: werkbonId, p_user_id: userId });
+export const werkbonAntwoord = (tenantId: string, werkbonId: string, accepteren: boolean, reden?: string) =>
+  rpc<Werkbon>('respond_work_order', { p_tenant_id: tenantId, p_work_order_id: werkbonId, p_accept: accepteren, p_reason: reden ?? null });
+/** Rollen die een werkbon aan iemand mogen geven. */
+export const magToewijzen = (rol?: string) => !!rol && ['owner', 'admin', 'planner', 'service'].includes(rol);
 
 // ---------------- Regels ----------------
 export const haalRegels = (werkbonId: string) =>
