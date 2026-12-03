@@ -1,5 +1,6 @@
 // Rekenen met GPS-punten: afstand, lokale meters rond een nulpunt en oppervlakte.
 // Voor daken (tientallen meters) is een vlakke benadering rond het nulpunt ruim nauwkeurig genoeg.
+import { locale } from './taal';
 const AARDE = 6371008.8; // gemiddelde straal in meters
 const rad = (g: number) => (g * Math.PI) / 180;
 
@@ -34,7 +35,7 @@ export function oppervlakte(punten: LatLon[]): number {
 }
 
 export const meter = (m: number | null | undefined, cijfers = 2) =>
-  m == null ? '' : `${m.toLocaleString('nl-NL', { minimumFractionDigits: cijfers, maximumFractionDigits: cijfers })} m`;
+  m == null ? '' : `${m.toLocaleString(locale(), { minimumFractionDigits: cijfers, maximumFractionDigits: cijfers })} m`;
 
 // Nauwkeurigheid in gewone woorden (voor een snelle blik op het dak)
 export function kwaliteit(nauwkeurigheid: number): { tekst: string; klasse: string } {

@@ -19,14 +19,15 @@ import DakvlakScherm from './pages/DakvlakScherm';
 import OpnameOverzicht from './pages/OpnameOverzicht';
 import OnderdeelScherm from './pages/OnderdeelScherm';
 import DetailScherm from './pages/DetailScherm';
+import { t } from './taal';
 
 // Altijd iPhone-stijl, ook op Android en Windows, zodat het overal hetzelfde voelt.
 setupIonicReact({ mode: 'ios' });
 
 const schermen = [
-  { pad: '/opdrachtgevers', titel: 'Opdrachtgevers' },
-  { pad: '/snelle-fotos', titel: "Snelle foto's" },
-  { pad: '/agenda', titel: 'Agenda' },
+  { pad: '/opdrachtgevers', titel: t('home.tile.clients.title') },
+  { pad: '/snelle-fotos', titel: t('home.tile.quickPhotos.title') },
+  { pad: '/agenda', titel: t('home.agenda.title') },
 ];
 
 // Voorbeeldversie (npm run voorbeeld): werkt los van een webadres, voor een snelle preview.

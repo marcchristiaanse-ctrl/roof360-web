@@ -8,11 +8,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { haalProjecten, type Project } from '../opslaan';
 import { useBedrijf } from '../useBedrijf';
 import { Melding, NietIngelogd } from './Gebouwen';
+import { datum, t } from '../taal';
 import './Account.css';
 import './Gebouwen.css';
 
 export const datumKort = (iso: string) =>
-  new Date(iso).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+  datum(iso, { day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function Projecten() {
   const { sessie, laden, fout: bedrijfFout, bedrijf } = useBedrijf();
@@ -39,17 +40,17 @@ export default function Projecten() {
     <IonPage>
       <IonHeader translucent>
         <IonToolbar>
-          <IonButtons slot="start"><IonBackButton defaultHref="/" text="Start" /></IonButtons>
-          <IonTitle>Projecten</IonTitle>
+          <IonButtons slot="start"><IonBackButton defaultHref="/" text={t('common.start')} /></IonButtons>
+          <IonTitle>{t('projects.title')}</IonTitle>
           {bedrijf && (
             <IonButtons slot="end">
-              <IonButton routerLink="/nieuw-project" aria-label="Nieuw project"><IonIcon icon={add} /></IonButton>
+              <IonButton routerLink="/nieuw-project" aria-label={t('projects.new')}><IonIcon icon={add} /></IonButton>
             </IonButtons>
           )}
         </IonToolbar>
         {projecten && projecten.length > 0 && (
           <IonToolbar>
-            <IonSearchbar placeholder="Zoek op naam, adres of ordernummer" value={zoek}
+            <IonSearchbar placeholder={t('projects.search')} value={zoek}
               onIonInput={e => setZoek(String(e.detail.value ?? ''))} />
           </IonToolbar>
         )}
@@ -59,16 +60,16 @@ export default function Projecten() {
           {laden ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
             : !sessie ? <NietIngelogd />
             : bedrijfFout ? <Melding tekst={bedrijfFout} />
-            : !bedrijf ? <Melding tekst="Je bent nog geen actief lid van een bedrijf." />
+            : !bedrijf ? <Melding tekst={t('company.noActiveMembership')} />
             : fout ? <Melding tekst={fout} />
             : projecten === null ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
             : (
               <>
-                <div className="r360-section">Projecten · {projecten.length}</div>
+                <div className="r360-section">{t('projects.count', { n: projecten.length })}</div>
                 {projecten.length === 0 ? (
-                  <Melding tekst="Nog geen projecten op de server. Maak er een met de knop hieronder." />
+                  <Melding tekst={t('projects.empty')} />
                 ) : zichtbaar.length === 0 ? (
-                  <Melding tekst="Geen project gevonden met deze zoekterm." />
+                  <Melding tekst={t('projects.notFound')} />
                 ) : (
                   <IonList inset>
                     {zichtbaar.map(p => (
@@ -84,9 +85,9 @@ export default function Projecten() {
                   </IonList>
                 )}
                 <div className="r360-form__actions">
-                  <IonButton expand="block" routerLink="/nieuw-project">Nieuw project</IonButton>
+                  <IonButton expand="block" routerLink="/nieuw-project">{t('projects.new')}</IonButton>
                 </div>
-                <p className="r360-uitleg">Projecten die je op je iPhone hebt gemaakt staan hier nog niet. Die blijven voorlopig op je iPhone.</p>
+                <p className="r360-uitleg">{t('projects.iphoneNote')}</p>
               </>
             )}
         </div>

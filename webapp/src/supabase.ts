@@ -5,6 +5,7 @@
 // Zet hier NOOIT de service_role-sleutel of een andere geheime sleutel: deze repo is openbaar.
 // Akkoord van Marc voor deze openbare sleutel: 14-11-2026.
 import { createClient } from '@supabase/supabase-js';
+import { t } from './taal';
 
 const SUPABASE_URL = 'https://ppfrmpdmjixpuhewfihd.supabase.co';
 const SUPABASE_ANON_KEY =
@@ -24,9 +25,9 @@ export type Lidmaatschap = {
 // Foutmeldingen in gewoon Nederlands.
 export function foutInHetNederlands(fout: unknown): string {
   const tekst = fout instanceof Error ? fout.message : String(fout ?? '');
-  if (/invalid login credentials/i.test(tekst)) return 'E-mailadres of wachtwoord klopt niet.';
-  if (/email not confirmed/i.test(tekst)) return 'Je e-mailadres is nog niet bevestigd. Kijk in je mail.';
-  if (/failed to fetch|network/i.test(tekst)) return 'Geen verbinding met de server. Controleer je internet.';
-  if (/rate limit|too many/i.test(tekst)) return 'Te veel pogingen. Wacht even en probeer het opnieuw.';
-  return `Er ging iets mis: ${tekst}`;
+  if (/invalid login credentials/i.test(tekst)) return t('error.login.invalid');
+  if (/email not confirmed/i.test(tekst)) return t('error.login.notConfirmed');
+  if (/failed to fetch|network/i.test(tekst)) return t('error.network');
+  if (/rate limit|too many/i.test(tekst)) return t('error.rateLimit');
+  return t('error.generic', { tekst });
 }

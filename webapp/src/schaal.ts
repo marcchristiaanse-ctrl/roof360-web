@@ -2,6 +2,7 @@
 // (DetectedRoofEdgeMeasurement.swift). Eén schaal voor het hele gebouw of dakvlak:
 // alle lijnen x schaal, alle oppervlaktes x schaal x schaal. Wat gemeten of getekend is
 // blijft onveranderd bewaard; de schaal komt er alleen bovenop.
+import { locale } from './taal';
 
 export type Monster = { gemeten: number; getekend: number };
 
@@ -42,9 +43,9 @@ export function controleerMaat(gemeten: number | null, getekend: number): string
   if (!(getekend > 0)) return 'Deze lijn heeft geen lengte.';
   const v = gemeten / getekend;
   if (v < MIN_SCHAAL || v > MAX_SCHAAL) {
-    return `Deze maat wijkt te veel af van de tekening (${getekend.toLocaleString('nl-NL', { maximumFractionDigits: 2 })} m). Controleer de lijn en de maat.`;
+    return `Deze maat wijkt te veel af van de tekening (${getekend.toLocaleString(locale(), { maximumFractionDigits: 2 })} m). Controleer de lijn en de maat.`;
   }
   return null;
 }
 
-export const procent = (f: number) => `${(f * 100).toLocaleString('nl-NL', { maximumFractionDigits: 1 })}%`;
+export const procent = (f: number) => `${(f * 100).toLocaleString(locale(), { maximumFractionDigits: 1 })}%`;

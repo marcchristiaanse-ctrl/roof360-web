@@ -13,6 +13,7 @@ import {
 } from '@ionic/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Data } from './opslag';
+import { locale } from '../taal';
 
 // ---------------------------------------------------------------------
 // Getallen: komma of punt, en de Nederlandse weergave zoals iOS (MeasurementFormatters)
@@ -26,7 +27,7 @@ export function leesTekstGetal(t: string, nulMag = false): number | null {
   return n;
 }
 const nlGetal = (n: number, min = 2, max = 2) =>
-  n.toLocaleString('nl-NL', { minimumFractionDigits: min, maximumFractionDigits: max });
+  n.toLocaleString(locale(), { minimumFractionDigits: min, maximumFractionDigits: max });
 export const fmt = {
   mm: (n: number) => nlGetal(n, 0, 0) + ' mm',
   m: (n: number) => nlGetal(n) + ' m',
@@ -39,7 +40,7 @@ export const fmt = {
 };
 // Getal als invultekst (zoals iOS stringValue: max 2 decimalen, geen ,00)
 export const alsTekst = (n: number | null | undefined, max = 2) =>
-  n == null || !isFinite(n) ? '' : n.toLocaleString('nl-NL', { maximumFractionDigits: max, useGrouping: false });
+  n == null || !isFinite(n) ? '' : n.toLocaleString(locale(), { maximumFractionDigits: max, useGrouping: false });
 
 // Velden in data lezen
 export const num = (d: Data, k: string): number | null => (typeof d[k] === 'number' ? d[k] as number : null);
