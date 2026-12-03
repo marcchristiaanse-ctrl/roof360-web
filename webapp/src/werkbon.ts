@@ -202,3 +202,26 @@ export async function werkbonFotoVerwijderen(tenantId: string, f: WerkbonFoto) {
   await verwijder(tenantId, 'work_order_photos', f.id);
   await supabase.storage.from(BUCKET).remove([f.storage_path, ...(f.thumbnail_path ? [f.thumbnail_path] : [])]);
 }
+
+// ---------------- WhatsApp naar de melder ----------------
+/** Telefoonnummer naar het formaat van wa.me (alleen cijfers, met landcode). Nederlands nummer zonder landcode krijgt 31. */
+export function whatsappNummer(tel: string | null | undefined): string | null {
+  if (!tel) return null;
+  let n = tel.trim();
+  const plus = n.startsWith('+');
+  n = n.replace(/\D/g, '');
+  if (!plus) {
+    if (n.startsWith('00')) n = n.slice(2);
+    else if (n.startsWith('0')) n = '31' + n.slice(1);
+  }
+  return n.length >= 10 && n.length <= 15 ? n : null;
+}
+/** Link die WhatsApp opent met het bericht al ingevuld; de gebruiker drukt zelf op Verzenden. */
+export function ontvangstBericht(m: { number: string; contact_name: string | null }, adres: string, bedrijf: string) {
+  const naam = m.contact_name?.trim();
+  return `${naam ? `Beste ${naam},` : 'Goedendag,'}\n\n`
+    + `Wij hebben uw melding${adres ? ` over ${adres}` : ''} goed ontvangen (nummer ${m.number}). `
+    + `Wij gaan er binnenkort mee aan de slag en nemen contact met u op als we langskomen.\n\n`
+    + `Met vriendelijke groet,\n${bedrijf}`;
+}
+export const whatsappLink = (nummer: string, tekst: string) => `https://wa.me/${nummer}?text=${encodeURIComponent(tekst)}`;
