@@ -16,6 +16,7 @@ import {
   zoekArtikelen, type Artikel, type Melding as MeldingT, type Regel, type RegelSoort, type Werkbon,
   type WerkbonFoto, type WerkbonStatus, haalMedewerkers, magToewijzen, toewijzingNamen, werkbonAntwoord,
   werkbonToewijzen, type Medewerker, ontvangstBericht, whatsappLink, whatsappNummer,
+  euro, magPrijzenZien, werkbonPrijs, type Prijs, blokNamen, urenTussen,
 } from '../werkbon';
 import { leesGetal } from '../components/GetalInvoer';
 import { useBedrijf } from '../useBedrijf';
@@ -122,7 +123,7 @@ export default function WerkbonScherm() {
                   <IonItem key={r.id}>
                     <IonLabel className="ion-text-wrap">
                       <h3 className="r360-row-title">{r.description}</h3>
-                      <p>{soortNaam(r.line_type)}{r.article_code ? ` · ${r.article_code}` : ''}{r.work_date ? ` · ${datum(r.work_date, { day: 'numeric', month: 'short' })}` : ''}</p>
+                      <p>{soortNaam(r.line_type)}{r.article_code ? ` · ${r.article_code}` : ''}{r.work_date ? ` · ${datum(r.work_date, { day: 'numeric', month: 'short' })}` : ''}{r.start_time && r.end_time ? ` · ${r.start_time.slice(0, 5)}-${r.end_time.slice(0, 5)}` : ''}</p>
                     </IonLabel>
                     <IonNote slot="end" className="r360-wb-aantal">{getal(Number(r.quantity))} {r.unit ?? ''}</IonNote>
                     <IonButton slot="end" fill="clear" color="danger" size="small" aria-label="Regel verwijderen"
@@ -141,6 +142,8 @@ export default function WerkbonScherm() {
               </IonList>
               {t && <NieuweRegel t={t} werkbonId={bon.id} volgorde={regels.reduce((m, r) => Math.max(m, r.sort_order), -1) + 1}
                 toegevoegd={r => setRegels([...regels, r])} />}
+
+              {t && magPrijzenZien(bedrijf?.role) && <PrijsBlok t={t} werkbonId={bon.id} sleutel={regels.map(r => r.id + r.version).join()} />}
 
               <WerkbonFotos t={t!} werkbonId={bon.id} />
 
@@ -198,6 +201,8 @@ function NieuweRegel({ t, werkbonId, volgorde, toegevoegd }: {
   const [eenheid, setEenheid] = useState('uur');
   const [omschrijving, setOmschrijving] = useState('');
   const [dag, setDag] = useState(vandaag());
+  const [begin, setBegin] = useState('');
+  const [eind, setEind] = useState('');
   const [zoek, setZoek] = useState('');
   const [treffers, setTreffers] = useState<Artikel[]>([]);
   const [zoeken, setZoeken] = useState(false);
@@ -226,7 +231,9 @@ function NieuweRegel({ t, werkbonId, volgorde, toegevoegd }: {
     setArtikel(a); setOmschrijving(a.name); setEenheid(a.unit || 'st'); setTreffers([]);
   }
 
-  const n = leesGetal(aantal);
+  const metTijd = soort === 'labour' || (soort === 'travel' && eenheid === 'uur');
+  const tijdUren = metTijd && begin && eind ? urenTussen(begin, eind) : null;
+  const n = tijdUren ?? leesGetal(aantal);
   const beschrijving = soort === 'labour' ? (omschrijving.trim() || 'Uren')
     : soort === 'travel' ? (omschrijving.trim() || 'Reistijd')
     : soort === 'material' ? (artikel?.name ?? zoek.trim())
@@ -240,9 +247,10 @@ function NieuweRegel({ t, werkbonId, volgorde, toegevoegd }: {
       const r = await regelToevoegen(t, werkbonId, {
         soort, omschrijving: beschrijving, aantal: n!, eenheid,
         datum: soort === 'labour' || soort === 'travel' ? dag : null, artikel, volgorde,
+        begin: tijdUren ? begin : null, eind: tijdUren ? eind : null,
       });
       toegevoegd(r);
-      setAantal(''); setOmschrijving(''); setZoek(''); setArtikel(null);
+      setAantal(''); setOmschrijving(''); setZoek(''); setArtikel(null); setBegin(''); setEind('');
       if (soort === 'material') setEenheid('st');
     } catch (x) { setFout((x as Error).message); }
     finally { setBezig(false); }
@@ -287,7 +295,7 @@ function NieuweRegel({ t, werkbonId, volgorde, toegevoegd }: {
       <div className="r360-wb-rij">
         <IonItem>
           <IonInput label={soort === 'labour' || soort === 'travel' ? 'Aantal' : 'Hoeveelheid'} labelPlacement="stacked" inputmode={soort === 'material' ? 'text' : 'decimal'}
-            placeholder={soort === 'material' ? 'bijv. 1/4' : '0'} value={aantal} onIonInput={e => setAantal(String(e.detail.value ?? ''))} />
+            placeholder={soort === 'material' ? 'bijv. 1/4' : '0'} value={tijdUren != null ? String(tijdUren).replace('.', ',') : aantal} readonly={tijdUren != null} onIonInput={e => setAantal(String(e.detail.value ?? ''))} />
         </IonItem>
         <IonItem>
           {soort === 'travel'
@@ -303,6 +311,21 @@ function NieuweRegel({ t, werkbonId, volgorde, toegevoegd }: {
           </IonItem>
         )}
       </div>
+      {metTijd && (
+        <div className="r360-wb-rij">
+          <IonItem>
+            <IonInput label="Van" labelPlacement="stacked" type="time" value={begin} onIonInput={e => setBegin(String(e.detail.value ?? ''))} />
+          </IonItem>
+          <IonItem>
+            <IonInput label="Tot" labelPlacement="stacked" type="time" value={eind} onIonInput={e => setEind(String(e.detail.value ?? ''))} />
+          </IonItem>
+          <IonItem lines="none">
+            <IonLabel className="r360-small ion-text-wrap">
+              {tijdUren ? `= ${getal(tijdUren)} uur${eind <= begin ? ' (tot de volgende dag)' : ''}` : 'Van/tot invullen: dan telt het juiste uurtarief (avond, weekend, feestdag).'}
+            </IonLabel>
+          </IonItem>
+        </div>
+      )}
       {soort === 'material' && (
         <div className="r360-wb-snel" aria-label="Snel kiezen">
           {['1/4', '1/2', '3/4', '1', '2', '5'].map(w => (
@@ -445,6 +468,43 @@ function Toewijzing({ t, bon, setBon, rol, mij }: {
         </IonItem>
       </>}
       {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
+    </IonList>
+  </>;
+}
+
+// Wat kost deze werkbon (alleen kantoor). De database rekent; hier alleen tonen.
+function PrijsBlok({ t, werkbonId, sleutel }: { t: string; werkbonId: string; sleutel: string }) {
+  const [prijs, setPrijs] = useState<Prijs | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { werkbonPrijs(t, werkbonId).then(p => { setPrijs(p); setFout(null); }).catch(e => setFout(e.message)); }, [t, werkbonId, sleutel]);
+  return <>
+    <div className="r360-section">Prijs (alleen kantoor, ex btw)</div>
+    <IonList inset>
+      {fout ? <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>
+        : !prijs ? <IonItem lines="none"><IonSpinner name="crescent" /></IonItem>
+        : <>
+          {open && prijs.lines.map((l, i) => (
+            <IonItem key={l.id ?? `x${i}`}>
+              <IonLabel className="ion-text-wrap">
+                <h3>{l.description}{l.block && l.block !== 'normal' ? ` (${blokNamen[l.block]})` : ''}</h3>
+                <p>{getal(Number(l.quantity))} {l.unit ?? ''} × {l.unit_price == null ? 'geen prijs' : euro(Number(l.unit_price))}</p>
+              </IonLabel>
+              <IonNote slot="end" color={l.amount == null ? 'warning' : undefined}>{euro(l.amount == null ? null : Number(l.amount))}</IonNote>
+            </IonItem>
+          ))}
+          <IonItem button detail={false} onClick={() => setOpen(!open)}>
+            <IonLabel>Subtotaal{!open ? ' (tik voor de regels)' : ''}</IonLabel>
+            <IonNote slot="end">{euro(Number(prijs.subtotal))}</IonNote>
+          </IonItem>
+          <IonItem><IonLabel>Btw {getal(Number(prijs.vat_pct))}%</IonLabel><IonNote slot="end">{euro(Number(prijs.vat))}</IonNote></IonItem>
+          <IonItem lines="none"><IonLabel><strong>Totaal</strong></IonLabel><IonNote slot="end"><strong>{euro(Number(prijs.total))}</strong></IonNote></IonItem>
+          {prijs.missing_prices > 0 && (
+            <IonItem lines="none"><IonText color="warning" className="r360-small ion-text-wrap">
+              {prijs.missing_prices === 1 ? '1 regel heeft' : `${prijs.missing_prices} regels hebben`} nog geen prijs (bijvoorbeeld Overig of materiaal dat niet in een lijst staat). Die tellen niet mee.
+            </IonText></IonItem>
+          )}
+        </>}
     </IonList>
   </>;
 }

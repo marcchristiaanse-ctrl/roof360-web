@@ -28,6 +28,7 @@ export type Regel = {
   id: string; work_order_id: string; line_type: RegelSoort; description: string; quantity: number;
   unit: string | null; work_date: string | null; article_id: string | null; article_code: string | null;
   note: string | null; sort_order: number; version: number; deleted_at: string | null;
+  start_time?: string | null; end_time?: string | null;
 };
 export type WerkbonFoto = {
   id: string; work_order_id: string; storage_path: string; thumbnail_path: string | null; caption: string;
@@ -130,10 +131,13 @@ export const haalRegels = (werkbonId: string) =>
 
 export async function regelToevoegen(tenantId: string, werkbonId: string, r: {
   soort: RegelSoort; omschrijving: string; aantal: number; eenheid: string; datum?: string | null;
-  artikel?: Artikel | null; volgorde: number;
+  artikel?: Artikel | null; volgorde: number; begin?: string | null; eind?: string | null;
 }): Promise<Regel> {
   try {
+    // Begin- en eindtijd alleen meesturen als ze er zijn (werkt zo ook vóór migratie 0016).
+    const tijden = r.begin && r.eind ? { start_time: r.begin, end_time: r.eind } : {};
     return await bewaar<Regel>(tenantId, 'work_order_lines', {
+      ...tijden,
       id: nieuweId(), work_order_id: werkbonId, line_type: r.soort, description: r.omschrijving.trim(),
       quantity: r.aantal, unit: r.eenheid.trim() || null, work_date: r.datum ?? null,
       article_id: r.artikel?.id ?? null, article_code: r.artikel?.code ?? null, sort_order: r.volgorde,
@@ -225,3 +229,45 @@ export function ontvangstBericht(m: { number: string; contact_name: string | nul
     + `Met vriendelijke groet,\n${bedrijf}`;
 }
 export const whatsappLink = (nummer: string, tekst: string) => `https://wa.me/${nummer}?text=${encodeURIComponent(tekst)}`;
+
+// ---------------- Tarieven en prijs (migratie 0015) ----------------
+// De berekening zelf gebeurt in de database (work_order_price); de app toont alleen de uitkomst.
+export type Tarieven = {
+  labour_rate: number; travel_rate_hour: number; travel_rate_km: number; callout_fee: number;
+  material_markup_pct: number; vat_pct: number; updated_at?: string;
+  // Bloktarieven (migratie 0016); null = hetzelfde als normaal.
+  labour_rate_evening?: number | null; labour_rate_weekend?: number | null; labour_rate_holiday?: number | null;
+  travel_rate_evening?: number | null; travel_rate_weekend?: number | null; travel_rate_holiday?: number | null;
+  liberation_day?: 'never' | 'lustrum' | 'always';
+};
+export type Blok = 'normal' | 'evening' | 'weekend' | 'holiday';
+export const blokNamen: Record<Blok, string> = { normal: 'normaal', evening: 'avond/nacht', weekend: 'weekend', holiday: 'feestdag' };
+/** Uren tussen begin en eind ("15:30", "19:00"); eind vóór begin = over middernacht. */
+export function urenTussen(begin: string, eind: string): number | null {
+  const m = (t: string) => { const x = /^(\d{1,2}):(\d{2})/.exec(t); return x ? Number(x[1]) * 60 + Number(x[2]) : null; };
+  const a = m(begin), b = m(eind);
+  if (a == null || b == null || a === b) return null;
+  return Math.round(((b - a + 1440) % 1440) / 60 * 100) / 100;
+}
+export type PrijsRegel = { id: string | null; line_type: RegelSoort | 'callout'; description: string; quantity: number; unit: string | null; block?: Blok | null; unit_price: number | null; amount: number | null };
+export type Prijs = { lines: PrijsRegel[]; subtotal: number; vat_pct: number; vat: number; total: number; missing_prices: number };
+export const PRIJZEN_NIET_KLAAR = 'Prijzen staan nog niet klaar in Supabase. Plak eerst de SQL van de prijzen-stap.';
+async function prijsRpc<T>(naam: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.rpc(naam, args);
+  if (error) {
+    if (/service_rates|work_order_price/.test(error.message) && /does not exist|not find|schema cache|could not find/i.test(error.message)) throw new Error(PRIJZEN_NIET_KLAAR);
+    if (/insufficient privileges/.test(error.message)) throw new Error('Alleen de eigenaar of beheerder kan tarieven zien en wijzigen.');
+    throw new Error(error.message);
+  }
+  return data as T;
+}
+export const haalTarieven = async (tenantId: string): Promise<Tarieven | null> =>
+  ((await prijsRpc<Tarieven[]>('my_service_rates', { p_tenant_id: tenantId })) ?? [])[0] ?? null;
+export const tarievenBewaren = (tenantId: string, t: Partial<Tarieven>) =>
+  prijsRpc<void>('set_service_rates', { p_tenant_id: tenantId, p_rates: t });
+export const werkbonPrijs = (tenantId: string, werkbonId: string) =>
+  prijsRpc<Prijs>('work_order_price', { p_tenant_id: tenantId, p_work_order_id: werkbonId });
+/** Wie bedragen mag zien (kantoor). Monteurs niet. */
+export const magPrijzenZien = (rol?: string) => !!rol && ['owner', 'admin', 'planner'].includes(rol);
+export const euro = (n: number | null | undefined) =>
+  n == null ? '—' : n.toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' });

@@ -41,6 +41,8 @@ export const nl = {
   'home.tile.workOrders.subtitle': 'Alle bonnen van je bedrijf',
   'home.tile.materials.title': 'Materiaallijsten',
   'home.tile.materials.subtitle': 'Excel-lijsten inlezen',
+  'home.tile.rates.title': 'Tarieven',
+  'home.tile.rates.subtitle': 'Uurtarief, reistijd, opslag',
   'module.status.soon': 'Binnenkort',
   'module.status.off': 'Niet actief',
   'module.status.trial': 'Proef t/m',

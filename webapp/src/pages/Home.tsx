@@ -36,6 +36,7 @@ const serviceTegels = [
   { title: t('home.tile.newWorkOrder.title'), subtitle: t('home.tile.newWorkOrder.subtitle'), icon: <IconPlusSquare />, href: '/werkbonnen/nieuw' },
   { title: t('home.tile.workOrders.title'), subtitle: t('home.tile.workOrders.subtitle'), icon: <IconWrench />, href: '/werkbonnen' },
   { title: t('home.tile.materials.title'), subtitle: t('home.tile.materials.subtitle'), icon: <IconFolder />, href: '/materiaallijsten' },
+  { title: t('home.tile.rates.title'), subtitle: t('home.tile.rates.subtitle'), icon: <IconCalculator />, href: '/tarieven' },
 ];
 
 const algemeneTegels = [
