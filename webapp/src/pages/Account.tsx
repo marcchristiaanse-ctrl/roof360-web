@@ -61,6 +61,7 @@ export default function Account() {
               <div className="r360-section">{t('account.loggedInAs')}</div>
               <IonList inset>
                 <IonItem><IonLabel>{sessie.user.email}</IonLabel></IonItem>
+                <MijnNaam userId={sessie.user.id} />
               </IonList>
 
               <Uitnodigingen />
@@ -106,6 +107,7 @@ function Inloggen() {
   const [nieuw, setNieuw] = useState(false);
   const [klaar, setKlaar] = useState(false);
   const [email, setEmail] = useState('');
+  const [naam, setNaam] = useState('');
   const [wachtwoord, setWachtwoord] = useState('');
   const [bezig, setBezig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
@@ -114,11 +116,14 @@ function Inloggen() {
     e.preventDefault();
     setFout(null); setBezig(true);
     if (nieuw) {
+      if (!naam.trim()) { setBezig(false); setFout('Vul je naam in.'); return; }
       if (wachtwoord.length < 8) { setBezig(false); setFout('Kies een wachtwoord van minstens 8 tekens.'); return; }
       const { data, error } = await supabase.auth.signUp({ email: email.trim().toLowerCase(), password: wachtwoord,
-        options: { emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}account` } });
+        options: { data: { display_name: naam.trim() }, emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}account` } });
       setBezig(false);
-      if (error) setFout(/already registered|already exists/i.test(error.message) ? 'Dit e-mailadres heeft al een account. Log in met je wachtwoord.' : foutInHetNederlands(error));
+      if (error) setFout(/already registered|already exists/i.test(error.message) ? 'Dit e-mailadres heeft al een account. Log in met je wachtwoord.'
+        : /signups? not allowed/i.test(error.message) ? 'Nieuwe accounts zijn nog niet toegestaan. Vraag de eigenaar van je bedrijf om dit aan te zetten.'
+        : foutInHetNederlands(error));
       else if (!data.session) setKlaar(true);
       return;
     }
@@ -144,6 +149,9 @@ function Inloggen() {
     <form onSubmit={inloggen}>
       <div className="r360-section">{nieuw ? 'Account aanmaken' : t('account.login')}</div>
       <IonList inset>
+        {nieuw && <IonItem>
+          <IonInput autocomplete="name" placeholder="Je naam (voor- en achternaam)" value={naam} onIonInput={e => setNaam(String(e.detail.value ?? ''))} />
+        </IonItem>}
         <IonItem>
           <IonInput type="email" inputmode="email" autocomplete="username" autocapitalize="off"
             placeholder={t('account.email')} value={email} onIonInput={e => setEmail(String(e.detail.value ?? ''))} />
@@ -164,6 +172,30 @@ function Inloggen() {
       </div>
       {nieuw && <p className="r360-uitleg">Gebruik het e-mailadres waarop je bent uitgenodigd. Het wachtwoord moet minstens 8 tekens hebben.</p>}
     </form>
+  );
+}
+
+// Eigen naam: staat op het startscherm achter "Roof360" en bij werkbonnen.
+function MijnNaam({ userId }: { userId: string }) {
+  const [naam, setNaam] = useState('');
+  const [bewaard, setBewaard] = useState('');
+  const [melding, setMelding] = useState<string | null>(null);
+  useEffect(() => {
+    supabase.from('profiles').select('display_name').eq('id', userId).maybeSingle()
+      .then(({ data }) => { const n = (data as { display_name: string | null } | null)?.display_name ?? ''; setNaam(n); setBewaard(n); });
+  }, [userId]);
+  async function bewaar() {
+    const { error } = await supabase.from('profiles').update({ display_name: naam.trim() }).eq('id', userId);
+    if (error) setMelding(foutInHetNederlands(error)); else { setBewaard(naam.trim()); setMelding('Naam opgeslagen.'); }
+  }
+  return (
+    <>
+      <IonItem>
+        <IonInput label="Je naam" labelPlacement="stacked" value={naam} onIonInput={e => { setNaam(String(e.detail.value ?? '')); setMelding(null); }} />
+        {naam.trim() && naam.trim() !== bewaard && <IonButton slot="end" fill="clear" onClick={bewaar}>Opslaan</IonButton>}
+      </IonItem>
+      {melding && <IonItem lines="none"><IonText className="r360-small">{melding}</IonText></IonItem>}
+    </>
   );
 }
 
