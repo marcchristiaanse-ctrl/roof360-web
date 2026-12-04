@@ -23,7 +23,7 @@ import {
 } from '../werkbon';
 import { deelOfBewaar, maakWerkbonPdf } from '../werkbonPdf';
 import { metCache } from '../offline';
-import { KlantpaginaBlok } from './KlantKantoor';
+import { KlantpaginaBlok, OpdrachtbonBlok } from './KlantKantoor';
 import { haalKlantLink, klantLinkAdres } from '../klantpagina';
 import { pdfTekening } from '../bonTekening';
 import { FotoBewerken } from '../components/FotoBewerken';
@@ -205,6 +205,7 @@ export default function WerkbonScherm() {
               )}
               {t && <Klantversie t={t} bon={bon} melding={melding} adres={gebouw ? gebouwTitel(gebouw) : ''}
                 bedrijf={bedrijf?.tenant_name ?? ''} regels={regels} kantoor={kantoor} />}
+              {kantoor && melding?.intake_message_id && <OpdrachtbonBlok aanvraagId={melding.intake_message_id} />}
               {t && kantoor && <KlantpaginaBlok t={t} gebouwId={bon.building_id} adres={gebouw ? gebouwTitel(gebouw) : ''}
                 bedrijf={bedrijf?.tenant_name ?? ''} contact={{ naam: melding?.contact_name, telefoon: melding?.contact_phone }} ligging={gebouw?.building} />}
               {t && kantoor && bon.status !== 'invoiced' && <div className="r360-form__actions">

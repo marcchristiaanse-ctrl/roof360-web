@@ -60,7 +60,7 @@ export default function WerkbonNieuw() {
     setBezig(true); setFout(null);
     try {
       const w = await nieuweWerkbon(bedrijf.tenant_id, {
-        gebouwId: gebouw, titel, omschrijving, urgentie, contactNaam: contact, contactTelefoon: telefoon, opdrachtgeverId, lekplek,
+        gebouwId: gebouw, titel, omschrijving, urgentie, contactNaam: contact, contactTelefoon: telefoon, opdrachtgeverId, lekplek, aanvraagId: aanvraag,
       });
       // Monteur kiezen mag mislukken: de werkbon staat er dan al, toewijzen kan ook in de bon zelf.
       if (monteur) await werkbonToewijzen(bedrijf.tenant_id, w.id, monteur).catch(() => {});
