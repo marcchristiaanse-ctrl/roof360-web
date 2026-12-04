@@ -118,7 +118,8 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
     const waar = a.other_building?.adres ?? (a.building_id ? adres(a.building_id) : '');
     const nieuwBon = a.building_id && !a.other_building ? `/werkbonnen/nieuw?${new URLSearchParams({
       gebouw: a.building_id, aanvraag: a.id, titel: aanvraagNamen[a.kind] ?? a.subject, omschrijving: a.body ?? '',
-      contact: a.sender_name ?? '', telefoon: a.sender_phone ?? '' })}` : null;
+      contact: a.sender_name ?? '', telefoon: a.sender_phone ?? '',
+      ...(a.leak_point ? { lek_x: String(a.leak_point.x), lek_y: String(a.leak_point.y), dak: a.roof_part ?? '' } : {}) })}` : null;
     return (
       <IonList inset key={a.id} className={a.status !== 'new' ? 'r360-aanvraag--klaar' : undefined}>
         <IonItem lines="none">
@@ -129,6 +130,10 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
           <IonNote slot="end">{datum(a.received_at, { day: 'numeric', month: 'short' })}</IonNote>
         </IonItem>
         {a.body && <IonItem lines="none"><IonText className="r360-small ion-text-wrap">“{a.body}”</IonText></IonItem>}
+        {(a.roof_part || a.leak_point) && <IonItem lines="none"><IonLabel className="ion-text-wrap r360-small">
+          Plek van het lek volgens de klant: <strong>{a.roof_part ?? 'naast het dak'}</strong>
+          {a.leak_point && !a.other_building ? ' (staat al op de tekening als je de werkbon maakt)' : ''}
+        </IonLabel></IonItem>}
         <IonItem lines="none">
           <IonLabel className="ion-text-wrap r360-small">
             {a.sender_name ?? 'Onbekend'}

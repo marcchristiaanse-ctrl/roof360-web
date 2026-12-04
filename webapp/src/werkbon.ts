@@ -118,7 +118,7 @@ async function metWachtende<T extends { id: string }>(tabel: string, werkbonId: 
 /** Nieuwe werkbon: eerst de melding (wat is er aan de hand), dan de werkbon zelf. */
 export async function nieuweWerkbon(tenantId: string, w: {
   gebouwId: string; titel: string; omschrijving: string; urgentie: Melding['urgency'];
-  contactNaam?: string; contactTelefoon?: string; opdrachtgeverId?: string | null;
+  contactNaam?: string; contactTelefoon?: string; opdrachtgeverId?: string | null; lekplek?: LekPunt | null;
 }): Promise<Werkbon> {
   try {
     const melding = await bewaar<Melding>(tenantId, 'service_incidents', {
@@ -129,6 +129,7 @@ export async function nieuweWerkbon(tenantId: string, w: {
       id: nieuweId(), building_id: w.gebouwId, source_module: 'service', incident_id: melding.id,
       title: w.titel.trim(), status: 'planned',
       ...(w.opdrachtgeverId ? { client_party_id: w.opdrachtgeverId } : {}),
+      ...(w.lekplek ? { leak_spots: [w.lekplek] } : {}),
     });
   } catch (x) { throw fout((x as Error).message); }
 }

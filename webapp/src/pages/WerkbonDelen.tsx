@@ -5,7 +5,7 @@ import {
 } from '@ionic/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useHistory } from 'react-router-dom';
-import { DakTekening, korteNaam, type Stip } from '../components/DakTekening';
+import { DakTekening, korteNaam, welkDak, type Stip } from '../components/DakTekening';
 import type { DakDeel, RDPunt } from '../gegevens';
 import { haalBonTekening, maakBonTekening, magTekeningBewaren, type BonTekening } from '../bonTekening';
 import { metCache, useOffline } from '../offline';
@@ -44,22 +44,6 @@ export function OfflineBalk() {
 // ---------------------------------------------------------------------
 // Lekplek op de daktekening
 // ---------------------------------------------------------------------
-function binnen(p: RDPunt, ring: RDPunt[]): boolean {
-  let in_ = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const a = ring[i], b = ring[j];
-    if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) in_ = !in_;
-  }
-  return in_;
-}
-function welkDak(p: RDPunt, delen: DakDeel[]): string | null {
-  // Het kleinste deel waar het punt in ligt (een lichtkoepel ligt binnen een dak).
-  const raak = delen.filter(d => d.rings?.[0] && binnen(p, d.rings[0]) && !d.rings.slice(1).some(r => binnen(p, r)));
-  const opp = (d: DakDeel) => Math.abs(d.rings[0].reduce((s, a, i, r) => { const b = r[(i + 1) % r.length]; return s + a.x * b.y - b.x * a.y; }, 0));
-  const d = raak.sort((a, b) => opp(a) - opp(b))[0];
-  return d ? korteNaam(d) : null;
-}
-
 export function Lekplekken({ t, bon, bewaar, rol, gebouw }: {
   t: string; bon: Werkbon; bewaar: (v: Partial<Werkbon>) => Promise<void>; rol?: string;
   gebouw: { latitude?: number | null; longitude?: number | null } | null | undefined;

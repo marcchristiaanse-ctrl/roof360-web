@@ -25,6 +25,10 @@ export default function WerkbonNieuw() {
   const aanvraag = zoekParams.get('aanvraag');
   // Vanaf het scherm van een opdrachtgever: die staat er meteen op.
   const opdrachtgeverId = zoekParams.get('opdrachtgever');
+  // Vanuit een aanvraag waarbij de klant de lekplek aanwees.
+  const lekX = Number(zoekParams.get('lek_x')), lekY = Number(zoekParams.get('lek_y'));
+  const lekplek = zoekParams.get('lek_x') && Number.isFinite(lekX) && Number.isFinite(lekY)
+    ? { x: lekX, y: lekY, dak: zoekParams.get('dak') || null } : null;
   const [opdrachtgever, setOpdrachtgever] = useState<string | null>(null);
   const [gebouwen, setGebouwen] = useState<GebouwLink[] | null>(null);
   const [gebouw, setGebouw] = useState<string | null>(vooraf);
@@ -56,7 +60,7 @@ export default function WerkbonNieuw() {
     setBezig(true); setFout(null);
     try {
       const w = await nieuweWerkbon(bedrijf.tenant_id, {
-        gebouwId: gebouw, titel, omschrijving, urgentie, contactNaam: contact, contactTelefoon: telefoon, opdrachtgeverId,
+        gebouwId: gebouw, titel, omschrijving, urgentie, contactNaam: contact, contactTelefoon: telefoon, opdrachtgeverId, lekplek,
       });
       // Monteur kiezen mag mislukken: de werkbon staat er dan al, toewijzen kan ook in de bon zelf.
       if (monteur) await werkbonToewijzen(bedrijf.tenant_id, w.id, monteur).catch(() => {});
