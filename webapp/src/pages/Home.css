@@ -105,3 +105,6 @@
 .r360-info__head h2 { margin: 0; font-family: var(--r360-font-rounded); font-size: 26px; color: var(--r360-navy); }
 .r360-info ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .r360-info__status { padding: 12px 14px; border-radius: var(--r360-small-radius); background: var(--r360-card-end); border: 1px solid var(--r360-card-border); font-weight: 500; }
+
+.r360-home__naam { font-weight: 600; color: var(--r360-secondary); }
+.r360-home__wie { margin: 0; font-size: 14px; color: var(--r360-secondary); }
