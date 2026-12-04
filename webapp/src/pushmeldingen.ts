@@ -58,7 +58,7 @@ export async function pushAanzetten(): Promise<void> {
     abo ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: naarBytes(sleutel) });
   } catch (x) {
     console.error('push aanmelden', x);
-    throw new Error('Deze browser kon meldingen niet aanzetten. Gebruik Safari (iPhone, vanaf het beginscherm) of Chrome (Android).');
+    throw new Error('Deze browser kon meldingen niet aanzetten. Gebruik een recente versie van Chrome, Safari, Edge of Firefox (op een iPhone vanaf het beginscherm).');
   }
   await bewaar(abo);
 }
