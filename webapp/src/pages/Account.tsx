@@ -7,6 +7,8 @@ import {
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { foutInHetNederlands, supabase, type Lidmaatschap } from '../supabase';
+import { pushUitzetten } from '../pushmeldingen';
+import { Meldingen } from './Meldingen';
 import { mijnUitnodigingen, rolNamen, uitnodigingAccepteren, type MijnUitnodiging } from '../medewerkers';
 import { huidigeTaal, kiesRapportTaal, kiesTaal, rapportTaal, t, talen, type Taal } from '../taal';
 import './Account.css';
@@ -42,6 +44,7 @@ export default function Account() {
 
   async function uitloggen() {
     setFout(null);
+    await pushUitzetten().catch(() => undefined); // geen meldingen meer voor iemand die hier niet meer is ingelogd
     const { error } = await supabase.auth.signOut();
     if (error) setFout(foutInHetNederlands(error));
   }
@@ -63,6 +66,8 @@ export default function Account() {
                 <IonItem><IonLabel>{sessie.user.email}</IonLabel></IonItem>
                 <MijnNaam userId={sessie.user.id} />
               </IonList>
+
+              <Meldingen />
 
               <Uitnodigingen />
 
