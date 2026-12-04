@@ -29,14 +29,15 @@ export type KlantPand = {
   historie: KlantHistorie[];
 };
 
-export type AanvraagSoort = 'leak' | 'repair_quote' | 'renovation' | 'maintenance' | 'other_look' | 'other_repair_quote' | 'other_renovation';
+export type AanvraagSoort = 'leak' | 'repair_quote' | 'renovation' | 'maintenance' | 'other_look' | 'other_leak' | 'other_repair_quote' | 'other_renovation';
 export const aanvraagNamen: Record<AanvraagSoort, string> = {
   leak: 'Nieuwe lekkage of schade melden',
-  repair_quote: 'Offerte voor een reparatie',
+  repair_quote: 'Offerte voor kleine werkzaamheden',
   renovation: 'Meedenken over een nieuw dak',
   maintenance: 'Onderhoud op maat',
   other_look: 'Dak vrijblijvend laten bekijken',
-  other_repair_quote: 'Offerte voor een reparatie',
+  other_leak: 'Lekkage of schade melden',
+  other_repair_quote: 'Offerte voor kleine werkzaamheden',
   other_renovation: 'Offerte voor een nieuw dak',
 };
 
@@ -47,6 +48,7 @@ function klantFout(x: unknown): Error {
   if (/link not valid/.test(m)) return new Error('Deze link werkt niet (meer). Vraag uw dakdekker om een nieuwe link.');
   if (/too many requests/.test(m)) return new Error('U heeft vandaag al veel aanvragen gedaan. Bel ons gerust als het dringend is.');
   if (/phone or email/.test(m)) return new Error('Vul een telefoonnummer of e-mailadres in, dan kunnen we u bereiken.');
+  if (/message required/.test(m)) return new Error('Vul in wat er gedaan of gerepareerd moet worden.');
   if (/address of the other/.test(m)) return new Error('Kies eerst het adres van het pand.');
   return new Error(foutInHetNederlands(x));
 }
@@ -61,10 +63,12 @@ export async function haalKlantPand(code: string): Promise<KlantPand> {
 export async function stuurAanvraag(code: string, a: {
   soort: AanvraagSoort; bericht: string; naam: string; telefoon: string; email: string;
   anderPand?: { adres: string; bag_pand?: string | null; lat?: number | null; lon?: number | null } | null;
+  plek?: { dakdeel: string | null; punt: { x: number; y: number } } | null;  // bij een lekkage: aangewezen op de tekening
 }) {
+  const ander = a.anderPand || a.plek ? { ...(a.anderPand ?? {}), ...(a.plek ? { dakdeel: a.plek.dakdeel, punt: a.plek.punt } : {}) } : null;
   const { error } = await zonderInlog.rpc('portal_request', {
     p_token: code, p_kind: a.soort, p_message: a.bericht.trim() || null, p_name: a.naam.trim() || null,
-    p_phone: a.telefoon.trim() || null, p_email: a.email.trim() || null, p_other: a.anderPand ?? null,
+    p_phone: a.telefoon.trim() || null, p_email: a.email.trim() || null, p_other: ander,
   });
   if (error) throw klantFout(error);
 }
@@ -100,6 +104,7 @@ export type Aanvraag = {
   sender_name: string | null; sender_phone: string | null; sender_email: string | null;
   status: 'new' | 'processed' | 'ignored'; building_id: string | null;
   other_building: { adres: string; bag_pand?: string; lat?: number; lon?: number } | null;
+  roof_part?: string | null; leak_point?: { x: number; y: number } | null;  // migratie 0024
 };
 export async function haalAanvragen(t: string): Promise<Aanvraag[]> {
   const { data, error } = await supabase.rpc('customer_requests', { p_tenant_id: t });

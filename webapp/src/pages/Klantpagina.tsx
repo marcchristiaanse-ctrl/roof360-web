@@ -3,7 +3,7 @@
 import { IonContent, IonPage, IonSpinner } from '@ionic/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { DakTekening, type Stip } from '../components/DakTekening';
+import { DakTekening, welkDak, type Stip } from '../components/DakTekening';
 import { haalPanden, volledigAdres, zoekAdressen, type BagAdres } from '../bag';
 import { tekeningUitPand } from '../bagTekening';
 import { herkenDak } from '../dakherkenning';
@@ -21,7 +21,7 @@ function statusVoorKlant(h: KlantHistorie): { tekst: string; soort: 'klaar' | 'b
   return { tekst: 'Ingepland', soort: 'gepland' };
 }
 
-type Keuze = { soort: AanvraagSoort; anderPand?: { adres: string; bag_pand?: string | null; lat?: number | null; lon?: number | null } };
+type Keuze = { soort: AanvraagSoort; anderPand?: { adres: string; bag_pand?: string | null; lat?: number | null; lon?: number | null }; delen?: DakDeel[] };
 
 export default function Klantpagina() {
   const { code } = useParams<{ code: string }>();
@@ -119,11 +119,11 @@ export default function Klantpagina() {
           <section className="r360-klant__kaart">
             <h2>Wat kunnen we voor u doen?</h2>
             <div className="r360-klant__knoppen">
-              <button type="button" onClick={() => open({ soort: 'leak' })}>
+              <button type="button" onClick={() => open({ soort: 'leak', delen })}>
                 <strong>Nieuwe lekkage of schade melden</strong><span>We komen zo snel mogelijk kijken.</span>
               </button>
               <button type="button" onClick={() => open({ soort: 'repair_quote' })}>
-                <strong>Offerte voor een reparatie</strong><span>Iets dat beter moet, zonder haast.</span>
+                <strong>Offerte voor kleine werkzaamheden</strong><span>Iets dat gerepareerd of beter moet, zonder haast.</span>
               </button>
               {!pand.contract.actief && <button type="button" onClick={() => open({ soort: 'maintenance' })}>
                 <strong>Zorgeloos een droog dak?</strong><span>Vraag naar onderhoud op maat.</span>
@@ -219,11 +219,14 @@ function AnderPand({ code, bedrijf, kies }: { code: string; bedrijf: string; kie
           </p>
         </>}
         <div className="r360-klant__knoppen">
+          <button type="button" onClick={() => kies({ soort: 'other_leak', anderPand: gekozen, delen: dak && dak !== 'bezig' ? dak.delen : [] })}>
+            <strong>Lekkage of schade melden</strong><span>Wijs op de tekening aan waar het lekt.</span>
+          </button>
           <button type="button" onClick={() => kies({ soort: 'other_look', anderPand: gekozen })}>
             <strong>Dak vrijblijvend laten bekijken</strong><span>We kijken en vertellen u eerlijk hoe het ervoor staat.</span>
           </button>
           <button type="button" onClick={() => kies({ soort: 'other_repair_quote', anderPand: gekozen })}>
-            <strong>Offerte voor een reparatie</strong><span>Lekkage of iets dat beter moet.</span>
+            <strong>Offerte voor kleine werkzaamheden</strong><span>Iets dat gerepareerd of beter moet.</span>
           </button>
           <button type="button" onClick={() => kies({ soort: 'other_renovation', anderPand: gekozen })}>
             <strong>Offerte voor een nieuw dak</strong><span>Renovatie of verduurzamen.</span>
@@ -241,13 +244,23 @@ function Formulier({ code, keuze, pand, sluit, klaar }: { code: string; keuze: K
   const [email, setEmail] = useState(pand.contact.email ?? '');
   const [bezig, setBezig] = useState(false);
   const [f, setF] = useState<string | null>(null);
-  const vraag = keuze.soort === 'leak' ? 'Waar ziet u de lekkage of schade?'
+  const lek = keuze.soort === 'leak' || keuze.soort === 'other_leak';
+  const klus = keuze.soort === 'repair_quote' || keuze.soort === 'other_repair_quote';
+  const delen = lek ? (keuze.delen ?? []).filter(d => d.rings?.[0]?.length >= 3) : [];
+  // Lekkage: de klant tikt op de tekening waar het lekt (of zegt dat hij het niet precies weet).
+  const [plek, setPlek] = useState<{ dakdeel: string | null; punt: { x: number; y: number } } | null>(null);
+  const [weetNiet, setWeetNiet] = useState(false);
+  const vraag = lek ? 'Wat ziet u? (bijvoorbeeld water in de hal, een vochtplek op het plafond)'
+    : klus ? 'Wat moet er gerepareerd of gedaan worden?'
     : keuze.soort === 'maintenance' ? 'Iets dat we moeten weten? (mag leeg)'
     : 'Vertel kort wat u in gedachten heeft (mag leeg)';
+  const mist = klus && bericht.trim().length < 3 ? 'Vul in wat er gerepareerd of gedaan moet worden.'
+    : delen.length > 0 && !plek && !weetNiet ? 'Tik op de tekening waar u denkt dat het lekt.' : null;
 
   async function stuur() {
+    if (mist) { setF(mist); return; }
     setBezig(true); setF(null);
-    try { await stuurAanvraag(code, { soort: keuze.soort, bericht, naam, telefoon, email, anderPand: keuze.anderPand ?? null }); klaar(); }
+    try { await stuurAanvraag(code, { soort: keuze.soort, bericht, naam, telefoon, email, anderPand: keuze.anderPand ?? null, plek }); klaar(); }
     catch (x) { setF((x as Error).message); }
     finally { setBezig(false); }
   }
@@ -258,7 +271,22 @@ function Formulier({ code, keuze, pand, sluit, klaar }: { code: string; keuze: K
         <button type="button" className="r360-klant__sluit" aria-label="Sluiten" onClick={sluit}>✕</button>
         <h2 id="formulier-titel">{aanvraagNamen[keuze.soort]}</h2>
         <p className="r360-klant__klein">{keuze.anderPand ? keuze.anderPand.adres : [pand.adres.straat, pand.adres.plaats].filter(Boolean).join(', ')}</p>
-        <label className="r360-klant__label" htmlFor="f-bericht">{vraag}</label>
+        {delen.length > 0 && <>
+          <p className="r360-klant__label">Waar zit de lekkage? Tik op het deel van het dak.</p>
+          <div className="r360-klant__dak r360-klant__dak--kies">
+            <DakTekening detectie={{ parts: delen }} schaal={1} dakvlakken={[]} lagen={{ ...LAGEN_KLANT, daknummers: true }} vrijTikken
+              stippen={plek ? [{ p: plek.punt, label: '', nu: true }] : []}
+              onTik={p => { setPlek({ dakdeel: welkDak(p, delen), punt: { x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 } }); setWeetNiet(false); setF(null); }} />
+          </div>
+          <div className="r360-klant__plek">
+            {plek ? <span>U wees aan: <strong>{plek.dakdeel ?? 'naast het dak'}</strong></span>
+              : weetNiet ? <span>Geen plek aangewezen; we zoeken het ter plekke uit.</span>
+              : <span className="r360-klant__klein">Nog geen plek aangewezen.</span>}
+            {!plek && !weetNiet && <button type="button" className="r360-klant__link" onClick={() => { setWeetNiet(true); setF(null); }}>Weet ik niet precies</button>}
+            {plek && <button type="button" className="r360-klant__link" onClick={() => setPlek(null)}>Opnieuw</button>}
+          </div>
+        </>}
+        <label className="r360-klant__label" htmlFor="f-bericht">{vraag}{klus ? ' *' : ''}</label>
         <textarea id="f-bericht" className="r360-klant__invoer" rows={3} maxLength={2000} value={bericht} onChange={e => setBericht(e.target.value)} />
         <label className="r360-klant__label" htmlFor="f-naam">Uw naam</label>
         <input id="f-naam" className="r360-klant__invoer" autoComplete="name" value={naam} onChange={e => setNaam(e.target.value)} />

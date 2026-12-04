@@ -14,6 +14,23 @@ export function korteNaam(d: DakDeel) {
   return naam(d).replace(/^Lichtstraat (\d+)$/, 'LS $1').replace(/^Glas of vide (\d+)$/, 'GV $1');
 }
 
+export function binnen(p: RDPunt, ring: RDPunt[]): boolean {
+  let in_ = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) in_ = !in_;
+  }
+  return in_;
+}
+/** Het dakdeel waar een punt in ligt (voor de lekplek). */
+export function welkDak(p: RDPunt, delen: DakDeel[]): string | null {
+  // Het kleinste deel waar het punt in ligt (een lichtkoepel ligt binnen een dak).
+  const raak = delen.filter(d => d.rings?.[0] && binnen(p, d.rings[0]) && !d.rings.slice(1).some(r => binnen(p, r)));
+  const opp = (d: DakDeel) => Math.abs(d.rings[0].reduce((s, a, i, r) => { const b = r[(i + 1) % r.length]; return s + a.x * b.y - b.x * a.y; }, 0));
+  const d = raak.sort((a, b) => opp(a) - opp(b))[0];
+  return d ? korteNaam(d) : null;
+}
+
 export function oppervlakte(d: DakDeel, schaal: number, dakvlakken: DakvlakSamenvatting[]): number {
   const id = `${d.kind}-${d.number}`;
   const vlak = dakvlakken.find(v => v.detected_part_id === id && typeof v.area_m2 === 'number');
