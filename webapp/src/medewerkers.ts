@@ -69,6 +69,15 @@ export const appLink = () => `${window.location.origin}${import.meta.env.BASE_UR
 export const uitnodigingTekst = (bedrijf: string) =>
   `Je bent uitgenodigd voor ${bedrijf} in Roof360. Open ${appLink()} , kies "Account aanmaken" met dit e-mailadres en accepteer daarna de uitnodiging.`;
 
+export const mailTekst = (bedrijf: string, email: string) =>
+  `Hoi,\n\nJe bent uitgenodigd om met ${bedrijf} in Roof360 te werken. Zo kom je erin:\n\n`
+  + `1. Open ${appLink()} op je telefoon.\n`
+  + `2. Kies "Account aanmaken" en gebruik precies dit e-mailadres: ${email}\n`
+  + `3. Bevestig de mail die je daarna van Roof360 krijgt.\n`
+  + `4. Log in en tik onder Account bij Uitnodigingen op "Accepteren".\n`
+  + `5. Tip: zet Roof360 op je beginscherm (deelknop, "Zet op beginscherm") en zet onder Account de meldingen aan, dan zie je meteen als er een werkbon voor je klaarstaat.\n\n`
+  + `De uitnodiging is 14 dagen geldig.\n\nGroet,\n${bedrijf}`;
+
 // Voor de uitgenodigde zelf (accountscherm).
 export type MijnUitnodiging = { invitation_id: string; tenant_id: string; tenant_name: string; role: Rol; expires_at: string };
 export async function mijnUitnodigingen(): Promise<MijnUitnodiging[]> {

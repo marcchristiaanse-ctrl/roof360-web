@@ -4,7 +4,7 @@ import { IonButton, IonItem, IonLabel, IonList, IonSpinner, IonText } from '@ion
 import { useEffect, useState } from 'react';
 import { pushAanzetten, pushStatus, pushUitzetten, type PushStatus } from '../pushmeldingen';
 
-export function Meldingen({ alleenAlsUit = false }: { alleenAlsUit?: boolean }) {
+export function Meldingen({ alleenAlsUit = false, kaart = false }: { alleenAlsUit?: boolean; kaart?: boolean }) {
   const [stand, setStand] = useState<PushStatus | null>(null);
   const [bezig, setBezig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
@@ -16,6 +16,18 @@ export function Meldingen({ alleenAlsUit = false }: { alleenAlsUit?: boolean }) 
     try { await actie(); } catch (x) { setFout((x as Error).message); }
     setStand(await pushStatus().catch(() => 'kan-niet' as const)); setBezig(false);
   }
+
+  const uitleg = stand === 'uit' ? 'Zet meldingen aan, dan zie je meteen als er een werkbon voor je klaarstaat.'
+    : stand === 'geblokkeerd' ? 'Meldingen zijn geblokkeerd. Zet ze aan bij de instellingen van je telefoon en open Roof360 opnieuw.'
+    : stand === 'beginscherm' ? 'Zet Roof360 op je beginscherm (deelknop, dan "Zet op beginscherm") en open het vanaf daar, dan kun je meldingen aanzetten.'
+    : '';
+  if (kaart) return (
+    <div className="r360-meld">
+      <span className="r360-meld__bel" aria-hidden>🔔</span>
+      <span className="r360-meld__tekst">{fout ?? uitleg}</span>
+      {stand === 'uit' && <button type="button" className="r360-meld__knop" disabled={bezig} onClick={() => doe(pushAanzetten)}>{bezig ? '…' : 'Aanzetten'}</button>}
+    </div>
+  );
 
   return (
     <>
