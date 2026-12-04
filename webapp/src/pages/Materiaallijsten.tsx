@@ -145,13 +145,17 @@ export default function Materiaallijsten() {
                   {resultaat?.goed.slice(0, 5).map((a, i) => (
                     <IonItem key={i}>
                       <IonLabel className="ion-text-wrap"><h3>{a.name}</h3>
-                        <p>{a.code}{a.unit ? ` · ${a.unit}` : ''}{a.category ? ` · ${a.category}` : ''}{a.sale_price ? ` · € ${a.sale_price}` : ''}</p>
+                        <p>{a.code}{a.unit ? ` · ${a.unit}` : ''}{a.category ? ` · ${a.category}` : ''}{a.sale_price ? ` · verkoop € ${a.sale_price}` : a.cost_price ? ` · inkoop € ${a.cost_price}` : ''}</p>
                       </IonLabel>
                     </IonItem>
                   ))}
                   <IonItem lines="none">
                     <IonLabel className="r360-small ion-text-wrap">
-                      {resultaat?.goed.length ?? 0} artikelen gevonden{resultaat?.overgeslagen ? `, ${resultaat.overgeslagen} regels overgeslagen (geen nummer of omschrijving)` : ''}.
+                      {resultaat?.goed.length ?? 0} artikelen gevonden.
+                      {resultaat?.omgerekend ? ` ${resultaat.omgerekend} prijzen omgerekend naar per stuk.` : ''}
+                      {resultaat?.verwijderd ? ` ${resultaat.verwijderd} verwijderde artikelen overgeslagen.` : ''}
+                      {resultaat?.kopregels ? ` ${resultaat.kopregels} kopjes overgeslagen.` : ''}
+                      {resultaat?.overgeslagen ? ` ${resultaat.overgeslagen} regels overgeslagen (geen nummer of omschrijving).` : ''}
                     </IonLabel>
                   </IonItem>
                 </IonList>

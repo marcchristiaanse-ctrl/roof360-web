@@ -21,3 +21,4 @@
 .r360-wb-toewijzing--accepted { background: rgba(45, 211, 111, .16); color: #1e7f45; }
 .r360-wb-toewijzing--declined { background: rgba(235, 68, 90, .14); color: #b3263a; }
 .r360-wb-filter { margin: 8px 16px 0; width: auto; }
+.r360-wb-snel { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 16px 0; }
