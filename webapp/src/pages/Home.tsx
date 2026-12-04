@@ -41,6 +41,7 @@ const serviceTegels = [
 
 const algemeneTegels = [
   { title: t('home.tile.clients.title'), subtitle: t('home.tile.clients.subtitle'), icon: <IconBuildings />, href: '/opdrachtgevers' },
+  { title: t('home.tile.team.title'), subtitle: t('home.tile.team.subtitle'), icon: <IconPersonCircle />, href: '/medewerkers' },
   { title: t('home.tile.account.title'), subtitle: t('home.tile.account.subtitle'), icon: <IconPersonCircle />, href: '/account' },
 ];
 

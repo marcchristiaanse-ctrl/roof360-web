@@ -7,6 +7,7 @@ import {
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { foutInHetNederlands, supabase, type Lidmaatschap } from '../supabase';
+import { mijnUitnodigingen, rolNamen, uitnodigingAccepteren, type MijnUitnodiging } from '../medewerkers';
 import { huidigeTaal, kiesRapportTaal, kiesTaal, rapportTaal, t, talen, type Taal } from '../taal';
 import './Account.css';
 import './Gebouwen.css';
@@ -62,6 +63,8 @@ export default function Account() {
                 <IonItem><IonLabel>{sessie.user.email}</IonLabel></IonItem>
               </IonList>
 
+              <Uitnodigingen />
+
               <div className="r360-section">{t('account.memberships')}</div>
               <IonList inset>
                 {bezig ? (
@@ -100,6 +103,8 @@ export default function Account() {
 }
 
 function Inloggen() {
+  const [nieuw, setNieuw] = useState(false);
+  const [klaar, setKlaar] = useState(false);
   const [email, setEmail] = useState('');
   const [wachtwoord, setWachtwoord] = useState('');
   const [bezig, setBezig] = useState(false);
@@ -108,31 +113,88 @@ function Inloggen() {
   async function inloggen(e: FormEvent) {
     e.preventDefault();
     setFout(null); setBezig(true);
+    if (nieuw) {
+      if (wachtwoord.length < 8) { setBezig(false); setFout('Kies een wachtwoord van minstens 8 tekens.'); return; }
+      const { data, error } = await supabase.auth.signUp({ email: email.trim().toLowerCase(), password: wachtwoord,
+        options: { emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}account` } });
+      setBezig(false);
+      if (error) setFout(/already registered|already exists/i.test(error.message) ? 'Dit e-mailadres heeft al een account. Log in met je wachtwoord.' : foutInHetNederlands(error));
+      else if (!data.session) setKlaar(true);
+      return;
+    }
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: wachtwoord });
     setBezig(false);
     if (error) setFout(foutInHetNederlands(error));
   }
 
+  if (klaar) return (
+    <>
+      <div className="r360-section">Account aangemaakt</div>
+      <IonList inset><IonItem lines="none"><IonLabel className="ion-text-wrap">
+        We hebben een mail gestuurd naar {email.trim().toLowerCase()}. Klik op de link in die mail en log daarna hier in.
+        Daarna zie je de uitnodiging van je bedrijf.
+      </IonLabel></IonItem></IonList>
+      <div className="r360-form__actions">
+        <IonButton expand="block" fill="outline" onClick={() => { setKlaar(false); setNieuw(false); setWachtwoord(''); }}>Naar inloggen</IonButton>
+      </div>
+    </>
+  );
+
   return (
     <form onSubmit={inloggen}>
-      <div className="r360-section">{t('account.login')}</div>
-              <IonList inset>
+      <div className="r360-section">{nieuw ? 'Account aanmaken' : t('account.login')}</div>
+      <IonList inset>
         <IonItem>
           <IonInput type="email" inputmode="email" autocomplete="username" autocapitalize="off"
             placeholder={t('account.email')} value={email} onIonInput={e => setEmail(String(e.detail.value ?? ''))} />
         </IonItem>
         <IonItem>
-          <IonInput type="password" autocomplete="current-password"
+          <IonInput type="password" autocomplete={nieuw ? 'new-password' : 'current-password'}
             placeholder={t('account.password')} value={wachtwoord} onIonInput={e => setWachtwoord(String(e.detail.value ?? ''))} />
         </IonItem>
         {fout && <IonItem><IonText color="danger" className="r360-small">{fout}</IonText></IonItem>}
       </IonList>
       <div className="r360-form__actions">
         <IonButton type="submit" expand="block" disabled={!email || !wachtwoord || bezig}>
-          {bezig ? <IonSpinner name="crescent" /> : t('account.login')}
+          {bezig ? <IonSpinner name="crescent" /> : nieuw ? 'Account aanmaken' : t('account.login')}
+        </IonButton>
+        <IonButton expand="block" fill="clear" onClick={() => { setNieuw(!nieuw); setFout(null); }}>
+          {nieuw ? 'Ik heb al een account' : 'Nog geen account? Account aanmaken'}
         </IonButton>
       </div>
+      {nieuw && <p className="r360-uitleg">Gebruik het e-mailadres waarop je bent uitgenodigd. Het wachtwoord moet minstens 8 tekens hebben.</p>}
     </form>
+  );
+}
+
+// Openstaande uitnodigingen voor dit e-mailadres: accepteren maakt je lid van dat bedrijf.
+function Uitnodigingen() {
+  const [lijst, setLijst] = useState<MijnUitnodiging[]>([]);
+  const [bezig, setBezig] = useState(false);
+  const [fout, setFout] = useState<string | null>(null);
+  useEffect(() => { mijnUitnodigingen().then(setLijst).catch(() => setLijst([])); }, []);
+  if (lijst.length === 0 && !fout) return null;
+  async function accepteer(id: string) {
+    setBezig(true); setFout(null);
+    try { await uitnodigingAccepteren(id); window.location.reload(); }
+    catch (x) { setFout((x as Error).message); setBezig(false); }
+  }
+  return (
+    <>
+      <div className="r360-section">Uitnodigingen</div>
+      <IonList inset>
+        {lijst.map(u => (
+          <IonItem key={u.invitation_id}>
+            <IonLabel className="ion-text-wrap">
+              <h2 className="r360-row-title">{u.tenant_name}</h2>
+              <p>als {(rolNamen[u.role] ?? u.role).toLowerCase()}</p>
+            </IonLabel>
+            <IonButton slot="end" disabled={bezig} onClick={() => accepteer(u.invitation_id)}>Accepteren</IonButton>
+          </IonItem>
+        ))}
+        {fout && <IonItem><IonText color="danger" className="r360-small">{fout}</IonText></IonItem>}
+      </IonList>
+    </>
   );
 }
 
