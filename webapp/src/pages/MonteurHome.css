@@ -1,0 +1,62 @@
+/* Startscherm monteur. Kleuren sluiten aan op het Roof360-logo (donkerblauw met lichtblauw). */
+.r360-mh { min-height: 100%; background: var(--r360-background); }
+.r360-mh__kop {
+  display: flex; align-items: center; gap: 14px;
+  padding: calc(18px + env(safe-area-inset-top, 0px)) 20px 26px;
+  background: radial-gradient(120% 140% at 0% 0%, #0a3a6b 0%, #012142 55%, #00142b 100%);
+  color: #fff; border-radius: 0 0 26px 26px; box-shadow: 0 10px 30px rgba(0, 20, 43, .25);
+}
+.r360-mh__logo { width: 56px; height: 56px; border-radius: 14px; flex: none; box-shadow: 0 0 0 1px rgba(0, 189, 235, .35); }
+.r360-mh__groet { flex: 1; min-width: 0; }
+.r360-mh__groet h1 { margin: 0; font-family: var(--r360-font-rounded); font-size: 22px; line-height: 27px; font-weight: 700; }
+.r360-mh__groet p { margin: 2px 0 0; font-size: 14px; line-height: 19px; color: rgba(255, 255, 255, .72);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r360-mh__groet p::first-letter { text-transform: uppercase; }
+.r360-mh__account { flex: none; width: 34px; height: 34px; color: #4fd2ff; display: grid; place-items: center; }
+.r360-mh__account svg { width: 30px; height: 30px; }
+
+.r360-mh__body { max-width: 560px; margin: 0 auto; padding: 20px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column; gap: 22px; }
+.r360-mh__sectie { margin: 0 4px 10px; font-size: 13px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--r360-secondary); }
+.r360-mh__sectie--let-op { color: #e07a00; }
+
+.r360-mh__bon {
+  display: flex; flex-direction: column; gap: 4px; padding: 16px; margin-bottom: 12px; text-decoration: none;
+  border-radius: 18px; background: #fff; border: 1px solid var(--r360-card-border);
+  box-shadow: 0 6px 20px var(--r360-shadow); color: var(--r360-navy); -webkit-tap-highlight-color: transparent;
+  transition: transform .12s ease;
+}
+.r360-mh__bon:active { transform: scale(.98); }
+.r360-mh__bon--nieuw { border: 2px solid #f59e0b; background: linear-gradient(to bottom right, #fffaf0, #fff); }
+.r360-mh__rij { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.r360-mh__nr { font-size: 13px; font-weight: 600; color: var(--r360-secondary); }
+.r360-mh__titel { font-size: 18px; line-height: 23px; font-weight: 700; }
+.r360-mh__adres { font-size: 15px; line-height: 20px; color: var(--r360-secondary); }
+.r360-mh__knop { margin-top: 10px; align-self: stretch; text-align: center; padding: 12px; border-radius: 12px;
+  background: #f59e0b; color: #fff; font-weight: 700; font-size: 16px; }
+.r360-mh__status { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #e6f7fd; color: #0077a8; }
+.r360-mh__status.is-on_site { background: #e7f8ee; color: #137a3a; }
+.r360-mh__status.is-en_route { background: #fff3dc; color: #a35a00; }
+.r360-mh__leeg { padding: 18px 16px; border-radius: 18px; background: #fff; border: 1px dashed var(--r360-card-border);
+  color: var(--r360-secondary); font-size: 15px; text-align: center; }
+.r360-mh__tip { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-radius: 14px;
+  background: #e6f7fd; color: #005a80; font-size: 14px; text-decoration: none; }
+
+.r360-mh__nieuw {
+  display: flex; align-items: center; justify-content: center; gap: 10px; padding: 18px; border-radius: 18px; text-decoration: none;
+  background: linear-gradient(to bottom right, #0a3a6b, #012142); color: #fff; font-size: 18px; font-weight: 700;
+  box-shadow: 0 8px 24px rgba(0, 20, 43, .25);
+}
+.r360-mh__nieuw svg { width: 26px; height: 26px; color: #4fd2ff; }
+.r360-mh__onder { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.r360-mh__onder a { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px 10px; border-radius: 14px;
+  background: #fff; border: 1px solid var(--r360-card-border); color: var(--r360-navy); font-weight: 600; font-size: 15px; text-decoration: none; }
+.r360-mh__onder svg { width: 22px; height: 22px; color: var(--r360-accent); }
+
+/* Meldingen-kaart */
+.r360-meld { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; background: #e6f7fd;
+  border: 1px solid #b8e8f8; color: #00466a; font-size: 14px; line-height: 19px; }
+.r360-meld__bel { font-size: 22px; flex: none; }
+.r360-meld__tekst { flex: 1; }
+.r360-meld__knop { flex: none; border: 0; border-radius: 10px; padding: 10px 14px; background: #0a3a6b; color: #fff; font: inherit; font-weight: 700; }
+.r360-mh__bedrijf { font-size: 13px !important; color: #4fd2ff !important; font-weight: 600; }

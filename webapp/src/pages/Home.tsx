@@ -18,6 +18,7 @@ import {
 import { useBedrijf } from '../useBedrijf';
 import { supabase } from '../supabase';
 import { rolNamen, type Rol } from '../medewerkers';
+import MonteurHome from './MonteurHome';
 import './Home.css';
 
 // Wie welke tegel ziet. Geen rol bekend (niet ingelogd) = alles tonen zoals voorheen.
@@ -91,6 +92,16 @@ export default function Home() {
     setGekozen(code);
     bewaarOnderdeel(code);
   };
+
+  if (bedrijf && ['worker', 'service'].includes(bedrijf.role)) {
+    return (
+      <IonPage>
+        <IonContent fullscreen className="r360-home">
+          <MonteurHome naam={naam} tenantId={bedrijf.tenant_id} bedrijfNaam={bedrijf.tenant_name} />
+        </IonContent>
+      </IonPage>
+    );
+  }
 
   return (
     <IonPage>

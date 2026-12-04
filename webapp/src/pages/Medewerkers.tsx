@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import { useBedrijf } from '../useBedrijf';
 import {
   haalLeden, haalUitnodigingen, kiesbareRollen, lidWijzigen, rolNamen, uitnodigen, uitnodigingIntrekken,
-  uitnodigingTekst, type Lid, type Rol, type Uitnodiging,
+  mailTekst, uitnodigingTekst, type Lid, type Rol, type Uitnodiging,
 } from '../medewerkers';
 import { Melding, NietIngelogd } from './Gebouwen';
 import './Account.css';
@@ -91,14 +91,19 @@ export default function Medewerkers() {
               </div>
               {laatste && (
                 <div className="r360-form__actions">
+                  <IonButton expand="block" fill="outline"
+                    href={`mailto:${laatste}?subject=${encodeURIComponent(`Uitnodiging Roof360 van ${bedrijf?.tenant_name ?? 'ons bedrijf'}`)}&body=${encodeURIComponent(mailTekst(bedrijf?.tenant_name ?? 'ons bedrijf', laatste))}`}>
+                    Stuur uitleg per mail
+                  </IonButton>
                   <IonButton expand="block" fill="outline" href={`https://wa.me/?text=${encodeURIComponent(tekst)}`} target="_blank">
                     Stuur uitleg via WhatsApp
                   </IonButton>
                 </div>
               )}
               <p className="r360-uitleg">
-                De medewerker maakt in Roof360 onder Account een account aan met precies dit e-mailadres, bevestigt de mail
-                en accepteert daarna de uitnodiging. Een uitnodiging blijft 14 dagen geldig.
+                Roof360 verstuurt zelf nog geen mail. Stuur de medewerker de uitleg met een van de knoppen hierboven (de mail gaat
+                vanuit je eigen mailprogramma). Hij maakt dan onder Account een account aan met precies dit e-mailadres, bevestigt
+                de mail en accepteert de uitnodiging. Een uitnodiging blijft 14 dagen geldig.
               </p>
 
               {open.length > 0 && <>
@@ -110,6 +115,8 @@ export default function Medewerkers() {
                         <h3 className="r360-row-title">{u.email}</h3>
                         <p>{rolNamen[u.role] ?? u.role} · geldig tot {datum(u.expires_at)}</p>
                       </IonLabel>
+                      <IonButton slot="end" fill="clear"
+                        href={`mailto:${u.email}?subject=${encodeURIComponent(`Uitnodiging Roof360 van ${bedrijf?.tenant_name ?? 'ons bedrijf'}`)}&body=${encodeURIComponent(mailTekst(bedrijf?.tenant_name ?? 'ons bedrijf', u.email))}`}>Mail</IonButton>
                       <IonButton slot="end" fill="clear" color="danger" disabled={bezig}
                         onClick={() => doe(() => uitnodigingIntrekken(u.id), `Uitnodiging voor ${u.email} ingetrokken.`)}>Intrekken</IonButton>
                     </IonItem>
