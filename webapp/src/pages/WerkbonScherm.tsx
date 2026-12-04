@@ -7,7 +7,7 @@ import {
   IonTextarea, IonTitle, IonToggle, IonToolbar,
 } from '@ionic/react';
 import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useHistory, useParams } from 'react-router-dom';
 import { gebouwTitel, haalGebouw, type GebouwLink } from '../gegevens';
 import { links } from '../details/media';
 import {
@@ -19,6 +19,7 @@ import {
   euro, magPrijzenZien, werkbonPrijs, type Prijs, blokNamen, urenTussen,
   haalReisInstellingen, type ReisInstellingen, haalTelefoon, werkbonBericht, werkbonFotoToelichting,
   haalVeelgebruikt, werkbonFotoFase, werkbonFotoVervangen, faseNamen, lokaleFotos, haalOpdrachtgevers, type FotoFase,
+  werkbonVerwijderen,
 } from '../werkbon';
 import { deelOfBewaar, maakWerkbonPdf } from '../werkbonPdf';
 import { metCache } from '../offline';
@@ -74,6 +75,14 @@ export default function WerkbonScherm() {
     catch (x) { setFout((x as Error).message); }
   }
   const kantoor = magPrijzenZien(bedrijf?.role);
+  const history = useHistory();
+  async function weggooien() {
+    const b = bonNu.current;
+    if (!t || !b) return;
+    if (!window.confirm(`Werkbon ${b.number ?? ''} weggooien? Hij verdwijnt uit alle lijsten.`)) return;
+    try { await werkbonVerwijderen(t, b); history.replace('/werkbonnen'); }
+    catch (x) { setFout((x as Error).message); }
+  }
 
   const totaal = (s: RegelSoort) => regels.filter(r => r.line_type === s).reduce((n, r) => n + Number(r.quantity), 0);
 
@@ -198,6 +207,9 @@ export default function WerkbonScherm() {
                 bedrijf={bedrijf?.tenant_name ?? ''} regels={regels} kantoor={kantoor} />}
               {t && kantoor && <KlantpaginaBlok t={t} gebouwId={bon.building_id} adres={gebouw ? gebouwTitel(gebouw) : ''}
                 bedrijf={bedrijf?.tenant_name ?? ''} contact={{ naam: melding?.contact_name, telefoon: melding?.contact_phone }} ligging={gebouw?.building} />}
+              {t && kantoor && bon.status !== 'invoiced' && <div className="r360-form__actions">
+                <IonButton expand="block" fill="clear" color="danger" onClick={weggooien}>Werkbon weggooien</IonButton>
+              </div>}
             </>}
         </div>
       </IonContent>

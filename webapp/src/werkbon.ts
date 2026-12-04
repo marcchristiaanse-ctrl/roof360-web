@@ -357,6 +357,19 @@ export async function werkbonFotoVervangen(tenantId: string, f: WerkbonFoto, bew
   await werkbonFotoVerwijderen(tenantId, f).catch(() => undefined);
   return nieuw;
 }
+// Werkbon weggooien (alleen kantoor, niet als hij gefactureerd is; migratie 0025). Hij gaat naar de
+// prullenbak (deleted_at) en verdwijnt uit alle lijsten; in de database blijft hij bewaard.
+export async function werkbonVerwijderen(tenantId: string, w: Werkbon) {
+  const { error } = await supabase.rpc('delete_record', {
+    p_tenant_id: tenantId, p_mutation_id: nieuweId(), p_table: 'work_orders', p_id: w.id, p_expected_version: w.version,
+  });
+  if (error) {
+    const m = error.message ?? '';
+    throw new Error(/invoiced work order cannot/.test(m) ? 'Een gefactureerde werkbon kan niet worden verwijderd.'
+      : /only the office can delete/.test(m) ? 'Alleen kantoor kan een werkbon verwijderen.'
+      : vertaal(error));
+  }
+}
 export async function werkbonFotoVerwijderen(tenantId: string, f: WerkbonFoto) {
   await verwijderOfWacht(tenantId, 'work_order_photos', f.id, fv);
   const paden = [f.storage_path, ...(f.thumbnail_path ? [f.thumbnail_path] : [])];
