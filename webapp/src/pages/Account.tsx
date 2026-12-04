@@ -175,25 +175,46 @@ function Inloggen() {
   );
 }
 
-// Eigen naam: staat op het startscherm achter "Roof360" en bij werkbonnen.
+// Eigen naam en mobiel nummer. Naam staat op het startscherm achter "Roof360"; met het nummer kan kantoor
+// je appen als er een werkbon voor je klaarstaat.
 function MijnNaam({ userId }: { userId: string }) {
   const [naam, setNaam] = useState('');
-  const [bewaard, setBewaard] = useState('');
+  const [tel, setTel] = useState('');
+  const [bewaard, setBewaard] = useState({ naam: '', tel: '' });
+  const [metTel, setMetTel] = useState(true);
   const [melding, setMelding] = useState<string | null>(null);
   useEffect(() => {
-    supabase.from('profiles').select('display_name').eq('id', userId).maybeSingle()
-      .then(({ data }) => { const n = (data as { display_name: string | null } | null)?.display_name ?? ''; setNaam(n); setBewaard(n); });
+    supabase.from('profiles').select('display_name, phone').eq('id', userId).maybeSingle()
+      .then(async ({ data, error }) => {
+        let d = data as { display_name: string | null; phone?: string | null } | null;
+        if (error) { // telefoonnummer bestaat nog niet in de database (migratie 0019)
+          setMetTel(false);
+          d = (await supabase.from('profiles').select('display_name').eq('id', userId).maybeSingle()).data as { display_name: string | null } | null;
+        }
+        const b = { naam: d?.display_name ?? '', tel: d?.phone ?? '' };
+        setNaam(b.naam); setTel(b.tel); setBewaard(b);
+      });
   }, [userId]);
+  const gewijzigd = (naam.trim() && naam.trim() !== bewaard.naam) || (metTel && tel.trim() !== bewaard.tel);
   async function bewaar() {
-    const { error } = await supabase.from('profiles').update({ display_name: naam.trim() }).eq('id', userId);
-    if (error) setMelding(foutInHetNederlands(error)); else { setBewaard(naam.trim()); setMelding('Naam opgeslagen.'); }
+    const t = tel.trim();
+    if (metTel && t && t.replace(/\D/g, '').length < 8) { setMelding('Vul een volledig mobiel nummer in, bijvoorbeeld 06 12345678.'); return; }
+    const wijziging: Record<string, string | null> = { display_name: naam.trim() || bewaard.naam };
+    if (metTel) wijziging.phone = t || null;
+    const { error } = await supabase.from('profiles').update(wijziging).eq('id', userId);
+    if (error) setMelding(foutInHetNederlands(error));
+    else { setBewaard({ naam: naam.trim() || bewaard.naam, tel: t }); setMelding('Opgeslagen.'); }
   }
   return (
     <>
       <IonItem>
         <IonInput label="Je naam" labelPlacement="stacked" value={naam} onIonInput={e => { setNaam(String(e.detail.value ?? '')); setMelding(null); }} />
-        {naam.trim() && naam.trim() !== bewaard && <IonButton slot="end" fill="clear" onClick={bewaar}>Opslaan</IonButton>}
       </IonItem>
+      {metTel && <IonItem>
+        <IonInput label="Mobiel nummer (voor WhatsApp over werkbonnen)" labelPlacement="stacked" type="tel" inputmode="tel" placeholder="06 12345678"
+          value={tel} onIonInput={e => { setTel(String(e.detail.value ?? '')); setMelding(null); }} />
+      </IonItem>}
+      {gewijzigd && <IonItem lines="none"><IonButton slot="end" onClick={bewaar}>Opslaan</IonButton></IonItem>}
       {melding && <IonItem lines="none"><IonText className="r360-small">{melding}</IonText></IonItem>}
     </>
   );
