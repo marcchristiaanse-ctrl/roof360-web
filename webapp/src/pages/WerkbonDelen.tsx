@@ -11,7 +11,7 @@ import { haalBonTekening, maakBonTekening, magTekeningBewaren, type BonTekening 
 import { metCache, useOffline } from '../offline';
 import {
   haalBonKort, haalLekplekken, haalOpdrachtgevers, haalVervolgbonnen, opdrachtgeverAdres, opdrachtgeverBewaren,
-  statusNamen, vervolgbonMaken, werkbonBewaren, type Lekplek, type Melding, type Opdrachtgever, type Werkbon,
+  statusNamen, vervolgbonMaken, werkbonBewaren, lekPlekken, MAX_LEKKEN, type LekPunt, type Lekplek, type Melding, type Opdrachtgever, type Werkbon,
 } from '../werkbon';
 import { datum } from '../taal';
 
@@ -87,21 +87,30 @@ export function Lekplekken({ t, bon, bewaar, rol, gebouw }: {
   }, [t, bon.building_id]);
 
   const delen = tekening?.detectie?.parts ?? [];
-  const heeft = bon.leak_x != null && bon.leak_y != null;
+  const plekken = lekPlekken(bon);
+  const heeft = plekken.length > 0;
+  const anderen = eerder.filter(l => l.work_order_id !== bon.id);
+  // Eerdere bonnen: één regel per bon, maar een stip per plek.
+  const anderBonnen = anderen.filter((l, i) => anderen.findIndex(x => x.work_order_id === l.work_order_id) === i);
   const stippen: Stip[] = [
-    ...eerder.filter(l => l.work_order_id !== bon.id).map(l => ({ p: { x: l.leak_x, y: l.leak_y }, label: `${l.number.replace(/^WB-\d{4}-0*/, '#')} ${datum(l.created_at, { month: 'short', year: '2-digit' })}` })),
-    ...(heeft ? [{ p: { x: bon.leak_x!, y: bon.leak_y! }, label: '', nu: true }] : []),
+    ...anderen.map(l => ({ p: { x: l.leak_x, y: l.leak_y },
+      label: (l.spot_nr ?? 1) === 1 ? `${l.number.replace(/^WB-\d{4}-0*/, '#')} ${datum(l.created_at, { month: 'short', year: '2-digit' })}` : '' })),
+    ...plekken.map((p, i) => ({ p, label: plekken.length > 1 ? String(i + 1) : '', nu: true })),
   ];
 
-  async function tik(p: RDPunt) {
+  async function zet(nieuw: LekPunt[]) {
     setF(null);
-    try { await bewaar({ leak_x: Math.round(p.x * 100) / 100, leak_y: Math.round(p.y * 100) / 100, leak_roof_code: welkDak(p, delen) }); setAanwijzen(false); }
+    try { await bewaar({ leak_spots: nieuw }); }
     catch (x) { setF(fout(x)); }
   }
+  async function tik(p: RDPunt) {
+    if (plekken.length >= MAX_LEKKEN) { setF(`Hooguit ${MAX_LEKKEN} lekplekken per werkbon.`); setAanwijzen(false); return; }
+    // Blijft aan: meerdere lekken achter elkaar aanwijzen, daarna op Klaar.
+    await zet([...plekken, { x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100, dak: welkDak(p, delen) }]);
+  }
 
-  const anderen = eerder.filter(l => l.work_order_id !== bon.id);
   return <>
-    <div className="r360-section">Plek van het lek</div>
+    <div className="r360-section">{plekken.length > 1 ? `Plekken van de lekken (${plekken.length})` : 'Plek van het lek'}</div>
     <IonList inset>
       {tekening === undefined ? <IonItem lines="none"><IonSpinner name="crescent" slot="start" />
           {maken && <IonLabel className="r360-small ion-text-wrap">Dit dak heeft nog geen tekening. Roof360 maakt er nu een via BAG en de dakherkenning…</IonLabel>}</IonItem>
@@ -112,25 +121,33 @@ export function Lekplekken({ t, bon, bewaar, rol, gebouw }: {
         ) : <>
           <IonItem lines="none">
             <IonLabel className="ion-text-wrap r360-small">
-              {aanwijzen ? <strong>Tik op de tekening waar het lek zit.</strong>
-                : heeft ? <>Lek aangewezen{bon.leak_roof_code ? ` op ${bon.leak_roof_code}` : ''} (oranje stip).</>
-                : 'Nog niet aangewezen.'}
+              {aanwijzen ? <strong>Tik op de tekening waar {heeft ? 'het volgende' : 'het'} lek zit. Meer lekken? Tik ze allemaal aan en druk dan op Klaar.</strong>
+                : plekken.length > 1 ? <>{plekken.length} lekken aangewezen (oranje, genummerd).</>
+                : heeft ? <>Lek aangewezen{plekken[0].dak ? ` op ${plekken[0].dak}` : ''} (oranje stip).</>
+                : 'Nog niet aangewezen. Zijn er meer lekken, wijs ze dan een voor een aan.'}
               {tekening.automatisch && <> De tekening is automatisch gemaakt en kan iets afwijken van het echte dak.</>}
-              {anderen.length > 0 && <> Blauwe stippen: {anderen.length === 1 ? '1 eerdere werkbon' : `${anderen.length} eerdere werkbonnen`} op dit dak.</>}
+              {anderBonnen.length > 0 && <> Blauwe stippen: {anderBonnen.length === 1 ? '1 eerdere werkbon' : `${anderBonnen.length} eerdere werkbonnen`} op dit dak.</>}
             </IonLabel>
           </IonItem>
           <div className={`r360-wb-lek ${aanwijzen ? 'is-aanwijzen' : ''}`}>
             <DakTekening detectie={tekening.detectie} schaal={tekening.schaal} dakvlakken={tekening.dakvlakken} stippen={stippen}
               onTik={aanwijzen ? tik : undefined} vrijTikken />
           </div>
+          {plekken.length > 1 && plekken.map((p, i) => (
+            <IonItem key={`${i}-${p.x}-${p.y}`} lines="none" className="r360-wb-lekregel">
+              <IonLabel className="r360-small"><span className="r360-wb-leknr">{i + 1}</span> Lek {i + 1}{p.dak ? ` · ${p.dak}` : ''}</IonLabel>
+              <IonButton slot="end" size="small" fill="clear" color="danger" onClick={() => zet(plekken.filter((_, j) => j !== i))}>Weghalen</IonButton>
+            </IonItem>
+          ))}
           <IonItem lines="none">
-            <IonButton slot="start" size="small" fill={aanwijzen ? 'solid' : 'outline'} onClick={() => setAanwijzen(!aanwijzen)}>
-              {aanwijzen ? 'Stoppen' : heeft ? 'Andere plek aanwijzen' : 'Lek aanwijzen'}
+            <IonButton slot="start" size="small" fill={aanwijzen ? 'solid' : 'outline'} disabled={!aanwijzen && plekken.length >= MAX_LEKKEN}
+              onClick={() => setAanwijzen(!aanwijzen)}>
+              {aanwijzen ? 'Klaar' : heeft ? 'Nog een lek aanwijzen' : 'Lek aanwijzen'}
             </IonButton>
-            {heeft && !aanwijzen && <IonButton slot="end" size="small" fill="clear" color="danger"
-              onClick={() => bewaar({ leak_x: null, leak_y: null, leak_roof_code: null }).catch(x => setF(fout(x)))}>Weghalen</IonButton>}
+            {plekken.length === 1 && !aanwijzen && <IonButton slot="end" size="small" fill="clear" color="danger"
+              onClick={() => zet([])}>Weghalen</IonButton>}
           </IonItem>
-          {anderen.length > 0 && anderen.slice(0, 6).map(l => (
+          {anderBonnen.slice(0, 6).map(l => (
             <IonItem key={l.work_order_id} lines="none" routerLink={`/werkbonnen/${l.work_order_id}`} detail className="r360-wb-eerder">
               <IonLabel className="ion-text-wrap"><p><strong>{l.number}</strong> {l.title}{l.leak_roof_code ? ` · ${l.leak_roof_code}` : ''}</p></IonLabel>
               <IonNote slot="end">{datum(l.created_at, { day: 'numeric', month: 'short', year: '2-digit' })} · {statusNamen[l.status]}</IonNote>

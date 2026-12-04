@@ -18,6 +18,7 @@ const zonderInlog = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 export type KlantHistorie = {
   nummer: string; titel: string; status: string; datum: string; klaar: string | null;
   wat: string | null; herstel: 'temporary' | 'permanent' | null; x: number | null; y: number | null; dak: string | null;
+  plekken?: { x: number; y: number; dak?: string | null }[] | null;  // migratie 0023: alle lekplekken van de bon
 };
 export type KlantPand = {
   bedrijf: string;

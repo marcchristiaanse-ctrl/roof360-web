@@ -11,6 +11,7 @@ import { startTekeningUitHerkenning } from './dakherkenning';
 import { besteVersie, haalTekening, haalVersies, type Detectie, type DakvlakSamenvatting } from './gegevens';
 import { cacheBewaar, cacheLees, metCache } from './offline';
 import { bewaarTekening } from './opslaan';
+import { lekPlekken, type Werkbon } from './werkbon';
 
 export type BonTekening = { detectie: Detectie; dakvlakken: DakvlakSamenvatting[]; schaal: number; automatisch: boolean; bewaard: boolean };
 
@@ -50,9 +51,10 @@ export async function maakBonTekening(t: string, gebouw: { id: string; latitude?
 }
 
 /** Voor de PDF: de tekening met de lekplek, alleen als de monteur de plek heeft aangewezen. */
-export async function pdfTekening(t: string, bon: { building_id: string; leak_x?: number | null; leak_y?: number | null; leak_roof_code?: string | null }) {
-  if (bon.leak_x == null || bon.leak_y == null) return null;
+export async function pdfTekening(t: string, bon: Werkbon) {
+  const lekken = lekPlekken(bon);
+  if (!lekken.length) return null;
   const tk = await haalBonTekening(t, bon.building_id).catch(() => null);
   if (!tk) return null;
-  return { delen: tk.detectie.parts ?? [], lek: { x: bon.leak_x, y: bon.leak_y }, dak: bon.leak_roof_code ?? null, automatisch: tk.automatisch };
+  return { delen: tk.detectie.parts ?? [], lekken, automatisch: tk.automatisch };
 }
