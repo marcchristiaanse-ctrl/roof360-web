@@ -7,6 +7,8 @@ import { Chevron, IconPersonCircle, IconPlusSquare, IconWrench } from '../compon
 import { gebouwTitel, haalGebouwen, type GebouwLink } from '../gegevens';
 import { haalWerkbonnen, statusNamen, type Werkbon } from '../werkbon';
 import { Meldingen } from './Meldingen';
+import { metCache } from '../offline';
+import { OfflineBalk, planTekst } from './WerkbonDelen';
 import './MonteurHome.css';
 
 const groet = () => { const u = new Date().getHours(); return u < 6 ? 'Goedenacht' : u < 12 ? 'Goedemorgen' : u < 18 ? 'Goedemiddag' : 'Goedenavond'; };
@@ -19,14 +21,17 @@ export default function MonteurHome({ naam, tenantId, bedrijfNaam }: { naam: str
   const [gebouwen, setGebouwen] = useState<Record<string, GebouwLink>>({});
   const laad = useCallback(() => {
     haalWerkbonnen(tenantId).then(setBonnen).catch(() => setBonnen([]));
-    haalGebouwen(tenantId).then(l => setGebouwen(Object.fromEntries(l.filter(g => g.building).map(g => [g.building!.id, g])))).catch(() => {});
+    metCache(`gebouwen:${tenantId}`, () => haalGebouwen(tenantId)).then(l => setGebouwen(Object.fromEntries(l.filter(g => g.building).map(g => [g.building!.id, g])))).catch(() => {});
   }, [tenantId]);
   useEffect(laad, [laad]);
   useIonViewWillEnter(laad, [laad]);
 
   const adres = (b: Werkbon) => (gebouwen[b.building_id] ? gebouwTitel(gebouwen[b.building_id]) : '');
   const wacht = (bonnen ?? []).filter(b => b.assignment_status === 'pending');
-  const open = (bonnen ?? []).filter(b => b.assignment_status !== 'pending' && !AFGESLOTEN.includes(b.status));
+  // Geplande bonnen eerst, op tijd; daarna de rest.
+  const open = (bonnen ?? []).filter(b => b.assignment_status !== 'pending' && !AFGESLOTEN.includes(b.status))
+    .sort((a, b) => (a.planned_start ?? '9') < (b.planned_start ?? '9') ? -1 : (a.planned_start ?? '9') > (b.planned_start ?? '9') ? 1 : 0);
+  const isVandaag = (iso?: string | null) => !!iso && new Date(iso).toDateString() === new Date().toDateString();
   const voornaam = naam?.trim().split(' ')[0];
 
   const ga = (e: MouseEvent) => {
@@ -49,6 +54,7 @@ export default function MonteurHome({ naam, tenantId, bedrijfNaam }: { naam: str
       </header>
 
       <main className="r360-mh__body">
+        <OfflineBalk />
         {!voornaam && <a href="/account" data-router-link className="r360-mh__tip">Vul onder Account je naam in, dan weet kantoor wie je bent. <Chevron /></a>}
 
         {wacht.length > 0 && <section>
@@ -58,6 +64,7 @@ export default function MonteurHome({ naam, tenantId, bedrijfNaam }: { naam: str
               <span className="r360-mh__nr">{b.number}</span>
               <span className="r360-mh__titel">{b.title}</span>
               {adres(b) && <span className="r360-mh__adres">{adres(b)}</span>}
+              {b.planned_start && <span className="r360-mh__plan">{planTekst(b)}</span>}
               <span className="r360-mh__knop">Bekijken en accepteren</span>
             </a>
           ))}
@@ -74,6 +81,8 @@ export default function MonteurHome({ naam, tenantId, bedrijfNaam }: { naam: str
                 <span className="r360-mh__rij"><span className="r360-mh__nr">{b.number}</span><span className={`r360-mh__status is-${b.status}`}>{statusNamen[b.status]}</span></span>
                 <span className="r360-mh__titel">{b.title}</span>
                 {adres(b) && <span className="r360-mh__adres">{adres(b)}</span>}
+                {b.planned_start && <span className={`r360-mh__plan ${isVandaag(b.planned_start) ? 'is-vandaag' : ''}`}>
+                  {isVandaag(b.planned_start) ? `Vandaag ${planTekst(b).split(' ').slice(3).join(' ')}` : planTekst(b)}</span>}
               </a>
             ))}
         </section>

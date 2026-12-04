@@ -30,7 +30,7 @@ export type AlgemeneOpname = {
 export const nieuweId = () => crypto.randomUUID();
 
 // Fouten van de server in gewoon Nederlands.
-function vertaal(fout: { code?: string; message?: string }): string {
+export function vertaal(fout: { code?: string; message?: string }): string {
   switch (fout.code) {
     case 'R3014': return 'Iemand anders heeft dit intussen gewijzigd. Open het opnieuw en probeer het nog eens.';
     case 'R3015': return 'Dit is intussen verwijderd.';

@@ -6,7 +6,10 @@ import {
 import { add } from 'ionicons/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { gebouwTitel, haalGebouwen, type GebouwLink } from '../gegevens';
-import { haalMedewerkers, haalWerkbonnen, statusNamen, toewijzingNamen, type Werkbon } from '../werkbon';
+import { haalMedewerkers, haalWerkbonnen, magPrijzenZien, statusNamen, toewijzingNamen, type Werkbon } from '../werkbon';
+import { metCache } from '../offline';
+import { OfflineBalk, planTekst } from './WerkbonDelen';
+import { Planning, TeFactureren } from './WerkbonOverzichten';
 import { useBedrijf } from '../useBedrijf';
 import { Melding, NietIngelogd } from './Gebouwen';
 import { Meldingen } from './Meldingen';
@@ -23,17 +26,19 @@ export default function Werkbonnen() {
   const [fout, setFout] = useState<string | null>(null);
   const [zoek, setZoek] = useState('');
   const [namen, setNamen] = useState<Record<string, string>>({});
-  const [filter, setFilter] = useState<'alle' | 'mij'>('alle');
+  type Filter = 'alle' | 'mij' | 'planning' | 'factureren';
+  const [filter, setFilter] = useState<Filter>('alle');
   const mij = sessie ? sessie.user.id : null;
   // Monteurs krijgen van de database alleen hun eigen bonnen (migratie 0018).
   const monteur = !!bedrijf && ['worker', 'service'].includes(bedrijf.role);
+  const kantoor = magPrijzenZien(bedrijf?.role);
 
   const ophalen = useCallback(() => {
     if (!bedrijf) return;
     setFout(null);
     haalWerkbonnen(bedrijf.tenant_id).then(setBonnen).catch(e => setFout(e.message));
     haalMedewerkers(bedrijf.tenant_id).then(l => setNamen(Object.fromEntries(l.map(m => [m.user_id, m.name])))).catch(() => {});
-    haalGebouwen(bedrijf.tenant_id).then(l => setGebouwen(Object.fromEntries(l.filter(g => g.building).map(g => [g.building!.id, g])))).catch(() => {});
+    metCache(`gebouwen:${bedrijf.tenant_id}`, () => haalGebouwen(bedrijf.tenant_id)).then(l => setGebouwen(Object.fromEntries(l.filter(g => g.building).map(g => [g.building!.id, g])))).catch(() => {});
   }, [bedrijf?.tenant_id]);
   useEffect(ophalen, [ophalen]);
   useIonViewWillEnter(ophalen, [ophalen]);
@@ -41,9 +46,10 @@ export default function Werkbonnen() {
   const adres = (id: string) => (gebouwen[id] ? gebouwTitel(gebouwen[id]) : '');
   const zichtbaar = useMemo(() => {
     const z = zoek.trim().toLowerCase();
-    return (bonnen ?? []).filter(b => filter === 'alle' || b.assigned_user_id === mij).filter(b => !z || [b.number, b.title, adres(b.building_id)].some(x => x?.toLowerCase().includes(z)));
+    return (bonnen ?? []).filter(b => filter !== 'mij' || b.assigned_user_id === mij).filter(b => !z || [b.number, b.title, adres(b.building_id)].some(x => x?.toLowerCase().includes(z)));
   }, [bonnen, zoek, gebouwen, filter, mij]);
   const voorMij = (bonnen ?? []).filter(b => b.assigned_user_id === mij && b.assignment_status === 'pending').length;
+  const teFactureren = (bonnen ?? []).filter(b => b.status === 'completed').length;
 
   return (
     <IonPage>
@@ -61,6 +67,7 @@ export default function Werkbonnen() {
       </IonHeader>
       <IonContent fullscreen className="r360-form">
         <div className="r360-form__body">
+          <OfflineBalk />
           {laden ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
             : !sessie ? <NietIngelogd />
             : bedrijfFout ? <Melding tekst={bedrijfFout} />
@@ -70,12 +77,16 @@ export default function Werkbonnen() {
             : <>
               {monteur && <p className="r360-uitleg">Je ziet alleen de werkbonnen die op jouw naam staan.</p>}
               {monteur && <Meldingen alleenAlsUit />}
-              {!monteur && (bonnen ?? []).some(b => b.assigned_user_id === mij) && (
-                <IonSegment value={filter} onIonChange={e => setFilter(e.detail.value as 'alle' | 'mij')} className="r360-wb-filter">
-                  <IonSegmentButton value="alle">Alle</IonSegmentButton>
-                  <IonSegmentButton value="mij">Voor mij{voorMij ? ` (${voorMij} nieuw)` : ''}</IonSegmentButton>
-                </IonSegment>
-              )}
+              <IonSegment value={filter} onIonChange={e => setFilter(e.detail.value as Filter)} className="r360-wb-filter" scrollable>
+                <IonSegmentButton value="alle">Alle</IonSegmentButton>
+                {!monteur && (bonnen ?? []).some(b => b.assigned_user_id === mij) &&
+                  <IonSegmentButton value="mij">Voor mij{voorMij ? ` (${voorMij})` : ''}</IonSegmentButton>}
+                <IonSegmentButton value="planning">Planning</IonSegmentButton>
+                {kantoor && <IonSegmentButton value="factureren">Te factureren{teFactureren ? ` (${teFactureren})` : ''}</IonSegmentButton>}
+              </IonSegment>
+              {filter === 'planning' ? <Planning t={bedrijf.tenant_id} adres={adres} namen={namen} mij={mij} open={kantoor ? bonnen : undefined} />
+              : filter === 'factureren' ? <TeFactureren t={bedrijf.tenant_id} gebouwen={gebouwen} bedrijf={bedrijf.tenant_name} />
+              : <>
               <div className="r360-section">{bonnen.length === 1 ? '1 werkbon' : `${bonnen.length} werkbonnen`}</div>
               {bonnen.length === 0 ? <Melding tekst={monteur ? 'Er staan nog geen werkbonnen op jouw naam.' : 'Nog geen werkbonnen. Maak de eerste met de knop hieronder.'} />
                 : zichtbaar.length === 0 ? <Melding tekst="Geen werkbon gevonden." />
@@ -85,6 +96,7 @@ export default function Werkbonnen() {
                       <IonLabel>
                         <h2 className="r360-row-title">{b.title}</h2>
                         <p>{b.number} · {adres(b.building_id)}</p>
+                        {b.planned_start && <p>Gepland: {planTekst(b)}</p>}
                         <p><span className={`r360-wb-status is-${b.status}`}>{statusNamen[b.status]}</span>
                           {b.assigned_user_id && <> · {b.assigned_user_id === mij ? 'Jij' : (namen[b.assigned_user_id] ?? 'Medewerker')}{' '}
                             <span className={`r360-wb-toewijzing r360-wb-toewijzing--${b.assignment_status}`}>{toewijzingNamen[b.assignment_status ?? 'pending']}</span></>}
@@ -94,6 +106,7 @@ export default function Werkbonnen() {
                     </IonItem>
                   ))}
                 </IonList>}
+              </>}
               <div className="r360-form__actions">
                 <IonButton expand="block" routerLink="/werkbonnen/nieuw">Nieuwe werkbon</IonButton>
               </div>

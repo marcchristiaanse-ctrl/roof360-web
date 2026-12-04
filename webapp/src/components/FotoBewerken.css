@@ -1,0 +1,17 @@
+.r360-fb__inhoud { --background: #10151c; }
+.r360-fb__werk { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px; }
+.r360-fb__doek { max-width: 100%; max-height: calc(100vh - 190px); width: auto; height: auto; touch-action: none; border-radius: 6px; }
+.r360-fb__fout { color: #ffb4b0; text-align: center; padding: 16px; }
+.r360-fb__balk {
+  display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #1b232e;
+}
+.r360-fb__groep { display: flex; gap: 6px; align-items: center; }
+.r360-fb__groep button {
+  font: inherit; font-size: 14px; color: #fff; background: #2b3542; border: 1px solid #3b4757;
+  border-radius: 18px; padding: 7px 12px; min-height: 36px;
+}
+.r360-fb__groep button.is-aan { background: #f28a1c; border-color: #f28a1c; }
+.r360-fb__groep button:disabled { opacity: 0.4; }
+.r360-fb__groep .r360-fb__kleur { width: 32px; height: 32px; min-height: 32px; padding: 0; border: 2px solid #3b4757; }
+.r360-fb__groep .r360-fb__kleur.is-aan { border: 3px solid #f28a1c; }

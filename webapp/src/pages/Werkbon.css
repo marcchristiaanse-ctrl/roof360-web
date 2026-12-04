@@ -28,3 +28,51 @@
 .r360-wb-foto--klein { width: 88px; height: 88px; margin: 10px 12px 10px 0; border-radius: 10px; overflow: hidden; flex: none; display: grid; place-items: center; background: #eef2f7; }
 .r360-wb-foto--klein img { width: 100%; height: 100%; object-fit: cover; }
 .r360-wb-fotorij ion-textarea { margin-top: 4px; font-size: 15px; }
+
+/* Geen bereik */
+.r360-offline {
+  display: flex; gap: 10px; align-items: center; justify-content: space-between;
+  margin: 10px 16px 0; padding: 10px 12px; border-radius: 12px;
+  background: #fff4e0; color: #6b4300; border: 1px solid #f3c77a; font-size: 14px; line-height: 1.35;
+}
+.r360-offline--fout { background: #fdeceb; color: #8a1f17; border-color: #f2b2ac; }
+.r360-offline button { font: inherit; font-weight: 600; background: none; border: 0; color: inherit; text-decoration: underline; flex: none; padding: 4px; }
+
+/* Veelgebruikt materiaal */
+.r360-wb-vaak { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px 4px; }
+.r360-wb-vaak .r360-small { width: 100%; }
+.r360-wb-vaak button {
+  font: inherit; font-size: 14px; text-align: left; padding: 7px 11px; border-radius: 16px; max-width: 100%;
+  background: #eaf7fd; color: var(--r360-navy); border: 1px solid var(--r360-card-border);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* Foto: voor / tijdens / na */
+.r360-wb-fotodetails { flex: 1; min-width: 0; padding-top: 8px; }
+.r360-wb-fase { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.r360-wb-fase button {
+  font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 14px;
+  background: #f1f4f8; color: #3a4656; border: 1px solid #d9e0e8;
+}
+.r360-wb-fase button.is-aan { background: var(--r360-navy); color: #fff; border-color: var(--r360-navy); }
+.r360-wb-fase .r360-wb-fase__bewerk { background: none; border-color: transparent; color: #0a7fb0; font-weight: 600; }
+.r360-wb-fase--nieuw { padding: 6px 0 0; }
+.r360-wb-foto--klein img { cursor: pointer; }
+
+/* Lekplek op de daktekening */
+.r360-wb-lek { margin: 0 12px; border-radius: 12px; overflow: hidden; background: #f7fafd; border: 1px solid #e3e9f0; }
+.r360-wb-lek.is-aanwijzen { border: 2px solid #f28a1c; }
+.r360-wb-lek .r360-tekening { display: block; width: 100%; max-height: 420px; }
+.r360-lek { fill: #1e88e5; stroke: #fff; }
+.r360-lek--nu { fill: #f28a1c; }
+.r360-lek__ring { fill: none; stroke: #f28a1c; opacity: 0.6; }
+.r360-lek__tekst { fill: #0A1A2E; paint-order: stroke; stroke: #fff; stroke-width: 0.25em; font-weight: 600; }
+.r360-wb-eerder p { font-size: 14px; }
+
+/* Planning en te factureren */
+.r360-wb-dag { padding: 14px 20px 4px; font-weight: 700; color: var(--r360-navy); }
+.r360-wb-dag.is-vandaag { color: #0a7fb0; }
+.r360-wb-week { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 12px; }
+.r360-wb-tijd { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--r360-navy); min-width: 48px; }
+.r360-wb-fact-acties { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 16px 12px; }
+.r360-wb-let { color: #b45f00; }

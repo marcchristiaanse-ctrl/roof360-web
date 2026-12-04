@@ -11,7 +11,9 @@ const SUPABASE_URL = 'https://ppfrmpdmjixpuhewfihd.supabase.co';
 const SUPABASE_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBwZnJtcGRtaml4cHVoZXdmaWhkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE0ODA1ODQsImV4cCI6MjEwNzA1NjU4NH0.p7-CR-8XUo1Cy8Yl2d-cXf8B7inuyOLroygRXV0jKTE';
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// Geen automatische herhalingen bij geen bereik: dan toont de app meteen wat op de telefoon bewaard is
+// (zie offline.ts) in plaats van eerst 7 seconden te wachten.
+export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { db: { retry: false } });
 
 // Lidmaatschap, zoals de iOS-app het ophaalt met de functie my_memberships.
 export type Lidmaatschap = {
@@ -24,10 +26,11 @@ export type Lidmaatschap = {
 
 // Foutmeldingen in gewoon Nederlands.
 export function foutInHetNederlands(fout: unknown): string {
-  const tekst = fout instanceof Error ? fout.message : String(fout ?? '');
+  const tekst = fout instanceof Error ? fout.message
+    : fout && typeof fout === 'object' && 'message' in fout ? String((fout as { message: unknown }).message) : String(fout ?? '');
   if (/invalid login credentials/i.test(tekst)) return t('error.login.invalid');
   if (/email not confirmed/i.test(tekst)) return t('error.login.notConfirmed');
-  if (/failed to fetch|network/i.test(tekst)) return t('error.network');
+  if (/failed to fetch|load failed|network/i.test(tekst)) return t('error.network');
   if (/rate limit|too many/i.test(tekst)) return t('error.rateLimit');
   return t('error.generic', { tekst });
 }

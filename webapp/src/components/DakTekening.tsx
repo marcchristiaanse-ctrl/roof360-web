@@ -79,13 +79,15 @@ type Vak = { x: number; y: number; b: number; h: number };
 const raakt = (a: Vak, b: Vak, marge: number) =>
   a.x - marge < b.x + b.b && b.x - marge < a.x + a.b && a.y - marge < b.y + b.h && b.y - marge < a.y + a.h;
 
-export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekozen, onKiesLijn, waarschuwing = [], onKiesDeel, gebruikt = [], onTik, tekenPunten, lagen, bagRingen = [], opSchaal }: {
+export type Stip = { p: RDPunt; label: string; nu?: boolean };
+export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekozen, onKiesLijn, waarschuwing = [], onKiesDeel, gebruikt = [], onTik, tekenPunten, lagen, bagRingen = [], opSchaal, stippen = [], vrijTikken }: {
   detectie: Detectie; schaal: number; dakvlakken: DakvlakSamenvatting[];
   metingen?: MeetLijn[]; gekozen?: Lijn | null; onKiesLijn?: (l: Lijn) => void; waarschuwing?: MeetLijn[];
   onKiesDeel?: (d: DakDeel) => void; gebruikt?: string[]; // delen aantikken; gebruikt = al overgenomen (grijs)
   onTik?: (p: RDPunt) => void; tekenPunten?: RDPunt[];   // zelf tekenen: tik = hoekpunt (springt naar hoeken en lijnen)
   lagen?: Lagen; bagRingen?: RDPunt[][];                  // met lagen: kleuren, BAG-omtrek, maatvoering zoals iOS
   opSchaal?: boolean;                                     // false: alleen gemeten lijnen zijn precies (plaatselijk rekken)
+  stippen?: Stip[]; vrijTikken?: boolean;                 // lekplekken; vrij = tik springt niet naar hoeken
 }) {
   const delen = (detectie.parts ?? []).filter(d => d.rings?.[0]?.length >= 3);
   if (delen.length === 0) return <p className="r360-leeg">Deze tekening heeft geen dakdelen.</p>;
@@ -120,6 +122,7 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
     if (!m) return;
     const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
     const p = { x: pt.x + minX - rand, y: maxY + rand - pt.y };
+    if (vrijTikken) { onTik(p); return; }
     const marge = letter * 0.6;
     const hoeken = [...punten, ...(tekenPunten ?? [])];
     const hoek = hoeken.reduce<RDPunt | null>((best, q) => afst(q, p) < marge && (!best || afst(q, p) < afst(best, p)) ? q : best, null);
@@ -190,6 +193,13 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
           {tp.map((p, i) => <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r={letter / (i === tp.length - 1 ? 2.5 : 3.5)} className="r360-tekening__punt" />)}
         </g>
       )}
+      {stippen.map((s, i) => (
+        <g key={`stip-${i}`} transform={`translate(${sx(s.p.x)},${sy(s.p.y)})`} pointerEvents="none">
+          <circle r={letter * (s.nu ? 0.75 : 0.5)} className={s.nu ? 'r360-lek r360-lek--nu' : 'r360-lek'} strokeWidth={letter / 6} />
+          {s.nu && <circle r={letter * 1.3} className="r360-lek__ring" strokeWidth={letter / 10} />}
+          {s.label && <text x={letter * 0.9} y={-letter * 0.6} fontSize={letter * 0.8} className="r360-lek__tekst">{s.label}</text>}
+        </g>
+      ))}
     </svg>
   );
 }

@@ -1,0 +1,318 @@
+// Onderdelen van het werkbonscherm: lekplek op de daktekening, opdrachtgever en planning (kantoor),
+// vervolgbon en de balk "geen bereik".
+import {
+  IonButton, IonInput, IonItem, IonLabel, IonList, IonNote, IonSearchbar, IonSpinner, IonText,
+} from '@ionic/react';
+import { useEffect, useMemo, useState } from 'react';
+import { useHistory } from 'react-router-dom';
+import { DakTekening, korteNaam, type Stip } from '../components/DakTekening';
+import { besteVersie, haalTekening, haalVersies, type DakDeel, type RDPunt, type Tekening } from '../gegevens';
+import { metCache, useOffline } from '../offline';
+import {
+  haalBonKort, haalLekplekken, haalOpdrachtgevers, haalVervolgbonnen, opdrachtgeverAdres, opdrachtgeverBewaren,
+  statusNamen, vervolgbonMaken, werkbonBewaren, type Lekplek, type Melding, type Opdrachtgever, type Werkbon,
+} from '../werkbon';
+import { datum } from '../taal';
+
+const fout = (x: unknown) => (x as Error).message;
+const Fout = ({ tekst }: { tekst: string | null }) => tekst
+  ? <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{tekst}</IonText></IonItem> : null;
+
+// ---------------------------------------------------------------------
+// Geen bereik
+// ---------------------------------------------------------------------
+export function OfflineBalk() {
+  const s = useOffline();
+  if (s.mislukt) return (
+    <div className="r360-offline r360-offline--fout" role="alert">
+      <span>{s.mislukt}</span>
+      <button type="button" onClick={s.weg}>OK</button>
+    </div>
+  );
+  if (!s.offline && s.aantal === 0) return null;
+  return (
+    <div className="r360-offline" role="status">
+      <span>{s.offline ? 'Geen bereik. ' : 'Bezig met versturen. '}
+        {s.aantal === 0 ? 'Je ziet wat je het laatst hebt geopend.'
+          : `${s.aantal === 1 ? '1 wijziging wacht' : `${s.aantal} wijzigingen wachten`} op de telefoon en ${s.aantal === 1 ? 'gaat' : 'gaan'} vanzelf mee zodra er bereik is.`}</span>
+      {s.aantal > 0 && <button type="button" onClick={s.opnieuw}>Nu proberen</button>}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Lekplek op de daktekening
+// ---------------------------------------------------------------------
+function binnen(p: RDPunt, ring: RDPunt[]): boolean {
+  let in_ = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) in_ = !in_;
+  }
+  return in_;
+}
+function welkDak(p: RDPunt, delen: DakDeel[]): string | null {
+  // Het kleinste deel waar het punt in ligt (een lichtkoepel ligt binnen een dak).
+  const raak = delen.filter(d => d.rings?.[0] && binnen(p, d.rings[0]) && !d.rings.slice(1).some(r => binnen(p, r)));
+  const opp = (d: DakDeel) => Math.abs(d.rings[0].reduce((s, a, i, r) => { const b = r[(i + 1) % r.length]; return s + a.x * b.y - b.x * a.y; }, 0));
+  const d = raak.sort((a, b) => opp(a) - opp(b))[0];
+  return d ? korteNaam(d) : null;
+}
+
+export function Lekplekken({ t, bon, bewaar }: { t: string; bon: Werkbon; bewaar: (v: Partial<Werkbon>) => Promise<void> }) {
+  const [tekening, setTekening] = useState<(Tekening & { schaal: number }) | null | undefined>(undefined);
+  const [eerder, setEerder] = useState<Lekplek[]>([]);
+  const [aanwijzen, setAanwijzen] = useState(false);
+  const [f, setF] = useState<string | null>(null);
+
+  useEffect(() => {
+    let actief = true;
+    metCache(`tekening-gebouw:${bon.building_id}`, async () => {
+      const v = besteVersie(await haalVersies(t, bon.building_id));
+      return v ? { ...(await haalTekening(v.id)), schaal: v.scale_factor ?? 1 } : null;
+    }).then(x => actief && setTekening(x)).catch(x => { if (actief) { setTekening(null); setF(fout(x)); } });
+    metCache(`lekplekken:${bon.building_id}`, () => haalLekplekken(t, bon.building_id))
+      .then(l => actief && setEerder(l)).catch(() => undefined);
+    return () => { actief = false; };
+  }, [t, bon.building_id]);
+
+  const delen = tekening?.detectie?.parts ?? [];
+  const heeft = bon.leak_x != null && bon.leak_y != null;
+  const stippen: Stip[] = [
+    ...eerder.filter(l => l.work_order_id !== bon.id).map(l => ({ p: { x: l.leak_x, y: l.leak_y }, label: `${l.number.replace(/^WB-\d{4}-0*/, '#')} ${datum(l.created_at, { month: 'short', year: '2-digit' })}` })),
+    ...(heeft ? [{ p: { x: bon.leak_x!, y: bon.leak_y! }, label: '', nu: true }] : []),
+  ];
+
+  async function tik(p: RDPunt) {
+    setF(null);
+    try { await bewaar({ leak_x: Math.round(p.x * 100) / 100, leak_y: Math.round(p.y * 100) / 100, leak_roof_code: welkDak(p, delen) }); setAanwijzen(false); }
+    catch (x) { setF(fout(x)); }
+  }
+
+  const anderen = eerder.filter(l => l.work_order_id !== bon.id);
+  return <>
+    <div className="r360-section">Plek van het lek</div>
+    <IonList inset>
+      {tekening === undefined ? <IonItem lines="none"><IonSpinner name="crescent" /></IonItem>
+        : !tekening?.detectie || delen.length === 0 ? (
+          <IonItem lines="none"><IonLabel className="r360-small ion-text-wrap">
+            Dit gebouw heeft nog geen daktekening. Maak er een bij Gebouwen (bijvoorbeeld met "Dak automatisch herkennen"), dan kun je hier de plek aanwijzen.
+          </IonLabel></IonItem>
+        ) : <>
+          <IonItem lines="none">
+            <IonLabel className="ion-text-wrap r360-small">
+              {aanwijzen ? <strong>Tik op de tekening waar het lek zit.</strong>
+                : heeft ? <>Lek aangewezen{bon.leak_roof_code ? ` op ${bon.leak_roof_code}` : ''} (oranje stip).</>
+                : 'Nog niet aangewezen.'}
+              {anderen.length > 0 && <> Blauwe stippen: {anderen.length === 1 ? '1 eerdere werkbon' : `${anderen.length} eerdere werkbonnen`} op dit dak.</>}
+            </IonLabel>
+          </IonItem>
+          <div className={`r360-wb-lek ${aanwijzen ? 'is-aanwijzen' : ''}`}>
+            <DakTekening detectie={tekening.detectie} schaal={tekening.schaal} dakvlakken={tekening.dakvlakken} stippen={stippen}
+              onTik={aanwijzen ? tik : undefined} vrijTikken />
+          </div>
+          <IonItem lines="none">
+            <IonButton slot="start" size="small" fill={aanwijzen ? 'solid' : 'outline'} onClick={() => setAanwijzen(!aanwijzen)}>
+              {aanwijzen ? 'Stoppen' : heeft ? 'Andere plek aanwijzen' : 'Lek aanwijzen'}
+            </IonButton>
+            {heeft && !aanwijzen && <IonButton slot="end" size="small" fill="clear" color="danger"
+              onClick={() => bewaar({ leak_x: null, leak_y: null, leak_roof_code: null }).catch(x => setF(fout(x)))}>Weghalen</IonButton>}
+          </IonItem>
+          {anderen.length > 0 && anderen.slice(0, 6).map(l => (
+            <IonItem key={l.work_order_id} lines="none" routerLink={`/werkbonnen/${l.work_order_id}`} detail className="r360-wb-eerder">
+              <IonLabel className="ion-text-wrap"><p><strong>{l.number}</strong> {l.title}{l.leak_roof_code ? ` · ${l.leak_roof_code}` : ''}</p></IonLabel>
+              <IonNote slot="end">{datum(l.created_at, { day: 'numeric', month: 'short', year: '2-digit' })} · {statusNamen[l.status]}</IonNote>
+            </IonItem>
+          ))}
+        </>}
+      <Fout tekst={f} />
+    </IonList>
+  </>;
+}
+
+// ---------------------------------------------------------------------
+// Opdrachtgever, referentie, planning en factureren (kantoor)
+// ---------------------------------------------------------------------
+const lokaal = (iso: string | null | undefined) => {
+  if (!iso) return { dag: '', tijd: '' };
+  const d = new Date(iso), z = (n: number) => String(n).padStart(2, '0');
+  return { dag: `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`, tijd: `${z(d.getHours())}:${z(d.getMinutes())}` };
+};
+const naarIso = (dag: string, tijd: string) => dag ? new Date(`${dag}T${tijd || '08:00'}`).toISOString() : null;
+export const planTekst = (b: Pick<Werkbon, 'planned_start' | 'planned_end'>) => {
+  if (!b.planned_start) return '';
+  const s = new Date(b.planned_start);
+  const dag = s.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+  const tijd = (d: Date) => d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+  return `${dag} ${tijd(s)}${b.planned_end ? `-${tijd(new Date(b.planned_end))}` : ''}`;
+};
+
+export function KantoorGegevens({ t, bon, kantoor, bewaar }: {
+  t: string; bon: Werkbon; kantoor: boolean; bewaar: (v: Partial<Werkbon>) => Promise<void>;
+}) {
+  const [lijst, setLijst] = useState<Opdrachtgever[] | null>(null);
+  const [kiezen, setKiezen] = useState(false);
+  const [zoek, setZoek] = useState('');
+  const [nieuw, setNieuw] = useState<Partial<Opdrachtgever> | null>(null);
+  const [ref, setRef] = useState(bon.client_reference ?? '');
+  const p = lokaal(bon.planned_start), e = lokaal(bon.planned_end);
+  const [dag, setDag] = useState(p.dag), [van, setVan] = useState(p.tijd), [tot, setTot] = useState(e.tijd);
+  const [bezig, setBezig] = useState(false);
+  const [f, setF] = useState<string | null>(null);
+  useEffect(() => { setRef(bon.client_reference ?? ''); }, [bon.client_reference]);
+  useEffect(() => { const a = lokaal(bon.planned_start), b = lokaal(bon.planned_end); setDag(a.dag); setVan(a.tijd); setTot(b.tijd); }, [bon.planned_start, bon.planned_end]);
+  useEffect(() => { metCache(`opdrachtgevers:${t}`, () => haalOpdrachtgevers(t)).then(setLijst).catch(() => setLijst([])); }, [t]);
+
+  const gekozen = lijst?.find(o => o.id === bon.client_party_id) ?? null;
+  const treffers = useMemo(() => {
+    const z = zoek.trim().toLowerCase();
+    return (lijst ?? []).filter(o => !z || [o.company_name, o.city, o.customer_number].some(x => x?.toLowerCase().includes(z))).slice(0, 25);
+  }, [lijst, zoek]);
+  const doe = async (v: Partial<Werkbon>) => { setF(null); try { await bewaar(v); } catch (x) { setF(fout(x)); } };
+
+  async function bewaarNieuw() {
+    if (!nieuw?.company_name?.trim()) return;
+    setBezig(true); setF(null);
+    try {
+      const o = await opdrachtgeverBewaren(t, { ...nieuw, company_name: nieuw.company_name.trim() } as Opdrachtgever);
+      setLijst(l => [...(l ?? []), o].sort((a, b) => a.company_name.localeCompare(b.company_name)));
+      await bewaar({ client_party_id: o.id });
+      setNieuw(null); setKiezen(false); setZoek('');
+    } catch (x) { setF(fout(x)); }
+    finally { setBezig(false); }
+  }
+  function bewaarPlanning(d = dag, a = van, b = tot) {
+    const start = naarIso(d, a);
+    let eind = d && b ? naarIso(d, b) : null;
+    if (start && eind && eind < start) eind = null;
+    if (start !== (bon.planned_start ? new Date(bon.planned_start).toISOString() : null) || eind !== (bon.planned_end ? new Date(bon.planned_end).toISOString() : null))
+      doe({ planned_start: start, planned_end: eind, ...(start && bon.status === 'draft' ? { status: 'planned' as const } : {}) });
+  }
+
+  // Monteur: alleen lezen (planning en referentie), geen bedrijfsgegevens van de opdrachtgever nodig.
+  if (!kantoor) {
+    if (!bon.planned_start && !bon.client_reference) return null;
+    return <>
+      <div className="r360-section">Planning</div>
+      <IonList inset>
+        {bon.planned_start && <IonItem lines="none"><IonLabel>Gepland</IonLabel><IonNote slot="end">{planTekst(bon)}</IonNote></IonItem>}
+        {bon.client_reference && <IonItem lines="none"><IonLabel>Referentie klant</IonLabel><IonNote slot="end">{bon.client_reference}</IonNote></IonItem>}
+      </IonList>
+    </>;
+  }
+
+  return <>
+    <div className="r360-section">Opdrachtgever en planning (kantoor)</div>
+    <IonList inset>
+      {!kiezen ? (
+        <IonItem button detail onClick={() => setKiezen(true)}>
+          <IonLabel className="ion-text-wrap">
+            <p>Opdrachtgever (wie betaalt)</p>
+            {gekozen ? <><h3 className="r360-row-title">{gekozen.company_name}</h3>
+              <p>{[...opdrachtgeverAdres(gekozen), gekozen.invoice_email_address || gekozen.email_address].filter(Boolean).join(' · ')}</p></>
+              : <h3>{bon.client_party_id ? 'Laden…' : 'Kies een opdrachtgever'}</h3>}
+          </IonLabel>
+        </IonItem>
+      ) : nieuw ? <>
+        <IonItem><IonInput label="Naam (bedrijf of persoon)" labelPlacement="stacked" value={nieuw.company_name ?? ''} onIonInput={x => setNieuw({ ...nieuw, company_name: String(x.detail.value ?? '') })} /></IonItem>
+        <div className="r360-wb-rij">
+          <IonItem><IonInput label="Straat" labelPlacement="stacked" value={nieuw.street ?? ''} onIonInput={x => setNieuw({ ...nieuw, street: String(x.detail.value ?? '') })} /></IonItem>
+          <IonItem><IonInput label="Nummer" labelPlacement="stacked" value={nieuw.house_number ?? ''} onIonInput={x => setNieuw({ ...nieuw, house_number: String(x.detail.value ?? '') })} /></IonItem>
+        </div>
+        <div className="r360-wb-rij">
+          <IonItem><IonInput label="Postcode" labelPlacement="stacked" value={nieuw.postal_code ?? ''} onIonInput={x => setNieuw({ ...nieuw, postal_code: String(x.detail.value ?? '') })} /></IonItem>
+          <IonItem><IonInput label="Plaats" labelPlacement="stacked" value={nieuw.city ?? ''} onIonInput={x => setNieuw({ ...nieuw, city: String(x.detail.value ?? '') })} /></IonItem>
+        </div>
+        <IonItem><IonInput label="E-mail voor facturen" labelPlacement="stacked" type="email" value={nieuw.invoice_email_address ?? ''} onIonInput={x => setNieuw({ ...nieuw, invoice_email_address: String(x.detail.value ?? '') })} /></IonItem>
+        <IonItem><IonInput label="Klantnummer (zoals in SnelStart, niet verplicht)" labelPlacement="stacked" value={nieuw.customer_number ?? ''} onIonInput={x => setNieuw({ ...nieuw, customer_number: String(x.detail.value ?? '') })} /></IonItem>
+        <IonItem lines="none">
+          <IonButton slot="start" disabled={bezig || !nieuw.company_name?.trim()} onClick={bewaarNieuw}>{bezig ? <IonSpinner name="crescent" /> : 'Opslaan en kiezen'}</IonButton>
+          <IonButton slot="end" fill="clear" onClick={() => setNieuw(null)}>Annuleren</IonButton>
+        </IonItem>
+      </> : <>
+        <IonSearchbar placeholder="Zoek opdrachtgever" value={zoek} onIonInput={x => setZoek(String(x.detail.value ?? ''))} />
+        {lijst === null ? <IonItem lines="none"><IonSpinner name="crescent" /></IonItem> : treffers.map(o => (
+          <IonItem key={o.id} button detail={false} onClick={() => { doe({ client_party_id: o.id }); setKiezen(false); setZoek(''); }}>
+            <IonLabel className="ion-text-wrap"><h3>{o.company_name}</h3><p>{[o.city, o.customer_number && `klant ${o.customer_number}`].filter(Boolean).join(' · ')}</p></IonLabel>
+          </IonItem>
+        ))}
+        {lijst && treffers.length === 0 && <IonItem lines="none"><IonLabel className="r360-small">Niet gevonden.</IonLabel></IonItem>}
+        <IonItem lines="none">
+          <IonButton slot="start" size="small" onClick={() => setNieuw({ company_name: zoek.trim() })}>Nieuwe opdrachtgever</IonButton>
+          {bon.client_party_id && <IonButton size="small" fill="clear" color="danger" onClick={() => { doe({ client_party_id: null }); setKiezen(false); }}>Geen</IonButton>}
+          <IonButton slot="end" size="small" fill="clear" onClick={() => setKiezen(false)}>Sluiten</IonButton>
+        </IonItem>
+      </>}
+      <IonItem>
+        <IonInput label="Referentie of ordernummer van de klant" labelPlacement="stacked" maxlength={100} value={ref}
+          onIonInput={x => setRef(String(x.detail.value ?? ''))}
+          onIonBlur={() => { const v = ref.trim() || null; if (v !== (bon.client_reference ?? null)) doe({ client_reference: v }); }} />
+      </IonItem>
+      <div className="r360-wb-rij">
+        <IonItem><IonInput label="Gepland op" labelPlacement="stacked" type="date" value={dag}
+          onIonChange={x => { const d = String(x.detail.value ?? ''); setDag(d); bewaarPlanning(d); }} /></IonItem>
+        <IonItem><IonInput label="Van" labelPlacement="stacked" type="time" value={van} disabled={!dag}
+          onIonChange={x => { const v = String(x.detail.value ?? ''); setVan(v); bewaarPlanning(dag, v); }} /></IonItem>
+        <IonItem><IonInput label="Tot" labelPlacement="stacked" type="time" value={tot} disabled={!dag}
+          onIonChange={x => { const v = String(x.detail.value ?? ''); setTot(v); bewaarPlanning(dag, van, v); }} /></IonItem>
+      </div>
+      {dag && <IonItem lines="none"><IonButton size="small" fill="clear" color="medium" onClick={() => { setDag(''); setVan(''); setTot(''); doe({ planned_start: null, planned_end: null }); }}>Planning weghalen</IonButton></IonItem>}
+      {(bon.status === 'completed' || bon.status === 'invoiced') && (
+        <IonItem lines="none">
+          <IonLabel className="ion-text-wrap r360-small">
+            {bon.status === 'invoiced' ? `Gefactureerd${bon.invoiced_at ? ` op ${datum(bon.invoiced_at, { day: 'numeric', month: 'long' })}` : ''}.` : 'Afgerond, nog niet gefactureerd.'}
+          </IonLabel>
+          <IonButton slot="end" size="small" fill={bon.status === 'invoiced' ? 'clear' : 'solid'}
+            onClick={() => doe({ status: bon.status === 'invoiced' ? 'completed' : 'invoiced' })}>
+            {bon.status === 'invoiced' ? 'Terugzetten' : 'Gefactureerd'}
+          </IonButton>
+        </IonItem>
+      )}
+      <Fout tekst={f} />
+    </IonList>
+  </>;
+}
+
+// ---------------------------------------------------------------------
+// Vervolgbon
+// ---------------------------------------------------------------------
+export function Vervolg({ t, bon, melding }: { t: string; bon: Werkbon; melding: Melding | null }) {
+  const history = useHistory();
+  const [vorige, setVorige] = useState<Pick<Werkbon, 'id' | 'number' | 'title'> | null>(null);
+  const [volgende, setVolgende] = useState<Pick<Werkbon, 'id' | 'number' | 'title' | 'status'>[]>([]);
+  const [bezig, setBezig] = useState(false);
+  const [f, setF] = useState<string | null>(null);
+  useEffect(() => {
+    setVorige(null);
+    if (bon.follow_up_of_id) haalBonKort(bon.follow_up_of_id).then(setVorige);
+    haalVervolgbonnen(bon.id).then(setVolgende);
+  }, [bon.id, bon.follow_up_of_id]);
+
+  async function maak() {
+    setBezig(true); setF(null);
+    try { const n = await vervolgbonMaken(t, bon, melding); history.push(`/werkbonnen/${n.id}`); }
+    catch (x) { setF(fout(x)); }
+    finally { setBezig(false); }
+  }
+  if (!vorige && volgende.length === 0 && !bon.follow_up_needed) return null;
+  return (
+    <IonList inset>
+      {vorige && <IonItem routerLink={`/werkbonnen/${vorige.id}`} detail>
+        <IonLabel className="ion-text-wrap"><p>Vervolg op</p><h3>{vorige.number} {vorige.title}</h3></IonLabel>
+      </IonItem>}
+      {volgende.map(v => (
+        <IonItem key={v.id} routerLink={`/werkbonnen/${v.id}`} detail>
+          <IonLabel className="ion-text-wrap"><p>Vervolgbon</p><h3>{v.number} {v.title}</h3></IonLabel>
+          <IonNote slot="end">{statusNamen[v.status]}</IonNote>
+        </IonItem>
+      ))}
+      {bon.follow_up_needed && volgende.length === 0 && (
+        <IonItem lines="none">
+          <IonLabel className="ion-text-wrap r360-small">Maak meteen een nieuwe werkbon voor het vervolg, op hetzelfde adres en met dezelfde contactpersoon.</IonLabel>
+          <IonButton slot="end" disabled={bezig} onClick={maak}>{bezig ? <IonSpinner name="crescent" /> : 'Vervolgbon maken'}</IonButton>
+        </IonItem>
+      )}
+      <Fout tekst={f} />
+    </IonList>
+  );
+}
