@@ -3,10 +3,13 @@
 import type { Melding, Prijs, Regel, Werkbon } from './werkbon';
 import { euro, soortNaam, statusNamen } from './werkbon';
 
-export type PdfFoto = { url: string; toelichting: string };
+import type { jsPDF as JsPdf } from 'jspdf';
+import { faseNamen, opdrachtgeverAdres, type FotoFase, type Opdrachtgever } from './werkbon';
+
+export type PdfFoto = { url: string; toelichting: string; fase?: FotoFase | null };
 export type WerkbonPdfGegevens = {
   bon: Werkbon; melding: Melding | null; adres: string; bedrijf: string; monteur: string | null;
-  regels: Regel[]; prijs: Prijs | null; fotos: PdfFoto[];
+  regels: Regel[]; prijs: Prijs | null; fotos: PdfFoto[]; opdrachtgever?: Opdrachtgever | null;
 };
 
 const NAVY: [number, number, number] = [1, 33, 66];
@@ -29,9 +32,50 @@ async function fotoData(url: string): Promise<{ data: string; b: number; h: numb
   } catch { return null; }
 }
 
-export async function maakWerkbonPdf(g: WerkbonPdfGegevens): Promise<void> {
+/** De klantversie als PDF-bestand (om te delen of te bewaren). */
+export async function maakWerkbonPdf(g: WerkbonPdfGegevens): Promise<File> {
+  return maakWerkbonnenPdf([g], `Werkbon ${g.bon.number}.pdf`);
+}
+/** Eén PDF met meerdere werkbonnen, elk vanaf een nieuwe pagina (bijvoorbeeld bij het factureren). */
+export async function maakWerkbonnenPdf(lijst: WerkbonPdfGegevens[], naam: string): Promise<File> {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+  const delen: { van: number; tot: number; g: WerkbonPdfGegevens }[] = [];
+  for (const [i, g] of lijst.entries()) {
+    if (i > 0) doc.addPage();
+    const van = doc.getNumberOfPages();
+    await tekenBon(doc, g);
+    delen.push({ van, tot: doc.getNumberOfPages(), g });
+  }
+  // Voettekst op elke pagina, per bon geteld
+  for (const { van, tot, g } of delen) {
+    for (let i = van; i <= tot; i++) {
+      doc.setPage(i);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(140, 145, 155);
+      doc.text(`${g.bedrijf} · werkbon ${g.bon.number}`, 15, 290);
+      doc.text(`Pagina ${i - van + 1} van ${tot - van + 1}`, 195, 290, { align: 'right' });
+    }
+  }
+  return new File([doc.output('blob')], naam, { type: 'application/pdf' });
+}
+
+/** Delen (mail, WhatsApp, AirDrop) waar het kan; anders downloaden. */
+export async function deelOfBewaar(bestand: File, tekst: string): Promise<'gedeeld' | 'bewaard' | 'gestopt'> {
+  const n = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  if (n.share && n.canShare?.({ files: [bestand] })) {
+    try { await n.share({ files: [bestand], title: bestand.name.replace(/\.pdf$/, ''), text: tekst }); return 'gedeeld'; }
+    catch (x) { if ((x as Error).name === 'AbortError') return 'gestopt'; }
+  }
+  bewaarBestand(bestand);
+  return 'bewaard';
+}
+export function bewaarBestand(bestand: Blob & { name?: string }, naam = bestand.name ?? 'bestand') {
+  const url = URL.createObjectURL(bestand);
+  const a = document.createElement('a'); a.href = url; a.download = naam; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+async function tekenBon(doc: JsPdf, g: WerkbonPdfGegevens) {
   const L = 15, B = 180, ONDER = 280;
   let y = 18;
   const nieuwePagina = () => { doc.addPage(); y = 18; };
@@ -65,6 +109,8 @@ export async function maakWerkbonPdf(g: WerkbonPdfGegevens): Promise<void> {
 
   // Gegevens in twee kolommen
   const gegevens: [string, string][] = [
+    ...(g.opdrachtgever ? [['Opdrachtgever', [g.opdrachtgever.company_name, ...opdrachtgeverAdres(g.opdrachtgever)].join('\n')] as [string, string]] : []),
+    ...(g.bon.client_reference ? [['Uw referentie', g.bon.client_reference] as [string, string]] : []),
     ['Adres', g.adres], ['Onderwerp', g.bon.title],
     ...(g.melding ? [['Melding', `${g.melding.number} van ${datumLang(g.melding.reported_at)}`] as [string, string]] : []),
     ...(g.melding?.contact_name ? [['Contactpersoon', g.melding.contact_name] as [string, string]] : []),
@@ -73,7 +119,7 @@ export async function maakWerkbonPdf(g: WerkbonPdfGegevens): Promise<void> {
   ].filter(([, w]) => w) as [string, string][];
   doc.setFontSize(9.5);
   for (const [k, w] of gegevens) {
-    const rijen = doc.splitTextToSize(w, B - 40) as string[];
+    const rijen = w.split('\n').flatMap(d => doc.splitTextToSize(d, B - 40) as string[]);
     ruimte(rijen.length * 4.6);
     doc.setFont('helvetica', 'bold'); doc.setTextColor(...GRIJS); doc.text(k, L, y);
     doc.setFont('helvetica', 'normal'); doc.setTextColor(30, 35, 45); doc.text(rijen, L + 40, y);
@@ -144,7 +190,8 @@ export async function maakWerkbonPdf(g: WerkbonPdfGegevens): Promise<void> {
       const maten = paar.map(({ f, d }) => {
         const h = d ? Math.min(W * d.h / d.b, 100) : 20;
         doc.setFontSize(8.5);
-        const tekst = f.toelichting ? doc.splitTextToSize(f.toelichting, W) as string[] : [];
+        const t = [f.fase ? faseNamen[f.fase] : '', f.toelichting].filter(Boolean).join(': ');
+        const tekst = t ? doc.splitTextToSize(t, W) as string[] : [];
         return { h, tekst };
       });
       const rijH = Math.max(...maten.map(m => m.h + m.tekst.length * 3.8 + 4));
@@ -161,14 +208,4 @@ export async function maakWerkbonPdf(g: WerkbonPdfGegevens): Promise<void> {
       y += rijH + 2;
     }
   }
-
-  // Voettekst op elke pagina
-  const n = doc.getNumberOfPages();
-  for (let i = 1; i <= n; i++) {
-    doc.setPage(i);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(140, 145, 155);
-    doc.text(`${g.bedrijf} · werkbon ${g.bon.number}`, L, 290);
-    doc.text(`Pagina ${i} van ${n}`, L + B, 290, { align: 'right' });
-  }
-  doc.save(`Werkbon ${g.bon.number}.pdf`);
 }

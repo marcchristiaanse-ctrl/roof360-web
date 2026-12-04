@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { actiefBedrijf, haalLidmaatschappen, kiesBedrijf, useSessie } from './gegevens';
 import type { Lidmaatschap } from './supabase';
+import { metCache } from './offline';
 
 export function useBedrijf() {
   const sessie = useSessie();
@@ -12,7 +13,7 @@ export function useBedrijf() {
   useEffect(() => {
     if (!sessie) { setLidmaatschappen(null); setBedrijfId(null); return; }
     let actief = true;
-    haalLidmaatschappen()
+    metCache(`lidmaatschappen:${sessie.user.id}`, haalLidmaatschappen)
       .then(lijst => {
         if (!actief) return;
         setLidmaatschappen(lijst);

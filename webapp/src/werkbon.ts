@@ -4,7 +4,8 @@
 // Materiaallijsten zijn niet in hun geheel leesbaar: zoeken gaat via search_articles
 // (hooguit 20 treffers, zonder prijzen).
 import { supabase } from './supabase';
-import { bewaar, nieuweId, verwijder } from './opslaan';
+import { bewaar, nieuweId, vertaal } from './opslaan';
+import { bewaarOfWacht, fotoInRij, isNetwerkFout, metCache, opslagWegLater, verwijderOfWacht, wachtrij } from './offline';
 
 export type Melding = {
   id: string; tenant_id: string; building_id: string; number: string; description: string;
@@ -20,6 +21,10 @@ export type Werkbon = {
   assigned_user_id: string | null; assignment_status?: Toewijzing; assignment_note?: string | null;
   assigned_at?: string | null; assignment_responded_at?: string | null;
   signed_by_name?: string | null; signed_at?: string | null;
+  planned_start?: string | null; planned_end?: string | null;
+  // Migratie 0021: opdrachtgever, gefactureerd, lekplek en vervolgbon.
+  client_party_id?: string | null; client_reference?: string | null; invoiced_at?: string | null;
+  leak_x?: number | null; leak_y?: number | null; leak_roof_code?: string | null; follow_up_of_id?: string | null;
   created_at: string; updated_at: string; version: number; deleted_at: string | null;
 };
 export type Toewijzing = 'none' | 'pending' | 'accepted' | 'declined';
@@ -33,8 +38,10 @@ export type Regel = {
 };
 export type WerkbonFoto = {
   id: string; work_order_id: string; storage_path: string; thumbnail_path: string | null; caption: string;
-  sort_order: number; version: number;
+  sort_order: number; version: number; phase?: FotoFase | null;
 };
+export type FotoFase = 'before' | 'during' | 'after';
+export const faseNamen: Record<FotoFase, string> = { before: 'Voor', during: 'Tijdens', after: 'Na' };
 export type Artikel = { id: string; code: string; name: string; unit: string | null; category: string | null; list_name: string };
 export type Lijst = { id: string; name: string; file_name: string | null; article_count: number; is_active: boolean; imported_at: string };
 
@@ -60,7 +67,14 @@ export const NIET_KLAAR = 'De werkbon staat nog niet klaar in Supabase. Plak eer
 const nietKlaar = (m: string) =>
   /work_order_photos|search_articles|import_article_list|my_article_lists|solution|article_id/.test(m)
   && /does not exist|not find|schema cache|could not find/i.test(m);
-const fout = (m: string) => new Error(nietKlaar(m) ? NIET_KLAAR : m);
+export const KANTOOR_NIET_KLAAR = 'Dit staat nog niet klaar in Supabase. Plak eerst de SQL van stap 0021 (opdrachtgever, planning en lekplek).';
+const kantoorNietKlaar = (m: string) =>
+  /client_party_id|client_reference|invoiced_at|leak_x|leak_y|leak_roof_code|follow_up_of_id|phase|building_leak_spots/.test(m)
+  && /does not exist|not find|schema cache|could not find|unknown|not allowed/i.test(m);
+const fout = (m: string) => new Error(nietKlaar(m) ? NIET_KLAAR : kantoorNietKlaar(m) ? KANTOOR_NIET_KLAAR
+  : /only the office/.test(m) ? 'Dit kan alleen kantoor wijzigen.' : m);
+/** Fout van opslaan: eerst onze eigen meldingen, anders de algemene vertaling. */
+const fv = (x: Error & { code?: string }) => { const f = fout(x.message); return f.message !== x.message ? f : new Error(vertaal(x)); };
 async function lees<T>(vraag: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T> {
   const { data, error } = await vraag;
   if (error) throw fout(error.message);
@@ -68,13 +82,35 @@ async function lees<T>(vraag: PromiseLike<{ data: unknown; error: { message: str
 }
 
 // ---------------- Werkbonnen ----------------
+// Met geheugen op de telefoon: zonder bereik zie je wat je het laatst had, plus wat nog wacht om te versturen.
 export const haalWerkbonnen = (tenantId: string) =>
-  lees<Werkbon[]>(supabase.from('work_orders').select('*').eq('tenant_id', tenantId).is('deleted_at', null)
-    .order('created_at', { ascending: false }).limit(300));
-export const haalWerkbon = (id: string) =>
-  lees<Werkbon | null>(supabase.from('work_orders').select('*').eq('id', id).is('deleted_at', null).maybeSingle());
+  metCache(`werkbonnen:${tenantId}`, () => lees<Werkbon[]>(supabase.from('work_orders').select('*').eq('tenant_id', tenantId).is('deleted_at', null)
+    .order('created_at', { ascending: false }).limit(300)))
+    .then(async l => { const w = await wachtendeVelden('work_orders'); return l.map(b => w[b.id] ? { ...b, ...w[b.id] } : b); });
+export const haalWerkbon = async (id: string) => {
+  const b = await metCache(`werkbon:${id}`, () => lees<Werkbon | null>(supabase.from('work_orders').select('*').eq('id', id).is('deleted_at', null).maybeSingle()));
+  const w = (await wachtendeVelden('work_orders'))[id];
+  return b && w ? { ...b, ...w } as Werkbon : b;
+};
 export const haalMelding = (id: string) =>
-  lees<Melding | null>(supabase.from('service_incidents').select('*').eq('id', id).maybeSingle());
+  metCache(`melding:${id}`, () => lees<Melding | null>(supabase.from('service_incidents').select('*').eq('id', id).maybeSingle()));
+
+/** Velden die nog in de wachtrij staan, per record-id (de laatste wint). */
+async function wachtendeVelden(tabel: string): Promise<Record<string, Record<string, unknown>>> {
+  const uit: Record<string, Record<string, unknown>> = {};
+  for (const r of await wachtrij()) if (r.soort === 'bewaar' && r.tabel === tabel) uit[r.record.id] = { ...uit[r.record.id], ...r.record };
+  return uit;
+}
+/** Een lijst van de server plus wat nog wacht: nieuwe records erbij, verwijderde eraf, wijzigingen erover. */
+async function metWachtende<T extends { id: string }>(tabel: string, werkbonId: string, lijst: T[], extra: T[] = []): Promise<T[]> {
+  const rij = await wachtrij();
+  const weg = new Set(rij.flatMap(r => r.soort === 'verwijder' && r.tabel === tabel ? [r.id] : []));
+  const velden = await wachtendeVelden(tabel);
+  const bekend = new Set(lijst.map(x => x.id));
+  const nieuw = Object.values(velden).filter(v => v.work_order_id === werkbonId && !bekend.has(v.id as string)) as unknown as T[];
+  return [...lijst.map(x => velden[x.id] ? { ...x, ...velden[x.id] } : x), ...nieuw, ...extra.filter(x => !bekend.has(x.id))]
+    .filter(x => !weg.has(x.id));
+}
 
 /** Nieuwe werkbon: eerst de melding (wat is er aan de hand), dan de werkbon zelf. */
 export async function nieuweWerkbon(tenantId: string, w: {
@@ -93,8 +129,67 @@ export async function nieuweWerkbon(tenantId: string, w: {
   } catch (x) { throw fout((x as Error).message); }
 }
 
-export const werkbonBewaren = (tenantId: string, w: Werkbon, velden: Partial<Werkbon>) =>
-  bewaar<Werkbon>(tenantId, 'work_orders', { id: w.id, ...velden });
+export async function werkbonBewaren(tenantId: string, w: Werkbon, velden: Partial<Werkbon>): Promise<Werkbon> {
+  const r = await bewaarOfWacht<Werkbon>(tenantId, 'work_orders', { id: w.id, ...velden }, fv);
+  return r.wacht ? { ...w, ...velden } : r.data;
+}
+
+/** Vervolgbon: nieuwe melding en werkbon op hetzelfde gebouw, met wat er nog moet gebeuren. */
+export async function vervolgbonMaken(tenantId: string, w: Werkbon, m: Melding | null): Promise<Werkbon> {
+  const wat = w.follow_up_note?.trim() || `Vervolg op werkbon ${w.number}`;
+  try {
+    const melding = await bewaar<Melding>(tenantId, 'service_incidents', {
+      id: nieuweId(), building_id: w.building_id, description: wat, urgency: m?.urgency ?? 'normal',
+      contact_name: m?.contact_name ?? null, contact_phone: m?.contact_phone ?? null,
+    });
+    return await bewaar<Werkbon>(tenantId, 'work_orders', {
+      id: nieuweId(), building_id: w.building_id, source_module: 'service', incident_id: melding.id,
+      title: `Vervolg: ${w.title}`.slice(0, 200), instructions: wat, status: 'planned', follow_up_of_id: w.id,
+    });
+  } catch (x) { throw fout((x as Error).message); }
+}
+export const haalVervolgbonnen = (werkbonId: string) =>
+  lees<Pick<Werkbon, 'id' | 'number' | 'title' | 'status'>[]>(supabase.from('work_orders').select('id, number, title, status')
+    .eq('follow_up_of_id', werkbonId).is('deleted_at', null).order('created_at')).catch(() => []);
+export const haalBonKort = (id: string) =>
+  lees<Pick<Werkbon, 'id' | 'number' | 'title'> | null>(supabase.from('work_orders').select('id, number, title').eq('id', id).maybeSingle())
+    .catch(() => null);
+
+// ---------------- Lekplek op de daktekening (migratie 0021) ----------------
+export type Lekplek = { work_order_id: string; number: string; title: string; status: WerkbonStatus; created_at: string;
+  leak_x: number; leak_y: number; leak_roof_code: string | null };
+export const haalLekplekken = (tenantId: string, gebouwId: string) =>
+  lees<Lekplek[]>(supabase.rpc('building_leak_spots', { p_tenant_id: tenantId, p_building_id: gebouwId }));
+
+// ---------------- Opdrachtgevers (wie betaalt) ----------------
+export type Opdrachtgever = {
+  id: string; company_name: string; customer_number: string; street: string; house_number: string;
+  house_number_addition: string; postal_code: string; city: string; email_address: string;
+  invoice_email_address: string; phone_number: string;
+};
+export const haalOpdrachtgevers = (tenantId: string) =>
+  lees<Opdrachtgever[]>(supabase.from('parties')
+    .select('id, company_name, customer_number, street, house_number, house_number_addition, postal_code, city, email_address, invoice_email_address, phone_number')
+    .eq('tenant_id', tenantId).is('deleted_at', null).eq('is_archived', false).order('company_name').limit(2000));
+export async function opdrachtgeverBewaren(tenantId: string, o: Partial<Opdrachtgever> & { company_name: string }) {
+  try { return await bewaar<Opdrachtgever>(tenantId, 'parties', { id: o.id ?? nieuweId(), ...o }); }
+  catch (x) { throw fout((x as Error).message); }
+}
+export function opdrachtgeverAdres(o: Opdrachtgever): string[] {
+  const straat = [o.street, [o.house_number, o.house_number_addition].filter(Boolean).join('')].filter(Boolean).join(' ');
+  const plaats = [o.postal_code, o.city].filter(Boolean).join('  ');
+  return [straat, plaats].filter(Boolean);
+}
+
+// ---------------- Factureren en planning ----------------
+/** Afgeronde bonnen die nog niet gefactureerd zijn (kantoor). */
+export const haalTeFactureren = (tenantId: string) =>
+  lees<Werkbon[]>(supabase.from('work_orders').select('*').eq('tenant_id', tenantId).is('deleted_at', null)
+    .eq('status', 'completed').order('completed_at', { ascending: true }).limit(500));
+/** Bonnen met een geplande datum tussen van en tot (ISO). */
+export const haalPlanning = (tenantId: string, van: string, tot: string) =>
+  lees<Werkbon[]>(supabase.from('work_orders').select('*').eq('tenant_id', tenantId).is('deleted_at', null)
+    .gte('planned_start', van).lt('planned_start', tot).order('planned_start').limit(500));
 
 // ---------------- Toewijzen (migratie 0014) ----------------
 // Alleen via deze functies: de database weigert toewijzen via save_record.
@@ -117,7 +212,7 @@ async function rpc<T>(naam: string, args: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 export const haalMedewerkers = (tenantId: string) =>
-  rpc<Medewerker[]>('service_assignees', { p_tenant_id: tenantId });
+  metCache(`medewerkers:${tenantId}`, () => rpc<Medewerker[]>('service_assignees', { p_tenant_id: tenantId }));
 export const werkbonToewijzen = (tenantId: string, werkbonId: string, userId: string | null) =>
   rpc<Werkbon>('assign_work_order', { p_tenant_id: tenantId, p_work_order_id: werkbonId, p_user_id: userId });
 export const werkbonAntwoord = (tenantId: string, werkbonId: string, accepteren: boolean, reden?: string) =>
@@ -126,31 +221,47 @@ export const werkbonAntwoord = (tenantId: string, werkbonId: string, accepteren:
 export const magToewijzen = (rol?: string) => !!rol && ['owner', 'admin', 'planner', 'service'].includes(rol);
 
 // ---------------- Regels ----------------
-export const haalRegels = (werkbonId: string) =>
-  lees<Regel[]>(supabase.from('work_order_lines').select('*').eq('work_order_id', werkbonId).is('deleted_at', null)
-    .order('sort_order').order('created_at'));
+export const haalRegels = async (werkbonId: string) =>
+  metWachtende('work_order_lines', werkbonId, await metCache(`regels:${werkbonId}`, () =>
+    lees<Regel[]>(supabase.from('work_order_lines').select('*').eq('work_order_id', werkbonId).is('deleted_at', null)
+      .order('sort_order').order('created_at'))));
 
 export async function regelToevoegen(tenantId: string, werkbonId: string, r: {
   soort: RegelSoort; omschrijving: string; aantal: number; eenheid: string; datum?: string | null;
   artikel?: Artikel | null; volgorde: number; begin?: string | null; eind?: string | null;
 }): Promise<Regel> {
-  try {
-    // Begin- en eindtijd alleen meesturen als ze er zijn (werkt zo ook vóór migratie 0016).
-    const tijden = r.begin && r.eind ? { start_time: r.begin, end_time: r.eind } : {};
-    return await bewaar<Regel>(tenantId, 'work_order_lines', {
-      ...tijden,
-      id: nieuweId(), work_order_id: werkbonId, line_type: r.soort, description: r.omschrijving.trim(),
-      quantity: r.aantal, unit: r.eenheid.trim() || null, work_date: r.datum ?? null,
-      article_id: r.artikel?.id ?? null, article_code: r.artikel?.code ?? null, sort_order: r.volgorde,
-    });
-  } catch (x) { throw fout((x as Error).message); }
+  // Begin- en eindtijd alleen meesturen als ze er zijn (werkt zo ook vóór migratie 0016).
+  const tijden = r.begin && r.eind ? { start_time: r.begin, end_time: r.eind } : {};
+  const { data } = await bewaarOfWacht<Regel>(tenantId, 'work_order_lines', {
+    ...tijden,
+    id: nieuweId(), work_order_id: werkbonId, line_type: r.soort, description: r.omschrijving.trim(),
+    quantity: r.aantal, unit: r.eenheid.trim() || null, work_date: r.datum ?? null,
+    article_id: r.artikel?.id ?? null, article_code: r.artikel?.code ?? null, sort_order: r.volgorde,
+  }, fv);
+  return data;
 }
-export const regelVerwijderen = (tenantId: string, r: Regel) => verwijder(tenantId, 'work_order_lines', r.id);
+export const regelVerwijderen = (tenantId: string, r: Regel) => verwijderOfWacht(tenantId, 'work_order_lines', r.id, fv);
 
 // ---------------- Materiaal zoeken ----------------
 export async function zoekArtikelen(tenantId: string, vraag: string): Promise<Artikel[]> {
   if (vraag.trim().length < 2) return [];
   return lees<Artikel[]>(supabase.rpc('search_articles', { p_tenant_id: tenantId, p_query: vraag }));
+}
+
+/** Materiaal dat deze gebruiker het vaakst op een bon zet (uit zijn laatste 400 materiaalregels). */
+export async function haalVeelgebruikt(userId: string, max = 8): Promise<(Artikel & { keer: number })[]> {
+  const { data, error } = await supabase.from('work_order_lines')
+    .select('article_id, article_code, description, unit, created_at')
+    .eq('line_type', 'material').eq('created_by_user_id', userId).not('article_id', 'is', null).is('deleted_at', null)
+    .order('created_at', { ascending: false }).limit(400);
+  if (error) throw new Error(error.message);
+  const telling = new Map<string, Artikel & { keer: number }>();
+  for (const r of (data ?? []) as { article_id: string; article_code: string | null; description: string; unit: string | null }[]) {
+    const a = telling.get(r.article_id);
+    if (a) a.keer++;
+    else telling.set(r.article_id, { id: r.article_id, code: r.article_code ?? '', name: r.description, unit: r.unit, category: null, list_name: '', keer: 1 });
+  }
+  return [...telling.values()].sort((a, b) => b.keer - a.keer).slice(0, max);
 }
 
 // ---------------- Materiaallijsten (eigenaar/beheerder) ----------------
@@ -168,9 +279,21 @@ export const lijstInlezen = (tenantId: string, naam: string, bestand: string, ri
 
 // ---------------- Foto's ----------------
 const BUCKET = 'roof-media';
-export const haalWerkbonFotos = (werkbonId: string) =>
-  lees<WerkbonFoto[]>(supabase.from('work_order_photos').select('*').eq('work_order_id', werkbonId).is('deleted_at', null)
-    .order('sort_order').order('created_at'));
+export const haalWerkbonFotos = async (werkbonId: string) => {
+  const server = await metCache(`fotos:${werkbonId}`, () =>
+    lees<WerkbonFoto[]>(supabase.from('work_order_photos').select('*').eq('work_order_id', werkbonId).is('deleted_at', null)
+      .order('sort_order').order('created_at')));
+  const wacht = (await wachtrij()).flatMap(r => r.soort === 'foto' && r.werkbonId === werkbonId ? [r.record as unknown as WerkbonFoto] : []);
+  return (await metWachtende('work_order_photos', werkbonId, server, wacht)).sort((a, b) => a.sort_order - b.sort_order);
+};
+/** Foto's die nog op de telefoon staan (geen bereik): pad -> lokale link. */
+export async function lokaleFotos(werkbonId: string): Promise<Record<string, string>> {
+  const uit: Record<string, string> = {};
+  for (const r of await wachtrij()) if (r.soort === 'foto' && r.werkbonId === werkbonId) {
+    uit[r.pad] = URL.createObjectURL(r.foto); uit[r.miniPad] = URL.createObjectURL(r.mini);
+  }
+  return uit;
+}
 
 async function verklein(bestand: Blob, maxZijde: number, kwaliteit: number) {
   const beeld = await createImageBitmap(bestand, { imageOrientation: 'from-image' } as ImageBitmapOptions);
@@ -184,30 +307,48 @@ async function verklein(bestand: Blob, maxZijde: number, kwaliteit: number) {
   return { blob, b, h };
 }
 
-export async function werkbonFotoToevoegen(tenantId: string, werkbonId: string, bestand: File, volgorde: number) {
+export async function werkbonFotoToevoegen(tenantId: string, werkbonId: string, bestand: Blob, volgorde: number,
+  extra: { caption?: string; phase?: FotoFase | null } = {}) {
   let foto, mini;
   try { [foto, mini] = await Promise.all([verklein(bestand, 2000, 0.8), verklein(bestand, 400, 0.78)]); }
   catch { throw new Error('Dit bestand is geen bruikbare foto.'); }
   const id = nieuweId();
   const map = `${tenantId}/werkbon/${werkbonId}`;
   const pad = `${map}/${id}.jpg`, miniPad = `${map}/${id}_thumb.jpg`;
+  const record = {
+    id, work_order_id: werkbonId, storage_path: pad, thumbnail_path: miniPad, caption: extra.caption ?? '',
+    ...(extra.phase ? { phase: extra.phase } : {}), sort_order: volgorde, width_px: foto.b, height_px: foto.h, byte_size: foto.blob.size,
+  };
+  // Geen bereik (of er wacht al iets)? Dan de foto op de telefoon bewaren en later versturen.
+  const later = async () => { await fotoInRij({ tenant: tenantId, werkbonId, pad, miniPad, foto: foto.blob, mini: mini.blob, record }); return record as unknown as WerkbonFoto; };
+  if ((await wachtrij()).length) return later();
   const opslag = supabase.storage.from(BUCKET);
   const a = await opslag.upload(pad, foto.blob, { contentType: 'image/jpeg', upsert: false });
-  if (a.error) throw new Error(a.error.message);
+  if (a.error) { if (isNetwerkFout(a.error)) return later(); throw new Error(a.error.message); }
   const b = await opslag.upload(miniPad, mini.blob, { contentType: 'image/jpeg', upsert: false });
-  if (b.error) { await opslag.remove([pad]); throw new Error(b.error.message); }
+  if (b.error) { await opslag.remove([pad]).catch(() => undefined); if (isNetwerkFout(b.error)) return later(); throw new Error(b.error.message); }
   try {
-    return await bewaar<WerkbonFoto>(tenantId, 'work_order_photos', {
-      id, work_order_id: werkbonId, storage_path: pad, thumbnail_path: miniPad, caption: '',
-      sort_order: volgorde, width_px: foto.b, height_px: foto.h, byte_size: foto.blob.size,
-    });
-  } catch (x) { await opslag.remove([pad, miniPad]); throw fout((x as Error).message); }
+    return await bewaar<WerkbonFoto>(tenantId, 'work_order_photos', record);
+  } catch (x) {
+    if (isNetwerkFout(x)) return later();
+    await opslag.remove([pad, miniPad]); throw fv(x as Error);
+  }
 }
-export const werkbonFotoToelichting = (tenantId: string, f: WerkbonFoto, toelichting: string) =>
-  bewaar<WerkbonFoto>(tenantId, 'work_order_photos', { id: f.id, caption: toelichting.trim() });
+export const werkbonFotoToelichting = async (tenantId: string, f: WerkbonFoto, toelichting: string) =>
+  (await bewaarOfWacht<WerkbonFoto>(tenantId, 'work_order_photos', { id: f.id, caption: toelichting.trim() }, fv)).data;
+export const werkbonFotoFase = async (tenantId: string, f: WerkbonFoto, fase: FotoFase | null) =>
+  (await bewaarOfWacht<WerkbonFoto>(tenantId, 'work_order_photos', { id: f.id, phase: fase }, fv)).data;
+/** Bewerkte foto (met pijlen of cirkels): als nieuwe foto op dezelfde plek, de oude gaat weg. */
+export async function werkbonFotoVervangen(tenantId: string, f: WerkbonFoto, bewerkt: Blob) {
+  const nieuw = await werkbonFotoToevoegen(tenantId, f.work_order_id, bewerkt, f.sort_order, { caption: f.caption, phase: f.phase ?? null });
+  await werkbonFotoVerwijderen(tenantId, f).catch(() => undefined);
+  return nieuw;
+}
 export async function werkbonFotoVerwijderen(tenantId: string, f: WerkbonFoto) {
-  await verwijder(tenantId, 'work_order_photos', f.id);
-  await supabase.storage.from(BUCKET).remove([f.storage_path, ...(f.thumbnail_path ? [f.thumbnail_path] : [])]);
+  await verwijderOfWacht(tenantId, 'work_order_photos', f.id, fv);
+  const paden = [f.storage_path, ...(f.thumbnail_path ? [f.thumbnail_path] : [])];
+  const { error } = await supabase.storage.from(BUCKET).remove(paden);
+  if (error && isNetwerkFout(error)) await opslagWegLater(paden);
 }
 
 // ---------------- WhatsApp naar de melder ----------------

@@ -60,3 +60,7 @@
 .r360-meld__tekst { flex: 1; }
 .r360-meld__knop { flex: none; border: 0; border-radius: 10px; padding: 10px 14px; background: #0a3a6b; color: #fff; font: inherit; font-weight: 700; }
 .r360-mh__bedrijf { font-size: 13px !important; color: #4fd2ff !important; font-weight: 600; }
+
+.r360-mh__plan { display: block; margin-top: 4px; font-size: 14px; font-weight: 600; color: #3a4656; }
+.r360-mh__plan.is-vandaag { color: #0a7fb0; }
+.r360-mh .r360-offline { margin: 0 0 12px; }
