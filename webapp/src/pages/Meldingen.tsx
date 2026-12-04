@@ -26,8 +26,8 @@ export function Meldingen({ alleenAlsUit = false }: { alleenAlsUit?: boolean }) 
             {stand === 'aan' && <p>Meldingen staan aan op dit apparaat. Je krijgt een melding als er een werkbon voor je klaarstaat, en elke 30 minuten opnieuw tot je hem accepteert (tussen 7 en 21 uur).</p>}
             {stand === 'uit' && <p>Zet meldingen aan, dan zie je op je telefoon meteen als er een werkbon voor je klaarstaat.</p>}
             {stand === 'geblokkeerd' && <p>Meldingen zijn voor Roof360 geblokkeerd. Zet ze aan bij de instellingen van je telefoon of browser en open Roof360 opnieuw.</p>}
-            {stand === 'beginscherm' && <p>Op een iPhone werken meldingen alleen als Roof360 op je beginscherm staat. Tik in Safari op de deelknop (vierkant met pijl), kies <b>Zet op beginscherm</b>, open Roof360 vanaf daar en zet hier meldingen aan.</p>}
-            {stand === 'kan-niet' && <p>Deze browser kan geen meldingen tonen. Gebruik Safari (iPhone) of Chrome (Android).</p>}
+            {stand === 'beginscherm' && <p>Op een iPhone werken meldingen alleen als Roof360 op je beginscherm staat. Tik op de deelknop (vierkant met pijl; in Safari onderin, in Chrome naast het adres), kies <b>Zet op beginscherm</b>, open Roof360 vanaf daar en zet hier meldingen aan.</p>}
+            {stand === 'kan-niet' && <p>Deze browser kan geen meldingen tonen. Gebruik een recente versie van Chrome, Safari, Edge of Firefox.</p>}
           </IonLabel>
           {(stand === 'uit' || stand === 'aan') && (
             <IonButton slot="end" fill={stand === 'aan' ? 'clear' : 'solid'} color={stand === 'aan' ? 'medium' : 'primary'} disabled={bezig}
