@@ -5,6 +5,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { DakTekening, type Stip } from '../components/DakTekening';
 import { haalPanden, volledigAdres, zoekAdressen, type BagAdres } from '../bag';
+import { tekeningUitPand } from '../bagTekening';
+import { herkenDak } from '../dakherkenning';
+import type { DakDeel } from '../gegevens';
 import { aanvraagNamen, haalKlantPand, stuurAanvraag, type AanvraagSoort, type KlantHistorie, type KlantPand } from '../klantpagina';
 import './Klantpagina.css';
 
@@ -82,8 +85,7 @@ export default function Klantpagina() {
 
             {delen.length > 0 && <>
               <div className="r360-klant__dak">
-                <DakTekening detectie={{ parts: delen }} schaal={1} dakvlakken={[]} stippen={stippen}
-                  lagen={{ bag: false, herkend: true, legenda: false, daknummers: false, maatvoering: false }} />
+                <DakTekening detectie={{ parts: delen }} schaal={1} dakvlakken={[]} stippen={stippen} lagen={LAGEN_KLANT} />
               </div>
               <p className="r360-klant__klein">
                 {stippen.length > 0 ? <>De stippen zijn de plekken waar wij een lekkage hebben verholpen; oranje is de laatste. </> : null}
@@ -131,7 +133,7 @@ export default function Klantpagina() {
           </section>
 
           {/* ---------------- Deel 2: ander pand ---------------- */}
-          <AnderPand bedrijf={pand.bedrijf} kies={open} />
+          <AnderPand code={code} bedrijf={pand.bedrijf} kies={open} />
 
           <p className="r360-klant__voet">
             Deze pagina is alleen voor u gemaakt door {pand.bedrijf}. Deel de link liever niet met anderen.<br />Mogelijk gemaakt door Roof360.
@@ -145,7 +147,12 @@ export default function Klantpagina() {
   );
 }
 
-function AnderPand({ bedrijf, kies }: { bedrijf: string; kies: (k: Keuze) => void }) {
+const LAGEN_KLANT = { bag: false, herkend: true, legenda: false, daknummers: false, maatvoering: false };
+
+function AnderPand({ code, bedrijf, kies }: { code: string; bedrijf: string; kies: (k: Keuze) => void }) {
+  // Het dak van het andere pand: eerst de BAG-omtrek ophalen, dan onze dakherkenning erop loslaten,
+  // en pas als die klaar is de tekening laten zien (lukt de herkenning niet, dan de BAG-omtrek).
+  const [dak, setDak] = useState<{ delen: DakDeel[]; herkend: boolean } | 'bezig' | null>(null);
   const [zoek, setZoek] = useState('');
   const [lijst, setLijst] = useState<BagAdres[]>([]);
   const [gekozen, setGekozen] = useState<{ adres: string; bag_pand?: string | null; lat?: number | null; lon?: number | null } | null>(null);
@@ -164,11 +171,20 @@ function AnderPand({ bedrijf, kies }: { bedrijf: string; kies: (k: Keuze) => voi
   }, [zoek, gekozen]);
 
   async function neem(a: BagAdres) {
-    setGekozen({ adres: volledigAdres(a), lat: a.lat, lon: a.lon }); setLijst([]); setF(null);
-    // Pandnummer erbij (handig voor kantoor), als dat lukt.
-    try { const r = await haalPanden(a); setGekozen({ adres: volledigAdres(a), lat: a.lat, lon: a.lon, bag_pand: r.panden[0]?.id ?? null }); }
-    catch { /* zonder pandnummer is ook goed */ }
+    setGekozen({ adres: volledigAdres(a), lat: a.lat, lon: a.lon }); setLijst([]); setF(null); setDak('bezig');
+    try {
+      const r = await haalPanden(a);
+      const p = r.panden[0];
+      setGekozen({ adres: volledigAdres(a), lat: a.lat, lon: a.lon, bag_pand: p?.id ?? null });
+      if (!p) { setDak(null); return; }
+      let bag: DakDeel[] = [];
+      try { bag = tekeningUitPand(p).parts ?? []; } catch { /* geen bruikbare omtrek */ }
+      try { setDak({ delen: (await herkenDak(p.id, { klantCode: code })).parts ?? [], herkend: true }); }
+      catch { setDak(bag.length ? { delen: bag, herkend: false } : null); }
+    } catch { setDak(null); /* zonder tekening en pandnummer kan de aanvraag ook */ }
   }
+  const opp = dak && dak !== 'bezig'
+    ? Math.round(dak.delen.filter(d => d.kind === 'roof').reduce((s, d) => s + (d.areaSquareMeters ?? 0), 0)) : 0;
 
   return (
     <section className="r360-klant__kaart">
@@ -188,8 +204,18 @@ function AnderPand({ bedrijf, kies }: { bedrijf: string; kies: (k: Keuze) => voi
       </> : <>
         <div className="r360-klant__gekozen">
           <span>{gekozen.adres}</span>
-          <button type="button" className="r360-klant__link" onClick={() => { setGekozen(null); setZoek(''); }}>Ander adres</button>
+          <button type="button" className="r360-klant__link" onClick={() => { setGekozen(null); setZoek(''); setDak(null); }}>Ander adres</button>
         </div>
+        {dak === 'bezig' && <div className="r360-klant__tekenen"><IonSpinner name="crescent" /><span>We tekenen uw dak met onze dakherkenning…</span></div>}
+        {dak && dak !== 'bezig' && dak.delen.length > 0 && <>
+          <div className="r360-klant__dak">
+            <DakTekening detectie={{ parts: dak.delen }} schaal={1} dakvlakken={[]} lagen={LAGEN_KLANT} />
+          </div>
+          <p className="r360-klant__klein">
+            Dit is uw dak{opp > 0 ? `, ongeveer ${opp.toLocaleString('nl-NL')} m²` : ''}.
+            {dak.herkend ? ' Automatisch getekend uit hoogtemetingen en luchtfoto\'s; kleine afwijkingen zijn mogelijk.' : ' Buitenrand uit het kadaster (BAG).'}
+          </p>
+        </>}
         <div className="r360-klant__knoppen">
           <button type="button" onClick={() => kies({ soort: 'other_look', anderPand: gekozen })}>
             <strong>Dak vrijblijvend laten bekijken</strong><span>We kijken en vertellen u eerlijk hoe het ervoor staat.</span>
