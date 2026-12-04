@@ -6,7 +6,8 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import { DakTekening, korteNaam, type Stip } from '../components/DakTekening';
-import { besteVersie, haalTekening, haalVersies, type DakDeel, type RDPunt, type Tekening } from '../gegevens';
+import type { DakDeel, RDPunt } from '../gegevens';
+import { haalBonTekening, maakBonTekening, magTekeningBewaren, type BonTekening } from '../bonTekening';
 import { metCache, useOffline } from '../offline';
 import {
   haalBonKort, haalLekplekken, haalOpdrachtgevers, haalVervolgbonnen, opdrachtgeverAdres, opdrachtgeverBewaren,
@@ -59,18 +60,27 @@ function welkDak(p: RDPunt, delen: DakDeel[]): string | null {
   return d ? korteNaam(d) : null;
 }
 
-export function Lekplekken({ t, bon, bewaar }: { t: string; bon: Werkbon; bewaar: (v: Partial<Werkbon>) => Promise<void> }) {
-  const [tekening, setTekening] = useState<(Tekening & { schaal: number }) | null | undefined>(undefined);
+export function Lekplekken({ t, bon, bewaar, rol, gebouw }: {
+  t: string; bon: Werkbon; bewaar: (v: Partial<Werkbon>) => Promise<void>; rol?: string;
+  gebouw: { latitude?: number | null; longitude?: number | null } | null | undefined;
+}) {
+  const [tekening, setTekening] = useState<BonTekening | null | undefined>(undefined);
+  const [maken, setMaken] = useState(false);
   const [eerder, setEerder] = useState<Lekplek[]>([]);
   const [aanwijzen, setAanwijzen] = useState(false);
   const [f, setF] = useState<string | null>(null);
 
   useEffect(() => {
     let actief = true;
-    metCache(`tekening-gebouw:${bon.building_id}`, async () => {
-      const v = besteVersie(await haalVersies(t, bon.building_id));
-      return v ? { ...(await haalTekening(v.id)), schaal: v.scale_factor ?? 1 } : null;
-    }).then(x => actief && setTekening(x)).catch(x => { if (actief) { setTekening(null); setF(fout(x)); } });
+    haalBonTekening(t, bon.building_id).then(async x => {
+      if (!actief) return;
+      if (x) { setTekening(x); return; }
+      // Nog geen tekening van dit dak: zelf maken (dakherkenning, anders BAG-contour).
+      setMaken(true);
+      try { const n = await maakBonTekening(t, { id: bon.building_id, ...gebouw }, magTekeningBewaren(rol)); if (actief) setTekening(n); }
+      catch (y) { if (actief) { setTekening(null); setF(fout(y)); } }
+      finally { if (actief) setMaken(false); }
+    }).catch(x => { if (actief) { setTekening(null); setF(fout(x)); } });
     metCache(`lekplekken:${bon.building_id}`, () => haalLekplekken(t, bon.building_id))
       .then(l => actief && setEerder(l)).catch(() => undefined);
     return () => { actief = false; };
@@ -93,10 +103,11 @@ export function Lekplekken({ t, bon, bewaar }: { t: string; bon: Werkbon; bewaar
   return <>
     <div className="r360-section">Plek van het lek</div>
     <IonList inset>
-      {tekening === undefined ? <IonItem lines="none"><IonSpinner name="crescent" /></IonItem>
+      {tekening === undefined ? <IonItem lines="none"><IonSpinner name="crescent" slot="start" />
+          {maken && <IonLabel className="r360-small ion-text-wrap">Dit dak heeft nog geen tekening. Roof360 maakt er nu een via BAG en de dakherkenning…</IonLabel>}</IonItem>
         : !tekening?.detectie || delen.length === 0 ? (
           <IonItem lines="none"><IonLabel className="r360-small ion-text-wrap">
-            Dit gebouw heeft nog geen daktekening. Maak er een bij Gebouwen (bijvoorbeeld met "Dak automatisch herkennen"), dan kun je hier de plek aanwijzen.
+            Er is nog geen daktekening van dit gebouw en de app kon er zelf geen maken. Maak er een bij Gebouwen, dan kun je hier de plek aanwijzen.
           </IonLabel></IonItem>
         ) : <>
           <IonItem lines="none">
@@ -104,6 +115,7 @@ export function Lekplekken({ t, bon, bewaar }: { t: string; bon: Werkbon; bewaar
               {aanwijzen ? <strong>Tik op de tekening waar het lek zit.</strong>
                 : heeft ? <>Lek aangewezen{bon.leak_roof_code ? ` op ${bon.leak_roof_code}` : ''} (oranje stip).</>
                 : 'Nog niet aangewezen.'}
+              {tekening.automatisch && <> De tekening is automatisch gemaakt en kan iets afwijken van het echte dak.</>}
               {anderen.length > 0 && <> Blauwe stippen: {anderen.length === 1 ? '1 eerdere werkbon' : `${anderen.length} eerdere werkbonnen`} op dit dak.</>}
             </IonLabel>
           </IonItem>

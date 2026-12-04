@@ -1,0 +1,246 @@
+// De klantpagina (zonder inloggen): "Uw pand" met dak en historie, wat we voor u kunnen doen,
+// en "Heeft u nog een pand?". Zie klantpagina.ts voor hoe de geheime link werkt.
+import { IonContent, IonPage, IonSpinner } from '@ionic/react';
+import { useEffect, useMemo, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { DakTekening, type Stip } from '../components/DakTekening';
+import { haalPanden, volledigAdres, zoekAdressen, type BagAdres } from '../bag';
+import { aanvraagNamen, haalKlantPand, stuurAanvraag, type AanvraagSoort, type KlantHistorie, type KlantPand } from '../klantpagina';
+import './Klantpagina.css';
+
+const dag = (iso: string) => new Date(iso).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+const maand = (iso: string) => new Date(iso).toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
+const kort = (n: string) => n.replace(/^WB-\d{4}-0*/, '#');
+
+function statusVoorKlant(h: KlantHistorie): { tekst: string; soort: 'klaar' | 'bezig' | 'gepland' } {
+  if (h.status === 'completed' || h.status === 'invoiced') return { tekst: 'Opgelost', soort: 'klaar' };
+  if (h.status === 'en_route' || h.status === 'on_site') return { tekst: 'Monteur is bezig', soort: 'bezig' };
+  return { tekst: 'Ingepland', soort: 'gepland' };
+}
+
+type Keuze = { soort: AanvraagSoort; anderPand?: { adres: string; bag_pand?: string | null; lat?: number | null; lon?: number | null } };
+
+export default function Klantpagina() {
+  const { code } = useParams<{ code: string }>();
+  const [pand, setPand] = useState<KlantPand | null | undefined>(undefined);
+  const [fout, setFout] = useState<string | null>(null);
+  const [keuze, setKeuze] = useState<Keuze | null>(null);
+  const [verstuurd, setVerstuurd] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.title = 'Uw dak';
+    haalKlantPand(code).then(p => { setPand(p); document.title = `Uw dak · ${p.bedrijf}`; })
+      .catch(x => { setFout((x as Error).message); setPand(null); });
+  }, [code]);
+
+  const stippen: Stip[] = useMemo(() => {
+    const met = (pand?.historie ?? []).filter(h => h.x != null && h.y != null);
+    return met.map((h, i) => ({ p: { x: h.x!, y: h.y! }, label: kort(h.nummer), nu: i === 0 }));
+  }, [pand]);
+
+  if (pand === undefined) return <IonPage><IonContent className="r360-klant"><div className="r360-klant__midden"><IonSpinner name="crescent" /></div></IonContent></IonPage>;
+  if (!pand) return (
+    <IonPage><IonContent className="r360-klant">
+      <div className="r360-klant__body"><div className="r360-klant__kaart r360-klant__kaart--fout">
+        <h2>Deze pagina kan niet worden geopend</h2><p>{fout}</p>
+      </div></div>
+    </IonContent></IonPage>
+  );
+
+  const adres = pand.adres.straat || pand.adres.volledig || 'Uw pand';
+  const plaats = [pand.adres.postcode, pand.adres.plaats].filter(Boolean).join(' ');
+  const delen = pand.tekening?.parts ?? [];
+  const open = (k: Keuze) => { setVerstuurd(null); setKeuze(k); };
+
+  return (
+    <IonPage>
+      <IonContent className="r360-klant">
+        <header className="r360-klant__kop">
+          <div className="r360-klant__bedrijf">{pand.bedrijf}</div>
+          <h1>Uw dak in één oogopslag</h1>
+          <p>{adres}{plaats ? `, ${plaats}` : ''}</p>
+        </header>
+
+        <div className="r360-klant__body">
+          {verstuurd && <div className="r360-klant__bedankt" role="status">
+            <strong>Dank u wel!</strong> {verstuurd}
+          </div>}
+
+          {/* ---------------- Deel 1: uw pand ---------------- */}
+          <section className="r360-klant__kaart">
+            <h2>Uw pand</h2>
+            {pand.contract.actief ? (
+              <div className="r360-klant__contract">
+                <span className="r360-klant__vink" aria-hidden>✓</span>
+                <div>
+                  <strong>Uw dak is in goede handen</strong>
+                  <p>U heeft een onderhoudscontract bij {pand.bedrijf}.
+                    {pand.contract.volgende ? ` De volgende onderhoudsbeurt staat gepland in ${maand(pand.contract.volgende)}.` : ''}</p>
+                </div>
+              </div>
+            ) : null}
+
+            {delen.length > 0 && <>
+              <div className="r360-klant__dak">
+                <DakTekening detectie={{ parts: delen }} schaal={1} dakvlakken={[]} stippen={stippen}
+                  lagen={{ bag: false, herkend: true, legenda: false, daknummers: false, maatvoering: false }} />
+              </div>
+              <p className="r360-klant__klein">
+                {stippen.length > 0 ? <>De stippen zijn de plekken waar wij een lekkage hebben verholpen; oranje is de laatste. </> : null}
+                {pand.tekening?.automatisch ? 'Bovenaanzicht van uw dak, automatisch gemaakt; kleine afwijkingen zijn mogelijk.' : 'Bovenaanzicht van uw dak, noorden boven.'}
+              </p>
+            </>}
+
+            {pand.historie.length > 0 ? <>
+              <h3>Wat we voor u hebben gedaan</h3>
+              <ol className="r360-klant__historie">
+                {pand.historie.map(h => {
+                  const s = statusVoorKlant(h);
+                  return (
+                    <li key={h.nummer}>
+                      <div className="r360-klant__regel">
+                        <span className="r360-klant__datum">{dag(h.klaar ?? h.datum)}</span>
+                        <span className={`r360-klant__status is-${s.soort}`}>{s.tekst}</span>
+                      </div>
+                      <div className="r360-klant__titel">{h.titel}{h.x != null ? <span className="r360-klant__nr"> · stip {kort(h.nummer)}</span> : null}</div>
+                      {h.wat && <p>{h.wat}</p>}
+                      {h.herstel === 'temporary' && <p className="r360-klant__klein">Tijdelijk hersteld; we komen terug voor de definitieve oplossing.</p>}
+                    </li>
+                  );
+                })}
+              </ol>
+            </> : <p className="r360-klant__klein">Hier ziet u straks alles wat wij aan uw dak hebben gedaan.</p>}
+          </section>
+
+          <section className="r360-klant__kaart">
+            <h2>Wat kunnen we voor u doen?</h2>
+            <div className="r360-klant__knoppen">
+              <button type="button" onClick={() => open({ soort: 'leak' })}>
+                <strong>Nieuwe lekkage of schade melden</strong><span>We komen zo snel mogelijk kijken.</span>
+              </button>
+              <button type="button" onClick={() => open({ soort: 'repair_quote' })}>
+                <strong>Offerte voor een reparatie</strong><span>Iets dat beter moet, zonder haast.</span>
+              </button>
+              {!pand.contract.actief && <button type="button" onClick={() => open({ soort: 'maintenance' })}>
+                <strong>Zorgeloos een droog dak?</strong><span>Vraag naar onderhoud op maat.</span>
+              </button>}
+              <button type="button" onClick={() => open({ soort: 'renovation' })}>
+                <strong>Denkt u aan een nieuw dak?</strong><span>Wij denken graag met u mee.</span>
+              </button>
+            </div>
+          </section>
+
+          {/* ---------------- Deel 2: ander pand ---------------- */}
+          <AnderPand bedrijf={pand.bedrijf} kies={open} />
+
+          <p className="r360-klant__voet">
+            Deze pagina is alleen voor u gemaakt door {pand.bedrijf}. Deel de link liever niet met anderen.<br />Mogelijk gemaakt door Roof360.
+          </p>
+        </div>
+
+        {keuze && <Formulier code={code} keuze={keuze} pand={pand} sluit={() => setKeuze(null)}
+          klaar={() => { setKeuze(null); setVerstuurd(`${pand.bedrijf} heeft uw aanvraag ontvangen en neemt zo snel mogelijk contact met u op.`); }} />}
+      </IonContent>
+    </IonPage>
+  );
+}
+
+function AnderPand({ bedrijf, kies }: { bedrijf: string; kies: (k: Keuze) => void }) {
+  const [zoek, setZoek] = useState('');
+  const [lijst, setLijst] = useState<BagAdres[]>([]);
+  const [gekozen, setGekozen] = useState<{ adres: string; bag_pand?: string | null; lat?: number | null; lon?: number | null } | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const [f, setF] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (gekozen || zoek.trim().length < 4) { setLijst([]); return; }
+    const t = setTimeout(() => {
+      setBezig(true);
+      zoekAdressen(zoek).then(l => { setLijst(l); setF(l.length ? null : 'Geen adres gevonden. Probeer straat, huisnummer en plaats.'); })
+        .catch(() => setF('Zoeken lukt nu niet. Typ het adres helemaal uit, dan kunt u het toch versturen.'))
+        .finally(() => setBezig(false));
+    }, 350);
+    return () => clearTimeout(t);
+  }, [zoek, gekozen]);
+
+  async function neem(a: BagAdres) {
+    setGekozen({ adres: volledigAdres(a), lat: a.lat, lon: a.lon }); setLijst([]); setF(null);
+    // Pandnummer erbij (handig voor kantoor), als dat lukt.
+    try { const r = await haalPanden(a); setGekozen({ adres: volledigAdres(a), lat: a.lat, lon: a.lon, bag_pand: r.panden[0]?.id ?? null }); }
+    catch { /* zonder pandnummer is ook goed */ }
+  }
+
+  return (
+    <section className="r360-klant__kaart">
+      <h2>Heeft u nog een pand?</h2>
+      <p>Ook voor uw andere panden staat {bedrijf} voor u klaar.</p>
+      {!gekozen ? <>
+        <label className="r360-klant__label" htmlFor="ander-adres">Adres van het pand</label>
+        <input id="ander-adres" className="r360-klant__invoer" value={zoek} placeholder="Bijvoorbeeld Kerkstraat 5 Gorinchem"
+          autoComplete="street-address" onChange={e => setZoek(e.target.value)} />
+        {bezig && <p className="r360-klant__klein">Zoeken…</p>}
+        {lijst.length > 0 && <ul className="r360-klant__adressen">
+          {lijst.map(a => <li key={a.id}><button type="button" onClick={() => neem(a)}>{a.weergavenaam}</button></li>)}
+        </ul>}
+        {f && <p className="r360-klant__klein">{f}</p>}
+        {f && zoek.trim().length >= 6 && <button type="button" className="r360-klant__link"
+          onClick={() => setGekozen({ adres: zoek.trim() })}>Toch dit adres gebruiken</button>}
+      </> : <>
+        <div className="r360-klant__gekozen">
+          <span>{gekozen.adres}</span>
+          <button type="button" className="r360-klant__link" onClick={() => { setGekozen(null); setZoek(''); }}>Ander adres</button>
+        </div>
+        <div className="r360-klant__knoppen">
+          <button type="button" onClick={() => kies({ soort: 'other_look', anderPand: gekozen })}>
+            <strong>Dak vrijblijvend laten bekijken</strong><span>We kijken en vertellen u eerlijk hoe het ervoor staat.</span>
+          </button>
+          <button type="button" onClick={() => kies({ soort: 'other_repair_quote', anderPand: gekozen })}>
+            <strong>Offerte voor een reparatie</strong><span>Lekkage of iets dat beter moet.</span>
+          </button>
+          <button type="button" onClick={() => kies({ soort: 'other_renovation', anderPand: gekozen })}>
+            <strong>Offerte voor een nieuw dak</strong><span>Renovatie of verduurzamen.</span>
+          </button>
+        </div>
+      </>}
+    </section>
+  );
+}
+
+function Formulier({ code, keuze, pand, sluit, klaar }: { code: string; keuze: Keuze; pand: KlantPand; sluit: () => void; klaar: () => void }) {
+  const [bericht, setBericht] = useState('');
+  const [naam, setNaam] = useState(pand.contact.naam ?? '');
+  const [telefoon, setTelefoon] = useState(pand.contact.telefoon ?? '');
+  const [email, setEmail] = useState(pand.contact.email ?? '');
+  const [bezig, setBezig] = useState(false);
+  const [f, setF] = useState<string | null>(null);
+  const vraag = keuze.soort === 'leak' ? 'Waar ziet u de lekkage of schade?'
+    : keuze.soort === 'maintenance' ? 'Iets dat we moeten weten? (mag leeg)'
+    : 'Vertel kort wat u in gedachten heeft (mag leeg)';
+
+  async function stuur() {
+    setBezig(true); setF(null);
+    try { await stuurAanvraag(code, { soort: keuze.soort, bericht, naam, telefoon, email, anderPand: keuze.anderPand ?? null }); klaar(); }
+    catch (x) { setF((x as Error).message); }
+    finally { setBezig(false); }
+  }
+
+  return (
+    <div className="r360-klant__laag" role="dialog" aria-modal="true" aria-labelledby="formulier-titel" onClick={e => { if (e.target === e.currentTarget) sluit(); }}>
+      <div className="r360-klant__formulier">
+        <button type="button" className="r360-klant__sluit" aria-label="Sluiten" onClick={sluit}>✕</button>
+        <h2 id="formulier-titel">{aanvraagNamen[keuze.soort]}</h2>
+        <p className="r360-klant__klein">{keuze.anderPand ? keuze.anderPand.adres : [pand.adres.straat, pand.adres.plaats].filter(Boolean).join(', ')}</p>
+        <label className="r360-klant__label" htmlFor="f-bericht">{vraag}</label>
+        <textarea id="f-bericht" className="r360-klant__invoer" rows={3} maxLength={2000} value={bericht} onChange={e => setBericht(e.target.value)} />
+        <label className="r360-klant__label" htmlFor="f-naam">Uw naam</label>
+        <input id="f-naam" className="r360-klant__invoer" autoComplete="name" value={naam} onChange={e => setNaam(e.target.value)} />
+        <label className="r360-klant__label" htmlFor="f-tel">Telefoon</label>
+        <input id="f-tel" className="r360-klant__invoer" type="tel" autoComplete="tel" value={telefoon} onChange={e => setTelefoon(e.target.value)} />
+        <label className="r360-klant__label" htmlFor="f-mail">E-mail</label>
+        <input id="f-mail" className="r360-klant__invoer" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} />
+        {f && <p className="r360-klant__fout">{f}</p>}
+        <button type="button" className="r360-klant__verstuur" disabled={bezig} onClick={stuur}>{bezig ? 'Versturen…' : 'Versturen'}</button>
+      </div>
+    </div>
+  );
+}

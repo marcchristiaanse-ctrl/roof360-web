@@ -195,9 +195,11 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
       )}
       {stippen.map((s, i) => (
         <g key={`stip-${i}`} transform={`translate(${sx(s.p.x)},${sy(s.p.y)})`} pointerEvents="none">
-          <circle r={letter * (s.nu ? 0.75 : 0.5)} className={s.nu ? 'r360-lek r360-lek--nu' : 'r360-lek'} strokeWidth={letter / 6} />
-          {s.nu && <circle r={letter * 1.3} className="r360-lek__ring" strokeWidth={letter / 10} />}
-          {s.label && <text x={letter * 0.9} y={-letter * 0.6} fontSize={letter * 0.8} className="r360-lek__tekst">{s.label}</text>}
+          {/* Klein, zodat meerdere lekken op (bijna) dezelfde plek allemaal te zien blijven. */}
+          {s.nu && <circle r={letter * 0.6} className="r360-lek__ring" fill="none" stroke="#f28a1c" strokeWidth={letter / 14} />}
+          <circle r={letter * (s.nu ? 0.3 : 0.22)} className={s.nu ? 'r360-lek r360-lek--nu' : 'r360-lek'}
+            fill={s.nu ? '#f28a1c' : '#1e88e5'} fillOpacity={s.nu ? 1 : 0.8} stroke="#fff" strokeWidth={letter / 16} />
+          {s.label && <text x={letter * 0.4} y={-letter * 0.3} fontSize={letter * 0.55} className="r360-lek__tekst">{s.label}</text>}
         </g>
       ))}
     </svg>

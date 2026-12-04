@@ -1,0 +1,100 @@
+/* Klantpagina: rustig, groot en duidelijk. Huisstijl: donkerblauw (zoals de werkbon-PDF), oranje voor de lekplek. */
+.r360-klant {
+  --background: #f3f6f9;
+  --k-navy: #012142;
+  --k-tekst: #1d2733;
+  --k-zacht: #5b6877;
+  --k-lijn: #dfe5ec;
+  --k-oranje: #f28a1c;
+  --k-groen: #1f8a4c;
+  color: var(--k-tekst);
+  font-size: 16px;
+}
+.r360-klant__midden { display: flex; justify-content: center; padding: 80px 0; }
+.r360-klant__kop {
+  background: var(--k-navy); color: #fff;
+  padding: calc(28px + env(safe-area-inset-top)) 20px 56px;
+}
+.r360-klant__kop h1 { margin: 6px 0 4px; font-size: 26px; font-weight: 700; line-height: 1.2; }
+.r360-klant__kop p { margin: 0; opacity: 0.85; }
+.r360-klant__bedrijf { font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.8; }
+.r360-klant__body { max-width: 640px; margin: -36px auto 0; padding: 0 16px 32px; }
+.r360-klant__kaart {
+  background: #fff; border-radius: 16px; padding: 20px; margin-bottom: 16px;
+  box-shadow: 0 1px 3px rgba(1, 33, 66, 0.08);
+}
+.r360-klant__kaart h2 { margin: 0 0 12px; font-size: 20px; color: var(--k-navy); }
+.r360-klant__kaart h3 { margin: 20px 0 8px; font-size: 16px; color: var(--k-navy); }
+.r360-klant__kaart p { margin: 0 0 8px; line-height: 1.45; }
+.r360-klant__kaart--fout { margin-top: 40px; }
+.r360-klant__klein { font-size: 14px; color: var(--k-zacht); }
+
+.r360-klant__contract {
+  display: flex; gap: 12px; align-items: flex-start;
+  background: #eaf6ef; border-radius: 12px; padding: 14px; margin-bottom: 16px;
+}
+.r360-klant__contract p { margin: 2px 0 0; font-size: 15px; }
+.r360-klant__vink {
+  flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--k-groen); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-weight: 700;
+}
+.r360-klant__dak { border: 1px solid var(--k-lijn); border-radius: 12px; overflow: hidden; background: #fbfcfd; margin-bottom: 8px; }
+.r360-klant__dak svg { display: block; width: 100%; height: auto; max-height: 360px; }
+
+.r360-klant__historie { list-style: none; margin: 0; padding: 0; }
+.r360-klant__historie li { border-top: 1px solid var(--k-lijn); padding: 12px 0; }
+.r360-klant__historie li:first-child { border-top: 0; padding-top: 4px; }
+.r360-klant__regel { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-bottom: 2px; }
+.r360-klant__datum { font-size: 14px; color: var(--k-zacht); }
+.r360-klant__status { font-size: 13px; font-weight: 600; border-radius: 10px; padding: 2px 10px; white-space: nowrap; }
+.r360-klant__status.is-klaar { background: #eaf6ef; color: var(--k-groen); }
+.r360-klant__status.is-bezig { background: #fff2e3; color: #b25e00; }
+.r360-klant__status.is-gepland { background: #e8f1fb; color: #1e5fa8; }
+.r360-klant__titel { font-weight: 600; margin-bottom: 2px; }
+.r360-klant__nr { font-weight: 400; color: var(--k-zacht); font-size: 14px; }
+
+.r360-klant__knoppen { display: grid; gap: 10px; }
+.r360-klant__knoppen button {
+  text-align: left; font: inherit; color: inherit; background: #fff; cursor: pointer;
+  border: 1px solid var(--k-lijn); border-left: 4px solid var(--k-oranje); border-radius: 12px; padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 2px; min-height: 56px;
+}
+.r360-klant__knoppen button:active { background: #fff7ee; }
+.r360-klant__knoppen strong { font-size: 16px; color: var(--k-navy); }
+.r360-klant__knoppen span { font-size: 14px; color: var(--k-zacht); }
+
+.r360-klant__label { display: block; font-size: 14px; font-weight: 600; margin: 12px 0 4px; }
+.r360-klant__invoer {
+  width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; color: inherit; background: #fff;
+  border: 1px solid #c7d0da; border-radius: 10px; padding: 11px 12px;
+}
+.r360-klant__invoer:focus { outline: 2px solid var(--k-navy); outline-offset: 0; border-color: var(--k-navy); }
+.r360-klant__adressen { list-style: none; margin: 6px 0 0; padding: 0; border: 1px solid var(--k-lijn); border-radius: 10px; overflow: hidden; }
+.r360-klant__adressen li + li { border-top: 1px solid var(--k-lijn); }
+.r360-klant__adressen button { width: 100%; text-align: left; font: inherit; color: inherit; background: #fff; border: 0; padding: 12px; }
+.r360-klant__gekozen {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  background: #f3f6f9; border-radius: 10px; padding: 10px 12px; margin: 8px 0 12px; font-weight: 600;
+}
+.r360-klant__link { font: inherit; font-size: 14px; color: #1e5fa8; background: none; border: 0; padding: 4px 0; text-decoration: underline; }
+
+.r360-klant__bedankt { background: #eaf6ef; border: 1px solid #bfe3cd; border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; }
+.r360-klant__voet { text-align: center; font-size: 13px; color: var(--k-zacht); margin-top: 24px; line-height: 1.5; }
+
+.r360-klant__laag {
+  position: fixed; inset: 0; z-index: 50; background: rgba(1, 33, 66, 0.45);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.r360-klant__formulier {
+  position: relative; background: #fff; width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto;
+  border-radius: 18px 18px 0 0; padding: 22px 20px calc(20px + env(safe-area-inset-bottom));
+}
+@media (min-width: 600px) { .r360-klant__laag { align-items: center; } .r360-klant__formulier { border-radius: 18px; } }
+.r360-klant__formulier h2 { margin: 0 32px 4px 0; font-size: 20px; color: var(--k-navy); }
+.r360-klant__sluit { position: absolute; top: 14px; right: 14px; font-size: 18px; background: none; border: 0; color: var(--k-zacht); padding: 6px; }
+.r360-klant__fout { color: #b3261e; font-size: 14px; margin: 12px 0 0; }
+.r360-klant__verstuur {
+  width: 100%; margin-top: 18px; font: inherit; font-weight: 700; font-size: 17px; color: #fff;
+  background: var(--k-navy); border: 0; border-radius: 12px; padding: 14px;
+}
+.r360-klant__verstuur:disabled { opacity: 0.6; }

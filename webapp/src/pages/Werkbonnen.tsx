@@ -10,6 +10,9 @@ import { haalMedewerkers, haalWerkbonnen, magPrijzenZien, statusNamen, toewijzin
 import { metCache } from '../offline';
 import { OfflineBalk, planTekst } from './WerkbonDelen';
 import { Planning, TeFactureren } from './WerkbonOverzichten';
+import { Aanvragen } from './KlantKantoor';
+import { haalAanvragen } from '../klantpagina';
+import { useLocation } from 'react-router-dom';
 import { useBedrijf } from '../useBedrijf';
 import { Melding, NietIngelogd } from './Gebouwen';
 import { Meldingen } from './Meldingen';
@@ -26,8 +29,11 @@ export default function Werkbonnen() {
   const [fout, setFout] = useState<string | null>(null);
   const [zoek, setZoek] = useState('');
   const [namen, setNamen] = useState<Record<string, string>>({});
-  type Filter = 'alle' | 'mij' | 'planning' | 'factureren';
-  const [filter, setFilter] = useState<Filter>('alle');
+  type Filter = 'alle' | 'mij' | 'planning' | 'factureren' | 'aanvragen';
+  // Vanuit de pushmelding "Nieuwe aanvraag": meteen de aanvragen.
+  const naarAanvragen = new URLSearchParams(useLocation().search).has('aanvragen');
+  const [filter, setFilter] = useState<Filter>(naarAanvragen ? 'aanvragen' : 'alle');
+  const [openAanvragen, setOpenAanvragen] = useState(0);
   const mij = sessie ? sessie.user.id : null;
   // Monteurs krijgen van de database alleen hun eigen bonnen (migratie 0018).
   const monteur = !!bedrijf && ['worker', 'service'].includes(bedrijf.role);
@@ -38,6 +44,7 @@ export default function Werkbonnen() {
     setFout(null);
     haalWerkbonnen(bedrijf.tenant_id).then(setBonnen).catch(e => setFout(e.message));
     haalMedewerkers(bedrijf.tenant_id).then(l => setNamen(Object.fromEntries(l.map(m => [m.user_id, m.name])))).catch(() => {});
+    if (magPrijzenZien(bedrijf.role)) haalAanvragen(bedrijf.tenant_id).then(l => setOpenAanvragen(l.filter(a => a.status === 'new').length)).catch(() => {});
     metCache(`gebouwen:${bedrijf.tenant_id}`, () => haalGebouwen(bedrijf.tenant_id)).then(l => setGebouwen(Object.fromEntries(l.filter(g => g.building).map(g => [g.building!.id, g])))).catch(() => {});
   }, [bedrijf?.tenant_id]);
   useEffect(ophalen, [ophalen]);
@@ -83,8 +90,10 @@ export default function Werkbonnen() {
                   <IonSegmentButton value="mij">Voor mij{voorMij ? ` (${voorMij})` : ''}</IonSegmentButton>}
                 <IonSegmentButton value="planning">Planning</IonSegmentButton>
                 {kantoor && <IonSegmentButton value="factureren">Te factureren{teFactureren ? ` (${teFactureren})` : ''}</IonSegmentButton>}
+                {kantoor && <IonSegmentButton value="aanvragen">Aanvragen{openAanvragen ? ` (${openAanvragen})` : ''}</IonSegmentButton>}
               </IonSegment>
               {filter === 'planning' ? <Planning t={bedrijf.tenant_id} adres={adres} namen={namen} mij={mij} open={kantoor ? bonnen : undefined} />
+              : filter === 'aanvragen' ? <Aanvragen t={bedrijf.tenant_id} adres={adres} opAantal={setOpenAanvragen} />
               : filter === 'factureren' ? <TeFactureren t={bedrijf.tenant_id} gebouwen={gebouwen} bedrijf={bedrijf.tenant_name} />
               : <>
               <div className="r360-section">{bonnen.length === 1 ? '1 werkbon' : `${bonnen.length} werkbonnen`}</div>

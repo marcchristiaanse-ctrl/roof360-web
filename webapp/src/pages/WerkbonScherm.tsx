@@ -22,6 +22,9 @@ import {
 } from '../werkbon';
 import { deelOfBewaar, maakWerkbonPdf } from '../werkbonPdf';
 import { metCache } from '../offline';
+import { KlantpaginaBlok } from './KlantKantoor';
+import { haalKlantLink, klantLinkAdres } from '../klantpagina';
+import { pdfTekening } from '../bonTekening';
 import { FotoBewerken } from '../components/FotoBewerken';
 import { KantoorGegevens, Lekplekken, OfflineBalk, Vervolg } from './WerkbonDelen';
 import { leesGetal } from '../components/GetalInvoer';
@@ -163,7 +166,7 @@ export default function WerkbonScherm() {
               {t && magPrijzenZien(bedrijf?.role) && <PrijsBlok t={t} werkbonId={bon.id} sleutel={regels.map(r => r.id + r.version).join()} />}
 
               <WerkbonFotos t={t!} werkbonId={bon.id} />
-              {t && <Lekplekken t={t} bon={bon} bewaar={bewaarOfFout} />}
+              {t && <Lekplekken t={t} bon={bon} bewaar={bewaarOfFout} rol={bedrijf?.role} gebouw={gebouw?.building} />}
 
               <div className="r360-section">Oplossing</div>
               <IonList inset>
@@ -193,6 +196,8 @@ export default function WerkbonScherm() {
               )}
               {t && <Klantversie t={t} bon={bon} melding={melding} adres={gebouw ? gebouwTitel(gebouw) : ''}
                 bedrijf={bedrijf?.tenant_name ?? ''} regels={regels} kantoor={kantoor} />}
+              {t && kantoor && <KlantpaginaBlok t={t} gebouwId={bon.building_id} adres={gebouw ? gebouwTitel(gebouw) : ''}
+                bedrijf={bedrijf?.tenant_name ?? ''} contact={{ naam: melding?.contact_name, telefoon: melding?.contact_phone }} />}
             </>}
         </div>
       </IonContent>
@@ -512,6 +517,10 @@ function Klantversie({ t, bon, melding, adres, bedrijf, regels, kantoor }: {
         bon, melding, adres, bedrijf, regels, prijs,
         monteur: mensen.find(m => m.user_id === bon.assigned_user_id)?.name ?? null,
         opdrachtgever: opdrachtgevers.find(o => o.id === bon.client_party_id) ?? null,
+        tekening: await pdfTekening(t, bon),
+        // Kantoor: link naar de klantpagina van dit pand (wordt gemaakt als die er nog niet is).
+        klantLink: kantoor ? await haalKlantLink(t, bon.building_id, true, { naam: melding?.contact_name, telefoon: melding?.contact_phone })
+          .then(l => l ? klantLinkAdres(l.token) : null).catch(() => null) : null,
         fotos: fotos.filter(f => u[f.storage_path]).map(f => ({ url: u[f.storage_path], toelichting: f.caption, fase: f.phase ?? null })),
       });
       const r = await deelOfBewaar(pdf, `Werkbon ${bon.number}${adres ? ` - ${adres}` : ''}`);

@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { gebouwTitel, type GebouwLink } from '../gegevens';
 import { links } from '../details/media';
 import { metCache } from '../offline';
+import { pdfTekening } from '../bonTekening';
 import {
   euro, haalMelding, haalOpdrachtgevers, haalPlanning, haalRegels, haalTeFactureren, haalWerkbonFotos, lokaleFotos,
   statusNamen, werkbonBewaren, werkbonPrijs, type Opdrachtgever, type Prijs, type Werkbon,
@@ -144,6 +145,7 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
         lijst.push({
           bon: b, melding: m, adres: adres(b.building_id), bedrijf, monteur: null, regels,
           prijs: prijzen[b.id] ?? await werkbonPrijs(t, b.id), opdrachtgever: b.client_party_id ? opdrachtgevers[b.client_party_id] : null,
+          tekening: await pdfTekening(t, b),
           fotos: fotos.filter(f => u[f.storage_path]).map(f => ({ url: u[f.storage_path], toelichting: f.caption, fase: f.phase ?? null })),
         });
       }

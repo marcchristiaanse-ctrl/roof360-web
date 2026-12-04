@@ -1,0 +1,149 @@
+// Kantoor-kant van de klantpagina: per pand de geheime link en het onderhoudscontract,
+// en de lijst met aanvragen die klanten via hun pagina hebben gedaan.
+import { IonButton, IonInput, IonItem, IonLabel, IonList, IonNote, IonSpinner, IonText, IonToggle } from '@ionic/react';
+import { useEffect, useState } from 'react';
+import {
+  aanvraagNamen, haalAanvragen, haalContract, haalKlantLink, klantLinkAdres, trekKlantLinkIn, zetAanvraagStatus, zetContract,
+  type Aanvraag, type Contract, type KlantLink,
+} from '../klantpagina';
+import { whatsappLink, whatsappNummer } from '../werkbon';
+import { datum } from '../taal';
+
+const fout = (x: unknown) => (x as Error).message;
+
+/** Op de werkbon (kantoor): klantpagina-link van dit pand en het onderhoudscontract. */
+export function KlantpaginaBlok({ t, gebouwId, adres, bedrijf, contact }: {
+  t: string; gebouwId: string; adres: string; bedrijf: string;
+  contact: { naam?: string | null; telefoon?: string | null; email?: string | null };
+}) {
+  const [link, setLink] = useState<KlantLink | null | undefined>(undefined);
+  const [contract, setContract] = useState<Contract | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const [gekopieerd, setGekopieerd] = useState(false);
+  const [f, setF] = useState<string | null>(null);
+
+  useEffect(() => {
+    haalKlantLink(t, gebouwId, false).then(setLink).catch(x => { setLink(null); setF(fout(x)); });
+    haalContract(t, gebouwId).then(setContract).catch(() => setContract(null));
+  }, [t, gebouwId]);
+
+  async function doe(actie: () => Promise<void>) {
+    setBezig(true); setF(null);
+    try { await actie(); } catch (x) { setF(fout(x)); } finally { setBezig(false); }
+  }
+  const adresLink = link ? klantLinkAdres(link.token) : '';
+  const tekst = `Beste ${contact.naam || 'klant'}, via deze link ziet u uw dak${adres ? ` (${adres})` : ''}, wat wij hebben gedaan, en kunt u eenvoudig iets aanvragen: ${adresLink}\n\nMet vriendelijke groet,\n${bedrijf}`;
+  const wa = whatsappNummer(contact.telefoon ?? null);
+
+  return <>
+    <div className="r360-section">Klantpagina</div>
+    <IonList inset>
+      <IonItem lines="none">
+        <IonLabel className="ion-text-wrap r360-small">
+          De klant ziet zonder inloggen zijn dak, de lekplekken en wat er gedaan is, en kan iets aanvragen. Geen prijzen, geen namen van monteurs.
+          De link staat ook in de werkbon-PDF.
+        </IonLabel>
+      </IonItem>
+      {link === undefined ? <IonItem lines="none"><IonSpinner name="crescent" /></IonItem>
+        : !link ? (
+          <IonItem lines="none">
+            <IonButton slot="start" size="small" disabled={bezig}
+              onClick={() => doe(async () => setLink(await haalKlantLink(t, gebouwId, true, contact)))}>Link maken</IonButton>
+          </IonItem>
+        ) : <>
+          <IonItem lines="none">
+            <IonLabel className="ion-text-wrap r360-small">
+              {link.open_count === 0 ? 'Nog niet geopend door de klant.'
+                : `${link.open_count}× geopend, laatst op ${datum(link.last_opened_at!, { day: 'numeric', month: 'short' })}.`}
+            </IonLabel>
+          </IonItem>
+          <IonItem lines="none" className="r360-wb-knoppen">
+            <IonButton size="small" fill="outline" onClick={async () => {
+              try { await navigator.clipboard.writeText(adresLink); setGekopieerd(true); setTimeout(() => setGekopieerd(false), 2000); }
+              catch { window.prompt('Kopieer de link', adresLink); }
+            }}>{gekopieerd ? 'Gekopieerd' : 'Kopieer link'}</IonButton>
+            <IonButton size="small" fill="outline" href={adresLink} target="_blank" rel="noopener">Bekijken</IonButton>
+            {wa && <IonButton size="small" fill="outline" href={whatsappLink(wa, tekst)} target="_blank" rel="noopener">WhatsApp</IonButton>}
+            {contact.email && <IonButton size="small" fill="outline"
+              href={`mailto:${contact.email}?subject=${encodeURIComponent(`Uw dak${adres ? `: ${adres}` : ''}`)}&body=${encodeURIComponent(tekst)}`}>Mail</IonButton>}
+            <IonButton size="small" fill="clear" color="danger" disabled={bezig}
+              onClick={() => { if (window.confirm('Link intrekken? De klant kan de pagina dan niet meer openen. Je kunt daarna een nieuwe maken.')) doe(async () => { await trekKlantLinkIn(t, gebouwId); setLink(null); }); }}>
+              Intrekken
+            </IonButton>
+          </IonItem>
+        </>}
+      {contract && <>
+        <IonItem>
+          <IonToggle checked={contract.actief} disabled={bezig}
+            onIonChange={e => { const n = { actief: e.detail.checked, volgende: e.detail.checked ? contract.volgende : null };
+              doe(async () => { await zetContract(t, gebouwId, n.actief, n.volgende); setContract(n); }); }}>
+            Onderhoudscontract
+          </IonToggle>
+        </IonItem>
+        {contract.actief && <IonItem>
+          <IonInput type="month" label="Volgende beurt" labelPlacement="stacked" value={contract.volgende?.slice(0, 7) ?? ''}
+            onIonChange={e => { const v = String(e.detail.value ?? '') || null;
+              doe(async () => { await zetContract(t, gebouwId, true, v); setContract({ actief: true, volgende: v ? `${v}-01` : null }); }); }} />
+        </IonItem>}
+      </>}
+      {f && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{f}</IonText></IonItem>}
+    </IonList>
+  </>;
+}
+
+/** Werkbonnen > Aanvragen: wat klanten via hun pagina vroegen. */
+export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId: string) => string; opAantal?: (n: number) => void }) {
+  const [lijst, setLijst] = useState<Aanvraag[] | null>(null);
+  const [f, setF] = useState<string | null>(null);
+  useEffect(() => {
+    haalAanvragen(t).then(l => { setLijst(l); opAantal?.(l.filter(a => a.status === 'new').length); })
+      .catch(x => { setF(fout(x)); setLijst([]); });
+  }, [t]);
+  async function zet(a: Aanvraag, status: Aanvraag['status']) {
+    try { await zetAanvraagStatus(t, a.id, status); const n = (lijst ?? []).map(x => x.id === a.id ? { ...x, status } : x); setLijst(n); opAantal?.(n.filter(x => x.status === 'new').length); }
+    catch (x) { setF(fout(x)); }
+  }
+  if (lijst === null) return <div className="r360-midden"><IonSpinner name="crescent" /></div>;
+  const open = lijst.filter(a => a.status === 'new'), klaar = lijst.filter(a => a.status !== 'new');
+
+  const kaart = (a: Aanvraag) => {
+    const waar = a.other_building?.adres ?? (a.building_id ? adres(a.building_id) : '');
+    const nieuwBon = a.building_id && !a.other_building ? `/werkbonnen/nieuw?${new URLSearchParams({
+      gebouw: a.building_id, aanvraag: a.id, titel: aanvraagNamen[a.kind] ?? a.subject, omschrijving: a.body ?? '',
+      contact: a.sender_name ?? '', telefoon: a.sender_phone ?? '' })}` : null;
+    return (
+      <IonList inset key={a.id} className={a.status !== 'new' ? 'r360-aanvraag--klaar' : undefined}>
+        <IonItem lines="none">
+          <IonLabel className="ion-text-wrap">
+            <h2 className="r360-row-title">{a.subject}</h2>
+            <p>{waar}{a.other_building ? ' · nieuw pand' : ''}</p>
+          </IonLabel>
+          <IonNote slot="end">{datum(a.received_at, { day: 'numeric', month: 'short' })}</IonNote>
+        </IonItem>
+        {a.body && <IonItem lines="none"><IonText className="r360-small ion-text-wrap">“{a.body}”</IonText></IonItem>}
+        <IonItem lines="none">
+          <IonLabel className="ion-text-wrap r360-small">
+            {a.sender_name ?? 'Onbekend'}
+            {a.sender_phone && <> · <a href={`tel:${a.sender_phone}`}>{a.sender_phone}</a></>}
+            {a.sender_email && <> · <a href={`mailto:${a.sender_email}`}>{a.sender_email}</a></>}
+          </IonLabel>
+        </IonItem>
+        <IonItem lines="none" className="r360-wb-knoppen">
+          {a.status === 'new' ? <>
+            {nieuwBon && <IonButton size="small" routerLink={nieuwBon}>Werkbon maken</IonButton>}
+            {a.other_building && <IonButton size="small" fill="outline" routerLink="/gebouw-toevoegen/bag">Pand toevoegen</IonButton>}
+            <IonButton size="small" fill="outline" onClick={() => zet(a, 'processed')}>Afgehandeld</IonButton>
+          </> : <IonButton size="small" fill="clear" onClick={() => zet(a, 'new')}>Terug naar open</IonButton>}
+        </IonItem>
+      </IonList>
+    );
+  };
+
+  return <>
+    {f && <p className="r360-uitleg">{f}</p>}
+    <div className="r360-section">{open.length === 0 ? 'Geen open aanvragen' : open.length === 1 ? '1 open aanvraag' : `${open.length} open aanvragen`}</div>
+    {open.length === 0 && <p className="r360-uitleg">Klanten doen een aanvraag via hun klantpagina (de link in de werkbon-PDF). Je krijgt dan ook een melding op je telefoon.</p>}
+    {open.map(kaart)}
+    {klaar.length > 0 && <><div className="r360-section">Afgehandeld (laatste 30 dagen)</div>{klaar.map(kaart)}</>}
+  </>;
+}

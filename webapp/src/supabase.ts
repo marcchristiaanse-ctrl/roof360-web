@@ -7,8 +7,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { t } from './taal';
 
-const SUPABASE_URL = 'https://ppfrmpdmjixpuhewfihd.supabase.co';
-const SUPABASE_ANON_KEY =
+export const SUPABASE_URL = 'https://ppfrmpdmjixpuhewfihd.supabase.co';
+export const SUPABASE_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBwZnJtcGRtaml4cHVoZXdmaWhkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE0ODA1ODQsImV4cCI6MjEwNzA1NjU4NH0.p7-CR-8XUo1Cy8Yl2d-cXf8B7inuyOLroygRXV0jKTE';
 
 // Geen automatische herhalingen bij geen bereik: dan toont de app meteen wat op de telefoon bewaard is
