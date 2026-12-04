@@ -98,3 +98,4 @@
   background: var(--k-navy); border: 0; border-radius: 12px; padding: 14px;
 }
 .r360-klant__verstuur:disabled { opacity: 0.6; }
+.r360-klant__tekenen { display: flex; align-items: center; gap: 10px; color: var(--k-zacht); font-size: 15px; padding: 14px 4px; }

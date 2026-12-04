@@ -14,20 +14,27 @@ export const DAKHERKENNING_URL: string =
 // Swift slaat datums standaard op als seconden sinds 1 januari 2001 (zoals createdAt in de iOS-app).
 const SWIFT_NUL = 978307200;
 
-export type HerkenOpties = { lifthuizen?: boolean; dakrandOpGevel?: boolean };
+export type HerkenOpties = { lifthuizen?: boolean; dakrandOpGevel?: boolean; klantCode?: string };
 
 type ServerAntwoord = Detectie & { createdAt?: string | number; parts?: DakDeel[]; fout?: string };
 
 export async function herkenDak(pandId: string, opties: HerkenOpties = {}): Promise<Detectie> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) throw new Error('Je bent in deze app niet (meer) ingelogd. Log opnieuw in in Roof360.');
+  // Klantpagina: geen inlog, wel de geheime code van de pagina (de server laat Supabase die controleren).
+  const { klantCode, ...rest } = opties;
+  let wie: Record<string, string>;
+  if (klantCode) wie = { 'X-Roof360-Klant': klantCode };
+  else {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new Error('Je bent in deze app niet (meer) ingelogd. Log opnieuw in in Roof360.');
+    wie = { Authorization: `Bearer ${token}` };
+  }
   let antwoord: Response;
   try {
     antwoord = await fetch(`${DAKHERKENNING_URL}/dakherkenning`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pandId, ...opties }),
+      headers: { ...wie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pandId, ...rest }),
       signal: AbortSignal.timeout(90_000),
     });
   } catch (e) {

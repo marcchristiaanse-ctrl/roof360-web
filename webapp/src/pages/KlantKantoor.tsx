@@ -7,13 +7,15 @@ import {
   type Aanvraag, type Contract, type KlantLink,
 } from '../klantpagina';
 import { whatsappLink, whatsappNummer } from '../werkbon';
+import { haalBonTekening, maakBonTekening } from '../bonTekening';
 import { datum } from '../taal';
 
 const fout = (x: unknown) => (x as Error).message;
 
 /** Op de werkbon (kantoor): klantpagina-link van dit pand en het onderhoudscontract. */
-export function KlantpaginaBlok({ t, gebouwId, adres, bedrijf, contact }: {
+export function KlantpaginaBlok({ t, gebouwId, adres, bedrijf, contact, ligging }: {
   t: string; gebouwId: string; adres: string; bedrijf: string;
+  ligging?: { latitude?: number | null; longitude?: number | null } | null;
   contact: { naam?: string | null; telefoon?: string | null; email?: string | null };
 }) {
   const [link, setLink] = useState<KlantLink | null | undefined>(undefined);
@@ -48,7 +50,13 @@ export function KlantpaginaBlok({ t, gebouwId, adres, bedrijf, contact }: {
         : !link ? (
           <IonItem lines="none">
             <IonButton slot="start" size="small" disabled={bezig}
-              onClick={() => doe(async () => setLink(await haalKlantLink(t, gebouwId, true, contact)))}>Link maken</IonButton>
+              onClick={() => doe(async () => {
+                // Eerst zorgen dat het dak een tekening heeft (dakherkenning, anders BAG), dan pas de link.
+                if (!(await haalBonTekening(t, gebouwId).catch(() => null))) {
+                  await maakBonTekening(t, { id: gebouwId, ...ligging }, true).catch(() => null);
+                }
+                setLink(await haalKlantLink(t, gebouwId, true, contact));
+              })}>{bezig ? 'Dak tekenen…' : 'Link maken'}</IonButton>
           </IonItem>
         ) : <>
           <IonItem lines="none">
