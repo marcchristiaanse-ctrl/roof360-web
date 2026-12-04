@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import { zetAanvraagStatus } from '../klantpagina';
 import { gebouwTitel, haalGebouwen, type GebouwLink } from '../gegevens';
+import { haalOpdrachtgever } from '../opdrachtgevers';
 import { haalMedewerkers, magToewijzen, nieuweWerkbon, urgentieNamen, werkbonToewijzen, type Medewerker, type Melding as MeldingT } from '../werkbon';
 import { useBedrijf } from '../useBedrijf';
 import { Melding, NietIngelogd } from './Gebouwen';
@@ -22,6 +23,9 @@ export default function WerkbonNieuw() {
   const vooraf = zoekParams.get('gebouw');
   // Vanuit een aanvraag via de klantpagina: alles alvast ingevuld.
   const aanvraag = zoekParams.get('aanvraag');
+  // Vanaf het scherm van een opdrachtgever: die staat er meteen op.
+  const opdrachtgeverId = zoekParams.get('opdrachtgever');
+  const [opdrachtgever, setOpdrachtgever] = useState<string | null>(null);
   const [gebouwen, setGebouwen] = useState<GebouwLink[] | null>(null);
   const [gebouw, setGebouw] = useState<string | null>(vooraf);
   const [zoek, setZoek] = useState('');
@@ -37,6 +41,7 @@ export default function WerkbonNieuw() {
 
   useEffect(() => {
     if (bedrijf) haalGebouwen(bedrijf.tenant_id).then(setGebouwen).catch(e => setFout(e.message));
+    if (bedrijf && opdrachtgeverId) haalOpdrachtgever(bedrijf.tenant_id, opdrachtgeverId).then(o => setOpdrachtgever(o?.company_name ?? null)).catch(() => {});
     if (bedrijf && magToewijzen(bedrijf.role)) haalMedewerkers(bedrijf.tenant_id).then(setMensen).catch(() => setMensen([]));
   }, [bedrijf?.tenant_id]);
 
@@ -51,7 +56,7 @@ export default function WerkbonNieuw() {
     setBezig(true); setFout(null);
     try {
       const w = await nieuweWerkbon(bedrijf.tenant_id, {
-        gebouwId: gebouw, titel, omschrijving, urgentie, contactNaam: contact, contactTelefoon: telefoon,
+        gebouwId: gebouw, titel, omschrijving, urgentie, contactNaam: contact, contactTelefoon: telefoon, opdrachtgeverId,
       });
       // Monteur kiezen mag mislukken: de werkbon staat er dan al, toewijzen kan ook in de bon zelf.
       if (monteur) await werkbonToewijzen(bedrijf.tenant_id, w.id, monteur).catch(() => {});
@@ -76,6 +81,7 @@ export default function WerkbonNieuw() {
             : bedrijfFout ? <Melding tekst={bedrijfFout} />
             : !bedrijf ? <Melding tekst="Je bent nog niet actief bij een bedrijf." />
             : <>
+              {opdrachtgeverId && <p className="r360-uitleg">Opdrachtgever: <strong>{opdrachtgever ?? '…'}</strong></p>}
               <div className="r360-section">Gebouw</div>
               {gekozen ? (
                 <IonList inset>

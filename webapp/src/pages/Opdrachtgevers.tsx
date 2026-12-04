@@ -1,0 +1,377 @@
+// Opdrachtgevers (kantoor): lijst met zoeken, een opdrachtgever toevoegen of wijzigen,
+// contactpersonen en de werkbonnen die op deze opdrachtgever staan.
+import {
+  IonBackButton, IonButton, IonButtons, IonCheckbox, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList,
+  IonNote, IonPage, IonSearchbar, IonSegment, IonSegmentButton, IonSpinner, IonText, IonTitle, IonToolbar, useIonViewWillEnter,
+} from '@ionic/react';
+import { add } from 'ionicons/icons';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useHistory, useParams } from 'react-router-dom';
+import { useBedrijf } from '../useBedrijf';
+import {
+  adresRegels, contactNaam, contactOpslaan, contactVerwijderen, haalAlleOpdrachtgevers, haalBonnenVanOpdrachtgever,
+  haalContactpersonen, haalOpdrachtgever, leegOpdrachtgever, opdrachtgeverArchiveren, opdrachtgeverOpslaan,
+  type BonVanOpdrachtgever, type Contactpersoon, type InvulVeld, type OpdrachtgeverVol,
+} from '../opdrachtgevers';
+import { magPrijzenZien, statusNamen, whatsappLink, whatsappNummer } from '../werkbon';
+import { gebouwTitel, haalGebouwen, type GebouwLink } from '../gegevens';
+import { metCache } from '../offline';
+import { Melding, NietIngelogd } from './Gebouwen';
+import { datumKort } from './Projecten';
+import { t as vertaalTekst } from '../taal';
+import './Account.css';
+import './Gebouwen.css';
+import './Werkbon.css';
+
+const emailGoed = (e: string) => !e.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
+
+/** Gemeenschappelijke rand: inloggen, bedrijf en alleen voor kantoor. */
+function useKantoor() {
+  const b = useBedrijf();
+  const kantoor = magPrijzenZien(b.bedrijf?.role);
+  const blok = b.laden ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
+    : !b.sessie ? <NietIngelogd />
+    : b.fout ? <Melding tekst={b.fout} />
+    : !b.bedrijf ? <Melding tekst={vertaalTekst('company.noActiveMembership')} />
+    : !kantoor ? <Melding tekst="Opdrachtgevers zijn alleen voor kantoor (eigenaar, beheerder of planner)." />
+    : null;
+  return { ...b, t: b.bedrijf?.tenant_id, blok };
+}
+
+// ---------------- Lijst ----------------
+export default function Opdrachtgevers() {
+  const { t, blok } = useKantoor();
+  const [lijst, setLijst] = useState<OpdrachtgeverVol[] | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [zoek, setZoek] = useState('');
+  const [archief, setArchief] = useState(false);
+
+  const ophalen = useCallback(() => {
+    if (!t) return;
+    setFout(null);
+    metCache(`opdrachtgevers-alle:${t}`, () => haalAlleOpdrachtgevers(t)).then(setLijst).catch(e => { setFout(e.message); setLijst(l => l ?? []); });
+  }, [t]);
+  useEffect(ophalen, [ophalen]);
+  useIonViewWillEnter(ophalen, [ophalen]);
+
+  const actief = (lijst ?? []).filter(o => !o.is_archived), gearchiveerd = (lijst ?? []).filter(o => o.is_archived);
+  const zichtbaar = useMemo(() => {
+    const z = zoek.trim().toLowerCase();
+    return (archief ? gearchiveerd : actief).filter(o => !z || [o.company_name, o.customer_number, o.city, o.email_address, o.invoice_email_address, o.street]
+      .some(x => x?.toLowerCase().includes(z)));
+  }, [lijst, zoek, archief]);
+
+  return (
+    <IonPage>
+      <IonHeader translucent>
+        <IonToolbar>
+          <IonButtons slot="start"><IonBackButton defaultHref="/" text={vertaalTekst('common.start')} /></IonButtons>
+          <IonTitle>Opdrachtgevers</IonTitle>
+          {!blok && <IonButtons slot="end">
+            <IonButton routerLink="/opdrachtgevers/nieuw" aria-label="Nieuwe opdrachtgever"><IonIcon icon={add} /></IonButton>
+          </IonButtons>}
+        </IonToolbar>
+        {!blok && lijst && lijst.length > 0 && <IonToolbar>
+          <IonSearchbar placeholder="Zoek op naam, plaats of klantnummer" value={zoek} onIonInput={e => setZoek(String(e.detail.value ?? ''))} />
+        </IonToolbar>}
+      </IonHeader>
+      <IonContent fullscreen className="r360-form">
+        <div className="r360-form__body">
+          {blok ?? (lijst === null ? <div className="r360-midden"><IonSpinner name="crescent" /></div> : <>
+            {fout && <Melding tekst={fout} />}
+            {gearchiveerd.length > 0 && <IonSegment value={archief ? 'archief' : 'actief'} onIonChange={e => setArchief(e.detail.value === 'archief')} className="r360-wb-filter">
+              <IonSegmentButton value="actief">Actief ({actief.length})</IonSegmentButton>
+              <IonSegmentButton value="archief">Archief ({gearchiveerd.length})</IonSegmentButton>
+            </IonSegment>}
+            <div className="r360-section">{archief ? 'Gearchiveerd' : actief.length === 1 ? '1 opdrachtgever' : `${actief.length} opdrachtgevers`}</div>
+            {lijst.length === 0 ? <p className="r360-uitleg">
+                Nog geen opdrachtgevers. Een opdrachtgever is wie de rekening krijgt: een VvE, beheerder, bedrijf of particulier.
+                Voeg de eerste toe met de knop hieronder. Op een werkbon kies je daarna de opdrachtgever.
+              </p>
+              : zichtbaar.length === 0 ? <Melding tekst="Geen opdrachtgever gevonden." />
+              : <IonList inset>
+                {zichtbaar.map(o => (
+                  <IonItem key={o.id} button detail routerLink={`/opdrachtgevers/${o.id}`}>
+                    <IonLabel>
+                      <h2 className="r360-row-title">{o.company_name}</h2>
+                      <p>{[o.customer_number && `Klantnr. ${o.customer_number}`, o.city].filter(Boolean).join(' · ') || 'Geen adres'}</p>
+                      {(o.invoice_email_address || o.email_address || o.phone_number) &&
+                        <p>{o.invoice_email_address || o.email_address || o.phone_number}</p>}
+                    </IonLabel>
+                  </IonItem>
+                ))}
+              </IonList>}
+            <div className="r360-form__actions">
+              <IonButton expand="block" routerLink="/opdrachtgevers/nieuw">Nieuwe opdrachtgever</IonButton>
+            </div>
+          </>)}
+        </div>
+      </IonContent>
+    </IonPage>
+  );
+}
+
+// ---------------- Eén opdrachtgever ----------------
+const veldNamen: { veld: InvulVeld; label: string; type?: 'email' | 'tel'; placeholder?: string; uitleg?: string }[] = [
+  { veld: 'company_name', label: 'Naam (bedrijf, VvE of particulier) *' },
+  { veld: 'customer_number', label: 'Klantnummer', placeholder: 'zoals in SnelStart' },
+  { veld: 'company_registration_number', label: 'KvK-nummer' },
+];
+const adresVelden: { veld: InvulVeld; label: string; placeholder?: string }[] = [
+  { veld: 'street', label: 'Straat' },
+  { veld: 'house_number', label: 'Huisnummer' },
+  { veld: 'house_number_addition', label: 'Toevoeging' },
+  { veld: 'post_office_box_number', label: 'Postbus', placeholder: 'alleen als de post naar een postbus gaat' },
+  { veld: 'postal_code', label: 'Postcode' },
+  { veld: 'city', label: 'Plaats' },
+];
+const contactVelden: { veld: InvulVeld; label: string; type: 'email' | 'tel'; placeholder?: string }[] = [
+  { veld: 'email_address', label: 'E-mail', type: 'email' },
+  { veld: 'invoice_email_address', label: 'E-mail voor facturen', type: 'email', placeholder: 'leeg = zelfde als e-mail' },
+  { veld: 'phone_number', label: 'Telefoon', type: 'tel' },
+  { veld: 'mobile_phone_number', label: 'Mobiel', type: 'tel' },
+];
+
+export function OpdrachtgeverScherm() {
+  const { id } = useParams<{ id: string }>();
+  const nieuw = id === 'nieuw';
+  const history = useHistory();
+  const { t, blok } = useKantoor();
+  const [o, setO] = useState<OpdrachtgeverVol | null>(nieuw ? leegOpdrachtgever() : null);
+  const [concept, setConcept] = useState<OpdrachtgeverVol>(leegOpdrachtgever());
+  const [contacten, setContacten] = useState<Contactpersoon[]>([]);
+  const [bonnen, setBonnen] = useState<BonVanOpdrachtgever[] | null>(null);
+  const [gebouwen, setGebouwen] = useState<Record<string, GebouwLink>>({});
+  const [bezig, setBezig] = useState(false);
+  const [fout, setFout] = useState<string | null>(null);
+  const [melding, setMelding] = useState<string | null>(null);
+  const [weg, setWeg] = useState(false);
+  const [bewerken, setBewerken] = useState(false);
+
+  useEffect(() => {
+    if (!t) return;
+    if (nieuw) { const l = leegOpdrachtgever(); setO(l); setConcept(l); return; }
+    haalOpdrachtgever(t, id).then(r => { if (!r) setWeg(true); else { setO(r); setConcept(r); } }).catch(x => setFout(x.message));
+    haalContactpersonen(t, id).then(setContacten).catch(() => setContacten([]));
+    haalBonnenVanOpdrachtgever(t, id).then(setBonnen).catch(() => setBonnen([]));
+    metCache(`gebouwen:${t}`, () => haalGebouwen(t)).then(l => setGebouwen(Object.fromEntries(l.filter(g => g.building).map(g => [g.building!.id, g])))).catch(() => {});
+  }, [t, id]);
+
+  const gewijzigd = !!o && (Object.keys(concept) as (keyof OpdrachtgeverVol)[]).some(k => (concept[k] ?? '') !== (o[k] ?? ''));
+  const zet = (v: InvulVeld, w: string) => { setConcept(c => ({ ...c, [v]: w })); setMelding(null); };
+  const foutInvoer = !concept.company_name.trim() ? 'Vul een naam in.'
+    : !emailGoed(concept.email_address) || !emailGoed(concept.invoice_email_address) ? 'Een e-mailadres klopt niet.' : null;
+
+  async function opslaan() {
+    if (!t || foutInvoer) return;
+    setBezig(true); setFout(null); setMelding(null);
+    try {
+      const r = await opdrachtgeverOpslaan(t, concept);
+      if (nieuw) { history.replace(`/opdrachtgevers/${r.id}`); return; }
+      setO(r); setConcept(r); setBewerken(false); setMelding('Opgeslagen.');
+    } catch (x) { setFout((x as Error).message); }
+    finally { setBezig(false); }
+  }
+  async function archiveer(archief: boolean) {
+    if (!t || !o) return;
+    if (archief && !window.confirm(`${o.company_name} archiveren? Je kunt hem dan niet meer kiezen op een nieuwe werkbon. Oude werkbonnen blijven gewoon staan, en je kunt hem later terugzetten.`)) return;
+    setBezig(true); setFout(null);
+    try { const r = await opdrachtgeverArchiveren(t, o, archief); setO(r); setConcept(r); setMelding(archief ? 'Gearchiveerd.' : 'Weer actief.'); }
+    catch (x) { setFout((x as Error).message); }
+    finally { setBezig(false); }
+  }
+
+  const invoer = (v: { veld: InvulVeld; label: string; type?: string; placeholder?: string }) => (
+    <IonItem key={v.veld}>
+      <IonInput label={v.label} labelPlacement="stacked" type={(v.type as 'text') ?? 'text'} placeholder={v.placeholder}
+        inputmode={v.type === 'email' ? 'email' : v.type === 'tel' ? 'tel' : undefined}
+        autocapitalize={v.type === 'email' ? 'off' : 'sentences'}
+        value={concept[v.veld]} onIonInput={e => zet(v.veld, String(e.detail.value ?? ''))} />
+    </IonItem>
+  );
+
+  const tel = o?.mobile_phone_number || o?.phone_number || '';
+  const wa = whatsappNummer(o?.mobile_phone_number || null);
+  const mail = o?.email_address || o?.invoice_email_address || '';
+
+  return (
+    <IonPage>
+      <IonHeader translucent>
+        <IonToolbar>
+          <IonButtons slot="start"><IonBackButton defaultHref="/opdrachtgevers" text="Terug" /></IonButtons>
+          <IonTitle>{nieuw ? 'Nieuwe opdrachtgever' : o?.company_name ?? 'Opdrachtgever'}</IonTitle>
+        </IonToolbar>
+      </IonHeader>
+      <IonContent fullscreen className="r360-form">
+        <div className="r360-form__body">
+          {blok ?? (weg ? <Melding tekst="Deze opdrachtgever bestaat niet (meer)." />
+            : !o ? (fout ? <Melding tekst={fout} /> : <div className="r360-midden"><IonSpinner name="crescent" /></div>) : <>
+            {!nieuw && <>
+              {o.is_archived && <p className="r360-uitleg">Gearchiveerd: niet meer te kiezen op een nieuwe werkbon.</p>}
+              <IonList inset>
+                <IonItem lines="none">
+                  <IonLabel className="ion-text-wrap">
+                    <h2 className="r360-row-title">{o.company_name}</h2>
+                    {adresRegels(o).map(r => <p key={r}>{r}</p>)}
+                    {o.customer_number && <p>Klantnummer {o.customer_number}</p>}
+                    {o.company_registration_number && <p>KvK {o.company_registration_number}</p>}
+                    {[o.phone_number, o.mobile_phone_number].filter(Boolean).map(x => <p key={x}>{x}</p>)}
+                    {o.email_address && <p>{o.email_address}</p>}
+                    {o.invoice_email_address && o.invoice_email_address !== o.email_address && <p>Facturen: {o.invoice_email_address}</p>}
+                  </IonLabel>
+                </IonItem>
+                {(tel || mail || wa) && <IonItem lines="none" className="r360-wb-knoppen">
+                  {tel && <IonButton size="small" fill="outline" href={`tel:${tel}`}>Bellen</IonButton>}
+                  {wa && <IonButton size="small" fill="outline" href={whatsappLink(wa, '')} target="_blank" rel="noopener">WhatsApp</IonButton>}
+                  {mail && <IonButton size="small" fill="outline" href={`mailto:${mail}`}>Mail</IonButton>}
+                </IonItem>}
+                {!bewerken && <IonItem lines="none" className="r360-wb-knoppen">
+                  <IonButton size="small" onClick={() => { setBewerken(true); setMelding(null); }}>Gegevens wijzigen</IonButton>
+                </IonItem>}
+              </IonList>
+            </>}
+
+            {melding && !bewerken && <IonList inset><IonItem lines="none"><IonText color="success" className="r360-small ion-text-wrap">{melding}</IonText></IonItem></IonList>}
+            {(nieuw || bewerken) && <>
+            <div className="r360-section">Gegevens</div>
+            <IonList inset>{veldNamen.map(invoer)}</IonList>
+            <div className="r360-section">Adres</div>
+            <IonList inset>{adresVelden.map(invoer)}</IonList>
+            <div className="r360-section">Bereikbaar</div>
+            <IonList inset>{contactVelden.map(invoer)}</IonList>
+
+            {fout && <IonList inset><IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem></IonList>}
+            {(nieuw || gewijzigd) && foutInvoer && concept.company_name && <p className="r360-uitleg">{foutInvoer}</p>}
+            <div className="r360-form__actions">
+              <IonButton expand="block" disabled={bezig || !!foutInvoer || (!nieuw && !gewijzigd)} onClick={opslaan}>
+                {bezig ? 'Bezig…' : nieuw ? 'Opdrachtgever toevoegen' : 'Wijzigingen opslaan'}
+              </IonButton>
+              {!nieuw && <IonButton expand="block" fill="clear" disabled={bezig} onClick={() => { setConcept(o); setBewerken(false); setFout(null); }}>Annuleren</IonButton>}
+            </div>
+            </>}
+            {!nieuw && !bewerken && fout && <IonList inset><IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem></IonList>}
+
+            {!nieuw && t && <>
+              <Contactpersonen t={t} partyId={o.id} lijst={contacten} setLijst={setContacten} />
+
+              <div className="r360-section">{bonnen === null ? 'Werkbonnen' : bonnen.length === 1 ? '1 werkbon' : `${bonnen.length} werkbonnen`}</div>
+              {bonnen === null ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
+                : bonnen.length === 0 ? <p className="r360-uitleg">Nog geen werkbonnen voor deze opdrachtgever. Op een werkbon kies je bij "Opdrachtgever en planning" wie betaalt.</p>
+                : <IonList inset>
+                  {bonnen.map(b => (
+                    <IonItem key={b.id} button detail routerLink={`/werkbonnen/${b.id}`}>
+                      <IonLabel>
+                        <h2 className="r360-row-title">{b.title}</h2>
+                        <p>{b.number}{gebouwen[b.building_id] ? ` · ${gebouwTitel(gebouwen[b.building_id])}` : ''}</p>
+                        <p><span className={`r360-wb-status is-${b.status}`}>{statusNamen[b.status]}</span>
+                          {b.client_reference ? ` · Ref. ${b.client_reference}` : ''}</p>
+                      </IonLabel>
+                      <IonNote slot="end">{datumKort(b.created_at)}</IonNote>
+                    </IonItem>
+                  ))}
+                </IonList>}
+              {!o.is_archived && <div className="r360-form__actions">
+                <IonButton expand="block" fill="outline" routerLink={`/werkbonnen/nieuw?opdrachtgever=${o.id}`}>Nieuwe werkbon voor {o.company_name}</IonButton>
+              </div>}
+
+              <div className="r360-section">Archief</div>
+              <div className="r360-form__actions">
+                <IonButton expand="block" fill="clear" color={o.is_archived ? 'primary' : 'danger'} disabled={bezig} onClick={() => archiveer(!o.is_archived)}>
+                  {o.is_archived ? 'Weer actief maken' : 'Archiveren'}
+                </IonButton>
+              </div>
+            </>}
+          </>)}
+        </div>
+      </IonContent>
+    </IonPage>
+  );
+}
+
+// ---------------- Contactpersonen ----------------
+type ContactConcept = { id?: string; version?: number; display_name: string; job_title: string; phone_number: string; mobile_phone_number: string; email_address: string; is_primary: boolean };
+const leegContact = (): ContactConcept => ({ display_name: '', job_title: '', phone_number: '', mobile_phone_number: '', email_address: '', is_primary: false });
+
+function Contactpersonen({ t, partyId, lijst, setLijst }: {
+  t: string; partyId: string; lijst: Contactpersoon[]; setLijst: (l: Contactpersoon[]) => void;
+}) {
+  const [bewerk, setBewerk] = useState<ContactConcept | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const [fout, setFout] = useState<string | null>(null);
+
+  async function bewaarContact() {
+    if (!bewerk || !bewerk.display_name.trim() || !emailGoed(bewerk.email_address)) return;
+    setBezig(true); setFout(null);
+    try {
+      const r = await contactOpslaan(t, { ...bewerk, party_id: partyId });
+      // Eén hoofdcontact: de vorige zetten we terug.
+      let n = [...lijst.filter(c => c.id !== r.id), r];
+      if (r.is_primary) {
+        for (const c of n.filter(c => c.is_primary && c.id !== r.id)) {
+          const c2 = await contactOpslaan(t, { ...c, is_primary: false }).catch(() => c);
+          n = n.map(x => x.id === c.id ? c2 : x);
+        }
+      }
+      setLijst(n.sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || contactNaam(a).localeCompare(contactNaam(b))));
+      setBewerk(null);
+    } catch (x) { setFout((x as Error).message); }
+    finally { setBezig(false); }
+  }
+  async function weg(c: Contactpersoon) {
+    if (!window.confirm(`${contactNaam(c)} verwijderen als contactpersoon?`)) return;
+    setBezig(true); setFout(null);
+    try { await contactVerwijderen(t, c); setLijst(lijst.filter(x => x.id !== c.id)); setBewerk(null); }
+    catch (x) { setFout((x as Error).message); }
+    finally { setBezig(false); }
+  }
+  const veld = (k: keyof ContactConcept, label: string, type: 'text' | 'email' | 'tel' = 'text') => (
+    <IonItem>
+      <IonInput label={label} labelPlacement="stacked" type={type} inputmode={type === 'text' ? undefined : type}
+        autocapitalize={type === 'email' ? 'off' : 'sentences'}
+        value={bewerk![k] as string} onIonInput={e => setBewerk(b => b && ({ ...b, [k]: String(e.detail.value ?? '') }))} />
+    </IonItem>
+  );
+
+  return <>
+    <div className="r360-section">Contactpersonen</div>
+    {lijst.length === 0 && !bewerk && <p className="r360-uitleg">Nog geen contactpersonen. Bijvoorbeeld de beheerder of iemand van de VvE.</p>}
+    {lijst.length > 0 && <IonList inset>
+      {lijst.map(c => (
+        <IonItem key={c.id} button detail={false} onClick={() => setBewerk({ ...c })}>
+          <IonLabel className="ion-text-wrap">
+            <h2 className="r360-row-title">{contactNaam(c)}{c.is_primary ? ' · hoofdcontact' : ''}</h2>
+            {c.job_title && <p>{c.job_title}</p>}
+            <p>{[c.mobile_phone_number || c.phone_number, c.email_address].filter(Boolean).join(' · ')}</p>
+          </IonLabel>
+          {(c.mobile_phone_number || c.phone_number) && <IonButton slot="end" size="small" fill="clear"
+            href={`tel:${c.mobile_phone_number || c.phone_number}`} onClick={e => e.stopPropagation()}>Bel</IonButton>}
+        </IonItem>
+      ))}
+    </IonList>}
+    {bewerk ? <>
+      <IonList inset>
+        {veld('display_name', 'Naam *')}
+        {veld('job_title', 'Functie')}
+        {veld('mobile_phone_number', 'Mobiel', 'tel')}
+        {veld('phone_number', 'Telefoon', 'tel')}
+        {veld('email_address', 'E-mail', 'email')}
+        <IonItem>
+          <IonCheckbox checked={bewerk.is_primary} onIonChange={e => setBewerk(b => b && ({ ...b, is_primary: e.detail.checked }))}>
+            Hoofdcontact
+          </IonCheckbox>
+        </IonItem>
+      </IonList>
+      {fout && <p className="r360-uitleg" style={{ color: 'var(--ion-color-danger)' }}>{fout}</p>}
+      <div className="r360-form__actions">
+        <IonButton expand="block" disabled={bezig || !bewerk.display_name.trim() || !emailGoed(bewerk.email_address)} onClick={bewaarContact}>
+          {bezig ? 'Bezig…' : bewerk.id ? 'Contactpersoon opslaan' : 'Contactpersoon toevoegen'}
+        </IonButton>
+        <IonButton expand="block" fill="clear" disabled={bezig} onClick={() => { setBewerk(null); setFout(null); }}>Annuleren</IonButton>
+        {bewerk.id && <IonButton expand="block" fill="clear" color="danger" disabled={bezig}
+          onClick={() => { const c = lijst.find(x => x.id === bewerk.id); if (c) weg(c); }}>Verwijderen</IonButton>}
+      </div>
+    </> : <div className="r360-form__actions">
+      <IonButton expand="block" fill="outline" onClick={() => setBewerk(leegContact())}>Contactpersoon toevoegen</IonButton>
+    </div>}
+  </>;
+}

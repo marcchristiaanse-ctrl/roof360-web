@@ -27,13 +27,13 @@ import Materiaallijsten from './pages/Materiaallijsten';
 import Tarieven from './pages/Tarieven';
 import Medewerkers from './pages/Medewerkers';
 import Klantpagina from './pages/Klantpagina';
+import Opdrachtgevers, { OpdrachtgeverScherm } from './pages/Opdrachtgevers';
 import { t } from './taal';
 
 // Altijd iPhone-stijl, ook op Android en Windows, zodat het overal hetzelfde voelt.
 setupIonicReact({ mode: 'ios' });
 
 const schermen = [
-  { pad: '/opdrachtgevers', titel: t('home.tile.clients.title') },
   { pad: '/snelle-fotos', titel: t('home.tile.quickPhotos.title') },
   { pad: '/agenda', titel: t('home.agenda.title') },
 ];
@@ -62,6 +62,8 @@ export default function App() {
           <Route exact path="/tarieven" component={Tarieven} />
           <Route exact path="/medewerkers" component={Medewerkers} />
           <Route exact path="/klant/:code" component={Klantpagina} />
+          <Route exact path="/opdrachtgevers" component={Opdrachtgevers} />
+          <Route exact path="/opdrachtgevers/:id" component={OpdrachtgeverScherm} />
           <Route exact path="/gebouwen" component={Gebouwen} />
           <Route exact path="/gebouwen/:id" component={Gebouw} />
           <Route exact path="/gebouwen/:id/aanpassen" component={TekeningBewerken} />
