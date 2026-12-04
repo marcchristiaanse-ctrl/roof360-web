@@ -9,6 +9,7 @@ import { gebouwTitel, haalGebouwen, type GebouwLink } from '../gegevens';
 import { haalMedewerkers, haalWerkbonnen, statusNamen, toewijzingNamen, type Werkbon } from '../werkbon';
 import { useBedrijf } from '../useBedrijf';
 import { Melding, NietIngelogd } from './Gebouwen';
+import { Meldingen } from './Meldingen';
 import { datumKort } from './Projecten';
 import { t } from '../taal';
 import './Account.css';
@@ -68,6 +69,7 @@ export default function Werkbonnen() {
             : bonnen === null ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
             : <>
               {monteur && <p className="r360-uitleg">Je ziet alleen de werkbonnen die op jouw naam staan.</p>}
+              {monteur && <Meldingen alleenAlsUit />}
               {!monteur && (bonnen ?? []).some(b => b.assigned_user_id === mij) && (
                 <IonSegment value={filter} onIonChange={e => setFilter(e.detail.value as 'alle' | 'mij')} className="r360-wb-filter">
                   <IonSegmentButton value="alle">Alle</IonSegmentButton>

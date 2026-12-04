@@ -1,0 +1,43 @@
+// Knop "Meldingen aanzetten": een monteur krijgt dan een melding op zijn telefoon zodra er een werkbon voor hem
+// klaarstaat, en elke 30 minuten opnieuw tot hij hem accepteert.
+import { IonButton, IonItem, IonLabel, IonList, IonSpinner, IonText } from '@ionic/react';
+import { useEffect, useState } from 'react';
+import { pushAanzetten, pushStatus, pushUitzetten, type PushStatus } from '../pushmeldingen';
+
+export function Meldingen({ alleenAlsUit = false }: { alleenAlsUit?: boolean }) {
+  const [stand, setStand] = useState<PushStatus | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const [fout, setFout] = useState<string | null>(null);
+  useEffect(() => { pushStatus().then(setStand).catch(() => setStand('kan-niet')); }, []);
+  if (stand === null || (alleenAlsUit && (stand === 'aan' || stand === 'kan-niet'))) return null;
+
+  async function doe(actie: () => Promise<void>) {
+    setBezig(true); setFout(null);
+    try { await actie(); } catch (x) { setFout((x as Error).message); }
+    setStand(await pushStatus().catch(() => 'kan-niet' as const)); setBezig(false);
+  }
+
+  return (
+    <>
+      <div className="r360-section">Meldingen</div>
+      <IonList inset>
+        <IonItem lines={fout ? undefined : 'none'}>
+          <IonLabel className="ion-text-wrap">
+            {stand === 'aan' && <p>Meldingen staan aan op dit apparaat. Je krijgt een melding als er een werkbon voor je klaarstaat, en elke 30 minuten opnieuw tot je hem accepteert (tussen 7 en 21 uur).</p>}
+            {stand === 'uit' && <p>Zet meldingen aan, dan zie je op je telefoon meteen als er een werkbon voor je klaarstaat.</p>}
+            {stand === 'geblokkeerd' && <p>Meldingen zijn voor Roof360 geblokkeerd. Zet ze aan bij de instellingen van je telefoon of browser en open Roof360 opnieuw.</p>}
+            {stand === 'beginscherm' && <p>Op een iPhone werken meldingen alleen als Roof360 op je beginscherm staat. Tik in Safari op de deelknop (vierkant met pijl), kies <b>Zet op beginscherm</b>, open Roof360 vanaf daar en zet hier meldingen aan.</p>}
+            {stand === 'kan-niet' && <p>Deze browser kan geen meldingen tonen. Gebruik Safari (iPhone) of Chrome (Android).</p>}
+          </IonLabel>
+          {(stand === 'uit' || stand === 'aan') && (
+            <IonButton slot="end" fill={stand === 'aan' ? 'clear' : 'solid'} color={stand === 'aan' ? 'medium' : 'primary'} disabled={bezig}
+              onClick={() => doe(stand === 'aan' ? pushUitzetten : pushAanzetten)}>
+              {bezig ? <IonSpinner name="crescent" /> : stand === 'aan' ? 'Uitzetten' : 'Aanzetten'}
+            </IonButton>
+          )}
+        </IonItem>
+        {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
+      </IonList>
+    </>
+  );
+}
