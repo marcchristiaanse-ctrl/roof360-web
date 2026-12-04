@@ -25,6 +25,8 @@ export type Werkbon = {
   // Migratie 0021: opdrachtgever, gefactureerd, lekplek en vervolgbon.
   client_party_id?: string | null; client_reference?: string | null; invoiced_at?: string | null;
   leak_x?: number | null; leak_y?: number | null; leak_roof_code?: string | null; follow_up_of_id?: string | null;
+  // Migratie 0023: meerdere lekplekken (de eerste staat ook in leak_x/leak_y).
+  leak_spots?: LekPunt[] | null;
   created_at: string; updated_at: string; version: number; deleted_at: string | null;
 };
 export type Toewijzing = 'none' | 'pending' | 'accepted' | 'declined';
@@ -67,11 +69,12 @@ export const NIET_KLAAR = 'De werkbon staat nog niet klaar in Supabase. Plak eer
 const nietKlaar = (m: string) =>
   /work_order_photos|search_articles|import_article_list|my_article_lists|solution|article_id/.test(m)
   && /does not exist|not find|schema cache|could not find/i.test(m);
+export const LEKKEN_NIET_KLAAR = 'Meerdere lekplekken staan nog niet klaar in Supabase. Plak eerst de SQL van stap 0023 (meerdere lekplekken).';
 export const KANTOOR_NIET_KLAAR = 'Dit staat nog niet klaar in Supabase. Plak eerst de SQL van stap 0021 (opdrachtgever, planning en lekplek).';
 const kantoorNietKlaar = (m: string) =>
   /client_party_id|client_reference|invoiced_at|leak_x|leak_y|leak_roof_code|follow_up_of_id|phase|building_leak_spots/.test(m)
   && /does not exist|not find|schema cache|could not find|unknown|not allowed/i.test(m);
-const fout = (m: string) => new Error(nietKlaar(m) ? NIET_KLAAR : kantoorNietKlaar(m) ? KANTOOR_NIET_KLAAR
+const fout = (m: string) => new Error(nietKlaar(m) ? NIET_KLAAR : /leak_spots/.test(m) ? LEKKEN_NIET_KLAAR : kantoorNietKlaar(m) ? KANTOOR_NIET_KLAAR
   : /only the office/.test(m) ? 'Dit kan alleen kantoor wijzigen.' : m);
 /** Fout van opslaan: eerst onze eigen meldingen, anders de algemene vertaling. */
 const fv = (x: Error & { code?: string }) => { const f = fout(x.message); return f.message !== x.message ? f : new Error(vertaal(x)); };
@@ -158,7 +161,15 @@ export const haalBonKort = (id: string) =>
 
 // ---------------- Lekplek op de daktekening (migratie 0021) ----------------
 export type Lekplek = { work_order_id: string; number: string; title: string; status: WerkbonStatus; created_at: string;
-  leak_x: number; leak_y: number; leak_roof_code: string | null };
+  leak_x: number; leak_y: number; leak_roof_code: string | null; spot_nr?: number };
+/** Eén lekplek in RD-coördinaten, met het dak waarop hij ligt. */
+export type LekPunt = { x: number; y: number; dak?: string | null };
+/** Alle lekplekken van een bon (ook van vóór migratie 0023: dan alleen leak_x/leak_y). */
+export function lekPlekken(b: Pick<Werkbon, 'leak_spots' | 'leak_x' | 'leak_y' | 'leak_roof_code'>): LekPunt[] {
+  if (Array.isArray(b.leak_spots) && b.leak_spots.length) return b.leak_spots;
+  return b.leak_x != null && b.leak_y != null ? [{ x: b.leak_x, y: b.leak_y, dak: b.leak_roof_code ?? null }] : [];
+}
+export const MAX_LEKKEN = 20;
 export const haalLekplekken = (tenantId: string, gebouwId: string) =>
   lees<Lekplek[]>(supabase.rpc('building_leak_spots', { p_tenant_id: tenantId, p_building_id: gebouwId }));
 

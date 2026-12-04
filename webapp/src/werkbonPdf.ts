@@ -8,8 +8,8 @@ import { faseNamen, opdrachtgeverAdres, type FotoFase, type Opdrachtgever } from
 import type { DakDeel, RDPunt } from './gegevens';
 import { korteNaam } from './components/DakTekening';
 
-/** Daktekening met de plek van het lek (oranje). */
-export type PdfTekening = { delen: DakDeel[]; lek: RDPunt | null; dak?: string | null; automatisch?: boolean };
+/** Daktekening met de plekken van de lekken (oranje, genummerd als het er meer zijn). */
+export type PdfTekening = { delen: DakDeel[]; lekken: { x: number; y: number; dak?: string | null }[]; automatisch?: boolean };
 
 export type PdfFoto = { url: string; toelichting: string; fase?: FotoFase | null };
 export type WerkbonPdfGegevens = {
@@ -144,7 +144,10 @@ async function tekenBon(doc: JsPdf, g: WerkbonPdfGegevens) {
     const maxH = 85, schaal = Math.min(B / Math.max(maxX - minX, 0.1), maxH / Math.max(maxY - minY, 0.1));
     const h = (maxY - minY) * schaal, w = (maxX - minX) * schaal;
     ruimte(h + 26);
-    kopje(g.tekening!.lek ? `Plek van het lek${g.tekening!.dak ? ` (${g.tekening!.dak})` : ''}` : 'Daktekening');
+    const lekken = g.tekening!.lekken ?? [];
+    const daken = [...new Set(lekken.map(l => l.dak).filter(Boolean))];
+    kopje(lekken.length > 1 ? `Plekken van de lekken (${lekken.length})${daken.length ? ` · ${daken.join(', ')}` : ''}`
+      : lekken.length ? `Plek van het lek${daken.length ? ` (${daken[0]})` : ''}` : 'Daktekening');
     const x0 = L + (B - w) / 2, y0 = y;
     const px = (p: RDPunt) => x0 + (p.x - minX) * schaal, py = (p: RDPunt) => y0 + (maxY - p.y) * schaal;
     const veelhoek = (r: RDPunt[], stijl: 'FD' | 'F') => {
@@ -161,15 +164,18 @@ async function tekenBon(doc: JsPdf, g: WerkbonPdfGegevens) {
     }
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...NAVY);
     for (const d of delen) if (opp(d) * schaal * schaal > 120) doc.text(korteNaam(d), px(d.labelPoint), py(d.labelPoint), { align: 'center', baseline: 'middle' });
-    const lek = g.tekening!.lek;
-    if (lek) {
+    lekken.forEach((lek, i) => {
       doc.setDrawColor(242, 138, 28); doc.setLineWidth(0.5); doc.circle(px(lek), py(lek), 3.2, 'S');
       doc.setFillColor(242, 138, 28); doc.setDrawColor(255, 255, 255); doc.setLineWidth(0.3); doc.circle(px(lek), py(lek), 1.5, 'FD');
-    }
+      if (lekken.length > 1) {
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(178, 94, 0);
+        doc.text(String(i + 1), px(lek) + 3.8, py(lek) - 2.2);
+      }
+    });
     if (g.klantLink) doc.link(x0, y0, w, h, { url: g.klantLink });
     y = y0 + h + 5;
     doc.setFont('helvetica', 'italic'); doc.setFontSize(7.5); doc.setTextColor(...GRIJS);
-    doc.text(`Bovenaanzicht, noorden boven.${lek ? ' Oranje stip = plek van het lek.' : ''}${g.tekening!.automatisch ? ' Tekening automatisch gemaakt (BAG/AHN), kan afwijken.' : ''}`, L, y);
+    doc.text(`Bovenaanzicht, noorden boven.${lekken.length > 1 ? ' Oranje stippen = plekken van de lekken.' : lekken.length ? ' Oranje stip = plek van het lek.' : ''}${g.tekening!.automatisch ? ' Tekening automatisch gemaakt (BAG/AHN), kan afwijken.' : ''}`, L, y);
     y += 6;
   }
   if (g.klantLink) {

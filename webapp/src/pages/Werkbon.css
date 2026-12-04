@@ -79,3 +79,8 @@
 .r360-wb-knoppen::part(native) { flex-wrap: wrap; gap: 6px; padding-top: 4px; padding-bottom: 8px; }
 .r360-wb-knoppen ion-button { margin: 0; }
 .r360-aanvraag--klaar { opacity: 0.65; }
+.r360-wb-lekregel { --min-height: 36px; }
+.r360-wb-leknr {
+  display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 6px;
+  border-radius: 50%; background: #f28a1c; color: #fff; font-size: 12px; font-weight: 700;
+}

@@ -38,7 +38,9 @@ export default function Klantpagina() {
 
   const stippen: Stip[] = useMemo(() => {
     const met = (pand?.historie ?? []).filter(h => h.x != null && h.y != null);
-    return met.map((h, i) => ({ p: { x: h.x!, y: h.y! }, label: kort(h.nummer), nu: i === 0 }));
+    // Per werkbon alle plekken; het nummer van de bon alleen bij de eerste stip.
+    return met.flatMap((h, i) => (h.plekken?.length ? h.plekken : [{ x: h.x!, y: h.y! }])
+      .map((p, j) => ({ p: { x: p.x, y: p.y }, label: j === 0 ? kort(h.nummer) : '', nu: i === 0 })));
   }, [pand]);
 
   if (pand === undefined) return <IonPage><IonContent className="r360-klant"><div className="r360-klant__midden"><IonSpinner name="crescent" /></div></IonContent></IonPage>;
@@ -104,7 +106,7 @@ export default function Klantpagina() {
                         <span className="r360-klant__datum">{dag(h.klaar ?? h.datum)}</span>
                         <span className={`r360-klant__status is-${s.soort}`}>{s.tekst}</span>
                       </div>
-                      <div className="r360-klant__titel">{h.titel}{h.x != null ? <span className="r360-klant__nr"> · stip {kort(h.nummer)}</span> : null}</div>
+                      <div className="r360-klant__titel">{h.titel}{h.x != null ? <span className="r360-klant__nr"> · {(h.plekken?.length ?? 1) > 1 ? `${h.plekken!.length} stippen` : 'stip'} {kort(h.nummer)}</span> : null}</div>
                       {h.wat && <p>{h.wat}</p>}
                       {h.herstel === 'temporary' && <p className="r360-klant__klein">Tijdelijk hersteld; we komen terug voor de definitieve oplossing.</p>}
                     </li>
