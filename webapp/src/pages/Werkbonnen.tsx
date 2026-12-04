@@ -24,6 +24,8 @@ export default function Werkbonnen() {
   const [namen, setNamen] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<'alle' | 'mij'>('alle');
   const mij = sessie ? sessie.user.id : null;
+  // Monteurs krijgen van de database alleen hun eigen bonnen (migratie 0018).
+  const monteur = !!bedrijf && ['worker', 'service'].includes(bedrijf.role);
 
   const ophalen = useCallback(() => {
     if (!bedrijf) return;
@@ -65,14 +67,15 @@ export default function Werkbonnen() {
             : fout ? <Melding tekst={fout} />
             : bonnen === null ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
             : <>
-              {(bonnen ?? []).some(b => b.assigned_user_id === mij) && (
+              {monteur && <p className="r360-uitleg">Je ziet alleen de werkbonnen die op jouw naam staan.</p>}
+              {!monteur && (bonnen ?? []).some(b => b.assigned_user_id === mij) && (
                 <IonSegment value={filter} onIonChange={e => setFilter(e.detail.value as 'alle' | 'mij')} className="r360-wb-filter">
                   <IonSegmentButton value="alle">Alle</IonSegmentButton>
                   <IonSegmentButton value="mij">Voor mij{voorMij ? ` (${voorMij} nieuw)` : ''}</IonSegmentButton>
                 </IonSegment>
               )}
               <div className="r360-section">{bonnen.length === 1 ? '1 werkbon' : `${bonnen.length} werkbonnen`}</div>
-              {bonnen.length === 0 ? <Melding tekst="Nog geen werkbonnen. Maak de eerste met de knop hieronder." />
+              {bonnen.length === 0 ? <Melding tekst={monteur ? 'Er staan nog geen werkbonnen op jouw naam.' : 'Nog geen werkbonnen. Maak de eerste met de knop hieronder.'} />
                 : zichtbaar.length === 0 ? <Melding tekst="Geen werkbon gevonden." />
                 : <IonList inset>
                   {zichtbaar.map(b => (
