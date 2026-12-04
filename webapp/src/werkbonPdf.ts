@@ -5,11 +5,18 @@ import { euro, soortNaam, statusNamen } from './werkbon';
 
 import type { jsPDF as JsPdf } from 'jspdf';
 import { faseNamen, opdrachtgeverAdres, type FotoFase, type Opdrachtgever } from './werkbon';
+import type { DakDeel, RDPunt } from './gegevens';
+import { korteNaam } from './components/DakTekening';
+
+/** Daktekening met de plek van het lek (oranje). */
+export type PdfTekening = { delen: DakDeel[]; lek: RDPunt | null; dak?: string | null; automatisch?: boolean };
 
 export type PdfFoto = { url: string; toelichting: string; fase?: FotoFase | null };
 export type WerkbonPdfGegevens = {
   bon: Werkbon; melding: Melding | null; adres: string; bedrijf: string; monteur: string | null;
   regels: Regel[]; prijs: Prijs | null; fotos: PdfFoto[]; opdrachtgever?: Opdrachtgever | null;
+  tekening?: PdfTekening | null;
+  klantLink?: string | null;   // klantpagina van dit pand (zonder inloggen)
 };
 
 const NAVY: [number, number, number] = [1, 33, 66];
@@ -127,6 +134,55 @@ async function tekenBon(doc: JsPdf, g: WerkbonPdfGegevens) {
   }
 
   if (g.melding?.description) { kopje('Melding'); alinea(g.melding.description); }
+
+  // Daktekening met de plek van het lek
+  const delen = (g.tekening?.delen ?? []).filter(d => d.rings?.[0]?.length >= 3);
+  if (delen.length) {
+    const pts = delen.flatMap(d => d.rings[0]);
+    const minX = Math.min(...pts.map(p => p.x)), maxX = Math.max(...pts.map(p => p.x));
+    const minY = Math.min(...pts.map(p => p.y)), maxY = Math.max(...pts.map(p => p.y));
+    const maxH = 85, schaal = Math.min(B / Math.max(maxX - minX, 0.1), maxH / Math.max(maxY - minY, 0.1));
+    const h = (maxY - minY) * schaal, w = (maxX - minX) * schaal;
+    ruimte(h + 26);
+    kopje(g.tekening!.lek ? `Plek van het lek${g.tekening!.dak ? ` (${g.tekening!.dak})` : ''}` : 'Daktekening');
+    const x0 = L + (B - w) / 2, y0 = y;
+    const px = (p: RDPunt) => x0 + (p.x - minX) * schaal, py = (p: RDPunt) => y0 + (maxY - p.y) * schaal;
+    const veelhoek = (r: RDPunt[], stijl: 'FD' | 'F') => {
+      const d = r.slice(1).map((p, i) => [px(p) - px(r[i]), py(p) - py(r[i])]);
+      doc.lines(d, px(r[0]), py(r[0]), [1, 1], stijl, true);
+    };
+    const opp = (d: DakDeel) => Math.abs(d.rings[0].reduce((s2, a, i, r) => { const b = r[(i + 1) % r.length]; return s2 + a.x * b.y - b.x * a.y; }, 0));
+    doc.setLineWidth(0.3); doc.setDrawColor(...NAVY);
+    for (const d of [...delen].sort((a, b) => opp(b) - opp(a))) {
+      if (d.soort) doc.setFillColor(215, 222, 230); else if (d.kind === 'roof') doc.setFillColor(222, 241, 251); else doc.setFillColor(238, 242, 246);
+      veelhoek(d.rings[0], 'FD');
+      doc.setFillColor(255, 255, 255);
+      for (const gat of d.rings.slice(1)) if (gat.length >= 3) veelhoek(gat, 'FD');
+    }
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...NAVY);
+    for (const d of delen) if (opp(d) * schaal * schaal > 120) doc.text(korteNaam(d), px(d.labelPoint), py(d.labelPoint), { align: 'center', baseline: 'middle' });
+    const lek = g.tekening!.lek;
+    if (lek) {
+      doc.setDrawColor(242, 138, 28); doc.setLineWidth(0.5); doc.circle(px(lek), py(lek), 3.2, 'S');
+      doc.setFillColor(242, 138, 28); doc.setDrawColor(255, 255, 255); doc.setLineWidth(0.3); doc.circle(px(lek), py(lek), 1.5, 'FD');
+    }
+    if (g.klantLink) doc.link(x0, y0, w, h, { url: g.klantLink });
+    y = y0 + h + 5;
+    doc.setFont('helvetica', 'italic'); doc.setFontSize(7.5); doc.setTextColor(...GRIJS);
+    doc.text(`Bovenaanzicht, noorden boven.${lek ? ' Oranje stip = plek van het lek.' : ''}${g.tekening!.automatisch ? ' Tekening automatisch gemaakt (BAG/AHN), kan afwijken.' : ''}`, L, y);
+    y += 6;
+  }
+  if (g.klantLink) {
+    ruimte(18);
+    doc.setFillColor(255, 244, 230); doc.setDrawColor(242, 138, 28); doc.setLineWidth(0.4);
+    doc.roundedRect(L, y, B, 13, 2, 2, 'FD');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...NAVY);
+    doc.text('Uw dak online: tekening, alle meldingen en wat we hebben gedaan', L + 4, y + 5.2);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(30, 95, 168);
+    doc.text('Klik hier of op de tekening. U hoeft niet in te loggen.', L + 4, y + 10);
+    doc.link(L, y, B, 13, { url: g.klantLink });
+    y += 18;
+  }
   if (g.bon.findings || g.bon.cause || g.bon.solution || g.bon.work_performed || g.bon.repair_type || g.bon.follow_up_needed) {
     kopje('Bevindingen en oplossing');
     veld('Bevindingen', g.bon.findings);

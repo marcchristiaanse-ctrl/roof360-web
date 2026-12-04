@@ -26,6 +26,7 @@ import WerkbonScherm from './pages/WerkbonScherm';
 import Materiaallijsten from './pages/Materiaallijsten';
 import Tarieven from './pages/Tarieven';
 import Medewerkers from './pages/Medewerkers';
+import Klantpagina from './pages/Klantpagina';
 import { t } from './taal';
 
 // Altijd iPhone-stijl, ook op Android en Windows, zodat het overal hetzelfde voelt.
@@ -60,6 +61,7 @@ export default function App() {
           <Route exact path="/materiaallijsten" component={Materiaallijsten} />
           <Route exact path="/tarieven" component={Tarieven} />
           <Route exact path="/medewerkers" component={Medewerkers} />
+          <Route exact path="/klant/:code" component={Klantpagina} />
           <Route exact path="/gebouwen" component={Gebouwen} />
           <Route exact path="/gebouwen/:id" component={Gebouw} />
           <Route exact path="/gebouwen/:id/aanpassen" component={TekeningBewerken} />

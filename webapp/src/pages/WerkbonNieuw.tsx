@@ -6,6 +6,7 @@ import {
 } from '@ionic/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
+import { zetAanvraagStatus } from '../klantpagina';
 import { gebouwTitel, haalGebouwen, type GebouwLink } from '../gegevens';
 import { haalMedewerkers, magToewijzen, nieuweWerkbon, urgentieNamen, werkbonToewijzen, type Medewerker, type Melding as MeldingT } from '../werkbon';
 import { useBedrijf } from '../useBedrijf';
@@ -17,15 +18,18 @@ import './Werkbon.css';
 export default function WerkbonNieuw() {
   const { sessie, laden, fout: bedrijfFout, bedrijf } = useBedrijf();
   const history = useHistory();
-  const vooraf = new URLSearchParams(useLocation().search).get('gebouw');
+  const zoekParams = new URLSearchParams(useLocation().search);
+  const vooraf = zoekParams.get('gebouw');
+  // Vanuit een aanvraag via de klantpagina: alles alvast ingevuld.
+  const aanvraag = zoekParams.get('aanvraag');
   const [gebouwen, setGebouwen] = useState<GebouwLink[] | null>(null);
   const [gebouw, setGebouw] = useState<string | null>(vooraf);
   const [zoek, setZoek] = useState('');
-  const [titel, setTitel] = useState('');
-  const [omschrijving, setOmschrijving] = useState('');
+  const [titel, setTitel] = useState(zoekParams.get('titel') ?? '');
+  const [omschrijving, setOmschrijving] = useState(zoekParams.get('omschrijving') ?? '');
   const [urgentie, setUrgentie] = useState<MeldingT['urgency']>('normal');
-  const [contact, setContact] = useState('');
-  const [telefoon, setTelefoon] = useState('');
+  const [contact, setContact] = useState(zoekParams.get('contact') ?? '');
+  const [telefoon, setTelefoon] = useState(zoekParams.get('telefoon') ?? '');
   const [mensen, setMensen] = useState<Medewerker[]>([]);
   const [monteur, setMonteur] = useState('');
   const [bezig, setBezig] = useState(false);
@@ -51,6 +55,7 @@ export default function WerkbonNieuw() {
       });
       // Monteur kiezen mag mislukken: de werkbon staat er dan al, toewijzen kan ook in de bon zelf.
       if (monteur) await werkbonToewijzen(bedrijf.tenant_id, w.id, monteur).catch(() => {});
+      if (aanvraag) await zetAanvraagStatus(bedrijf.tenant_id, aanvraag, 'processed').catch(() => {});
       history.replace(`/werkbonnen/${w.id}`);
     } catch (x) { setFout((x as Error).message); }
     finally { setBezig(false); }
