@@ -1,14 +1,14 @@
 // De klantpagina (zonder inloggen): "Uw pand" met dak en historie, wat we voor u kunnen doen,
 // en "Heeft u nog een pand?". Zie klantpagina.ts voor hoe de geheime link werkt.
 import { IonContent, IonPage, IonSpinner } from '@ionic/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { DakTekening, welkDak, type Stip } from '../components/DakTekening';
 import { haalPanden, volledigAdres, zoekAdressen, type BagAdres } from '../bag';
 import { tekeningUitPand } from '../bagTekening';
 import { herkenDak } from '../dakherkenning';
 import type { DakDeel } from '../gegevens';
-import { aanvraagNamen, haalKlantPand, stuurAanvraag, type AanvraagSoort, type KlantHistorie, type KlantPand } from '../klantpagina';
+import { aanvraagNamen, bonProbleem, haalKlantPand, kenmerk, MAX_BONNEN, stuurAanvraag, stuurOpdrachtbonnen, type AanvraagSoort, type KlantHistorie, type KlantPand } from '../klantpagina';
 import './Klantpagina.css';
 
 const dag = (iso: string) => new Date(iso).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -21,6 +21,10 @@ function statusVoorKlant(h: KlantHistorie): { tekst: string; soort: 'klaar' | 'b
   return { tekst: 'Ingepland', soort: 'gepland' };
 }
 
+// Na versturen: bedankt, en bij "per mail" het adres en wat er in het onderwerp moet.
+type Bedankt = { tekst: string; mail?: { adres: string | null; onderwerp: string; reden?: string } };
+type Verstuurd = { id: string; opdracht: 'bon' | 'mail' | null; mislukt: string[]; adres: string };
+
 type Keuze = { soort: AanvraagSoort; anderPand?: { adres: string; bag_pand?: string | null; lat?: number | null; lon?: number | null }; delen?: DakDeel[] };
 
 export default function Klantpagina() {
@@ -28,7 +32,9 @@ export default function Klantpagina() {
   const [pand, setPand] = useState<KlantPand | null | undefined>(undefined);
   const [fout, setFout] = useState<string | null>(null);
   const [keuze, setKeuze] = useState<Keuze | null>(null);
-  const [verstuurd, setVerstuurd] = useState<string | null>(null);
+  const [verstuurd, setVerstuurd] = useState<Bedankt | null>(null);
+  const inhoud = useRef<HTMLIonContentElement>(null);
+  const [gekopieerd, setGekopieerd] = useState(false);
 
   useEffect(() => {
     document.title = 'Uw dak';
@@ -59,7 +65,7 @@ export default function Klantpagina() {
 
   return (
     <IonPage>
-      <IonContent className="r360-klant">
+      <IonContent className="r360-klant" ref={inhoud}>
         <header className="r360-klant__kop">
           <div className="r360-klant__bedrijf">{pand.bedrijf}</div>
           <h1>Uw dak in één oogopslag</h1>
@@ -68,7 +74,18 @@ export default function Klantpagina() {
 
         <div className="r360-klant__body">
           {verstuurd && <div className="r360-klant__bedankt" role="status">
-            <strong>Dank u wel!</strong> {verstuurd}
+            <strong>Dank u wel!</strong> {verstuurd.tekst}
+            {verstuurd.mail && <div className="r360-klant__mail">
+              {verstuurd.mail.reden && <p>{verstuurd.mail.reden}</p>}
+              <p><strong>Stuur nu de opdracht per mail</strong>{verstuurd.mail.adres ? <> naar <strong>{verstuurd.mail.adres}</strong></> : ' naar uw dakdekker'}.</p>
+              {verstuurd.mail.adres && <a className="r360-klant__verstuur r360-klant__mailknop"
+                href={`mailto:${verstuurd.mail.adres}?subject=${encodeURIComponent(verstuurd.mail.onderwerp)}`}>Mail openen</a>}
+              <p className="r360-klant__klein">{verstuurd.mail.adres ? 'Met deze knop staan het mailadres en de onderwerpregel er al in. Voeg alleen de opdracht als bijlage toe. ' : ''}
+                Maakt u zelf een mail? Zet dan deze tekst in de onderwerpregel (de regel "Onderwerp" boven in de mail), dan koppelen wij uw mail aan deze melding:</p>
+              <p className="r360-klant__onderwerp">{verstuurd.mail.onderwerp}</p>
+              <button type="button" className="r360-klant__link" onClick={() => navigator.clipboard?.writeText(verstuurd.mail!.onderwerp).then(() => setGekopieerd(true), () => undefined)}>
+                {gekopieerd ? 'Gekopieerd ✓' : 'Tekst kopiëren'}</button>
+            </div>}
           </div>}
 
           {/* ---------------- Deel 1: uw pand ---------------- */}
@@ -143,7 +160,16 @@ export default function Klantpagina() {
         </div>
 
         {keuze && <Formulier code={code} keuze={keuze} pand={pand} sluit={() => setKeuze(null)}
-          klaar={() => { setKeuze(null); setVerstuurd(`${pand.bedrijf} heeft uw aanvraag ontvangen en neemt zo snel mogelijk contact met u op.`); }} />}
+          klaar={(v: Verstuurd) => {
+            setKeuze(null); setGekopieerd(false);
+            const tekst = `${pand.bedrijf} heeft uw aanvraag ontvangen en neemt zo snel mogelijk contact met u op.`;
+            const onderwerp = `Opdracht lekkage ${kenmerk(v.id)} - ${v.adres}`;
+            if (v.opdracht === 'mail') setVerstuurd({ tekst, mail: { adres: pand.opdracht_email ?? null, onderwerp } });
+            else if (v.mislukt.length) setVerstuurd({ tekst, mail: { adres: pand.opdracht_email ?? null, onderwerp,
+              reden: `Let op: de opdrachtbon (${v.mislukt.join(', ')}) kon niet worden meegestuurd.` } });
+            else setVerstuurd({ tekst });
+            inhoud.current?.scrollToTop(300);  // bedankt (en bij "per mail" het adres) staat bovenaan
+          }} />}
       </IonContent>
     </IonPage>
   );
@@ -237,7 +263,7 @@ function AnderPand({ code, bedrijf, kies }: { code: string; bedrijf: string; kie
   );
 }
 
-function Formulier({ code, keuze, pand, sluit, klaar }: { code: string; keuze: Keuze; pand: KlantPand; sluit: () => void; klaar: () => void }) {
+function Formulier({ code, keuze, pand, sluit, klaar }: { code: string; keuze: Keuze; pand: KlantPand; sluit: () => void; klaar: (v: Verstuurd) => void }) {
   const [bericht, setBericht] = useState('');
   const [naam, setNaam] = useState(pand.contact.naam ?? '');
   const [telefoon, setTelefoon] = useState(pand.contact.telefoon ?? '');
@@ -250,17 +276,35 @@ function Formulier({ code, keuze, pand, sluit, klaar }: { code: string; keuze: K
   // Lekkage: de klant tikt op de tekening waar het lekt (of zegt dat hij het niet precies weet).
   const [plek, setPlek] = useState<{ dakdeel: string | null; punt: { x: number; y: number } } | null>(null);
   const [weetNiet, setWeetNiet] = useState(false);
+  // Lekkage bij een ander pand: opdrachtbon toevoegen, of de opdracht per mail sturen.
+  const opdrachtNodig = keuze.soort === 'other_leak';
+  const [opdracht, setOpdracht] = useState<'bon' | 'mail' | null>(null);
+  const [bonnen, setBonnen] = useState<File[]>([]);
+  function kiesBonnen(lijst: FileList | null) {
+    const nieuw = [...bonnen, ...Array.from(lijst ?? [])];
+    const fout = nieuw.map(bonProbleem).find(Boolean);
+    if (fout) { setF(fout); return; }
+    if (nieuw.length > MAX_BONNEN) { setF(`Maximaal ${MAX_BONNEN} bestanden.`); return; }
+    setBonnen(nieuw); setOpdracht('bon'); setF(null);
+  }
   const vraag = lek ? 'Wat ziet u? (bijvoorbeeld water in de hal, een vochtplek op het plafond)'
     : klus ? 'Wat moet er gerepareerd of gedaan worden?'
     : keuze.soort === 'maintenance' ? 'Iets dat we moeten weten? (mag leeg)'
     : 'Vertel kort wat u in gedachten heeft (mag leeg)';
   const mist = klus && bericht.trim().length < 3 ? 'Vul in wat er gerepareerd of gedaan moet worden.'
-    : delen.length > 0 && !plek && !weetNiet ? 'Tik op de tekening waar u denkt dat het lekt.' : null;
+    : delen.length > 0 && !plek && !weetNiet ? 'Tik op de tekening waar u denkt dat het lekt.'
+    : opdrachtNodig && !opdracht ? 'Voeg de opdrachtbon toe, of kies dat u de opdracht per mail stuurt.'
+    : opdrachtNodig && opdracht === 'bon' && bonnen.length === 0 ? 'Kies het bestand van de opdrachtbon (PDF of foto).' : null;
 
   async function stuur() {
     if (mist) { setF(mist); return; }
     setBezig(true); setF(null);
-    try { await stuurAanvraag(code, { soort: keuze.soort, bericht, naam, telefoon, email, anderPand: keuze.anderPand ?? null, plek }); klaar(); }
+    try {
+      const via = opdrachtNodig ? opdracht : null;
+      const id = await stuurAanvraag(code, { soort: keuze.soort, bericht, naam, telefoon, email, anderPand: keuze.anderPand ?? null, plek, opdracht: via });
+      const mislukt = via === 'bon' ? await stuurOpdrachtbonnen(id, bonnen) : [];
+      klaar({ id, opdracht: via, mislukt, adres: keuze.anderPand?.adres ?? [pand.adres.straat, pand.adres.plaats].filter(Boolean).join(', ') });
+    }
     catch (x) { setF((x as Error).message); }
     finally { setBezig(false); }
   }
@@ -286,6 +330,34 @@ function Formulier({ code, keuze, pand, sluit, klaar }: { code: string; keuze: K
             {plek && <button type="button" className="r360-klant__link" onClick={() => setPlek(null)}>Opnieuw</button>}
           </div>
         </>}
+        {opdrachtNodig && <>
+          <p className="r360-klant__label">Opdracht *</p>
+          <p className="r360-klant__klein">Voor een ander pand hebben wij een opdracht nodig, bijvoorbeeld een opdrachtbon of werkorder.</p>
+          <div className="r360-klant__opdracht">
+            <label className={`r360-klant__optie${opdracht === 'bon' ? ' r360-klant__optie--aan' : ''}`}>
+              <input type="radio" name="opdracht" checked={opdracht === 'bon'} onChange={() => { setOpdracht('bon'); setF(null); }} />
+              <span>Opdrachtbon toevoegen <span className="r360-klant__klein">(PDF of foto)</span></span>
+            </label>
+            {opdracht === 'bon' && <div className="r360-klant__bonnen">
+              {bonnen.map((b, i) => <div key={i} className="r360-klant__bon">
+                <span>📄 {b.name}</span>
+                <button type="button" className="r360-klant__link" onClick={() => setBonnen(bonnen.filter((_, j) => j !== i))}>Weghalen</button>
+              </div>)}
+              {bonnen.length < MAX_BONNEN && <label className="r360-klant__kies-bestand">
+                {bonnen.length ? 'Nog een bestand toevoegen' : 'Bestand kiezen of foto maken'}
+                <input type="file" accept="application/pdf,image/jpeg,image/png,image/heic,image/webp" multiple hidden
+                  onChange={e => { kiesBonnen(e.target.files); e.target.value = ''; }} />
+              </label>}
+            </div>}
+            <label className={`r360-klant__optie${opdracht === 'mail' ? ' r360-klant__optie--aan' : ''}`}>
+              <input type="radio" name="opdracht" checked={opdracht === 'mail'} onChange={() => { setOpdracht('mail'); setF(null); }} />
+              <span>Ik stuur de opdracht per mail</span>
+            </label>
+            {opdracht === 'mail' && <p className="r360-klant__klein r360-klant__uitleg">
+              Na het versturen ziet u het mailadres{pand.opdracht_email ? <> (<strong>{pand.opdracht_email}</strong>)</> : null} en
+              wat u in het onderwerp zet, zodat wij uw mail aan deze melding koppelen.</p>}
+          </div>
+        </>}
         <label className="r360-klant__label" htmlFor="f-bericht">{vraag}{klus ? ' *' : ''}</label>
         <textarea id="f-bericht" className="r360-klant__invoer" rows={3} maxLength={2000} value={bericht} onChange={e => setBericht(e.target.value)} />
         <label className="r360-klant__label" htmlFor="f-naam">Uw naam</label>
@@ -295,7 +367,7 @@ function Formulier({ code, keuze, pand, sluit, klaar }: { code: string; keuze: K
         <label className="r360-klant__label" htmlFor="f-mail">E-mail</label>
         <input id="f-mail" className="r360-klant__invoer" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} />
         {f && <p className="r360-klant__fout">{f}</p>}
-        <button type="button" className="r360-klant__verstuur" disabled={bezig} onClick={stuur}>{bezig ? 'Versturen…' : 'Versturen'}</button>
+        <button type="button" className="r360-klant__verstuur" disabled={bezig} onClick={stuur}>{bezig ? (opdracht === 'bon' && opdrachtNodig ? 'Versturen en opdrachtbon uploaden…' : 'Versturen…') : 'Versturen'}</button>
       </div>
     </div>
   );

@@ -101,3 +101,17 @@
 .r360-klant__tekenen { display: flex; align-items: center; gap: 10px; color: var(--k-zacht); font-size: 15px; padding: 14px 4px; }
 .r360-klant__dak--kies { cursor: crosshair; }
 .r360-klant__plek { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 15px; margin-bottom: 4px; }
+
+/* Opdrachtbon bij lekkage ander pand (migratie 0025) */
+.r360-klant__opdracht { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.r360-klant__optie { display: flex; align-items: center; gap: 10px; border: 1px solid #c7d0da; border-radius: 10px; padding: 11px 12px; font-size: 15px; cursor: pointer; }
+.r360-klant__optie--aan { border-color: var(--k-navy); background: #f0f5fb; }
+.r360-klant__optie input { width: 18px; height: 18px; margin: 0; accent-color: var(--k-navy); }
+.r360-klant__bonnen { display: flex; flex-direction: column; gap: 6px; padding: 0 4px 4px 32px; }
+.r360-klant__bon { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; overflow-wrap: anywhere; }
+.r360-klant__kies-bestand { display: inline-block; align-self: flex-start; font-size: 15px; font-weight: 600; color: #1e5fa8; border: 1px dashed #1e5fa8; border-radius: 10px; padding: 9px 12px; cursor: pointer; }
+.r360-klant__uitleg { padding: 0 4px 0 32px; margin: 0; }
+.r360-klant__mail { margin-top: 10px; }
+.r360-klant__mail p { margin: 6px 0; }
+.r360-klant__onderwerp { font-family: ui-monospace, Menlo, monospace; background: #fff; border: 1px solid #bfe3cd; border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; user-select: all; }
+.r360-klant__mailknop { display: block; text-align: center; text-decoration: none; box-sizing: border-box; margin-top: 10px; }

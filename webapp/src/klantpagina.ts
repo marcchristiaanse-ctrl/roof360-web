@@ -22,6 +22,7 @@ export type KlantHistorie = {
 };
 export type KlantPand = {
   bedrijf: string;
+  opdracht_email?: string | null;  // migratie 0025: waar klanten een opdracht heen mailen
   adres: { straat: string | null; postcode: string | null; plaats: string | null; volledig: string | null };
   contract: { actief: boolean; volgende: string | null };
   contact: { naam: string | null; telefoon: string | null; email: string | null };
@@ -49,6 +50,7 @@ function klantFout(x: unknown): Error {
   if (/too many requests/.test(m)) return new Error('U heeft vandaag al veel aanvragen gedaan. Bel ons gerust als het dringend is.');
   if (/phone or email/.test(m)) return new Error('Vul een telefoonnummer of e-mailadres in, dan kunnen we u bereiken.');
   if (/message required/.test(m)) return new Error('Vul in wat er gedaan of gerepareerd moet worden.');
+  if (/order form or mail/.test(m)) return new Error('Voeg de opdrachtbon toe of kies dat u de opdracht per mail stuurt.');
   if (/address of the other/.test(m)) return new Error('Kies eerst het adres van het pand.');
   return new Error(foutInHetNederlands(x));
 }
@@ -64,13 +66,39 @@ export async function stuurAanvraag(code: string, a: {
   soort: AanvraagSoort; bericht: string; naam: string; telefoon: string; email: string;
   anderPand?: { adres: string; bag_pand?: string | null; lat?: number | null; lon?: number | null } | null;
   plek?: { dakdeel: string | null; punt: { x: number; y: number } } | null;  // bij een lekkage: aangewezen op de tekening
-}) {
-  const ander = a.anderPand || a.plek ? { ...(a.anderPand ?? {}), ...(a.plek ? { dakdeel: a.plek.dakdeel, punt: a.plek.punt } : {}) } : null;
-  const { error } = await zonderInlog.rpc('portal_request', {
+  opdracht?: 'bon' | 'mail' | null;  // lekkage bij ander pand: opdrachtbon toevoegen of per mail (migratie 0025)
+}): Promise<string> {
+  const extra = { ...(a.anderPand ?? {}), ...(a.plek ? { dakdeel: a.plek.dakdeel, punt: a.plek.punt } : {}), ...(a.opdracht ? { opdracht: a.opdracht } : {}) };
+  const { data, error } = await zonderInlog.rpc('portal_request', {
     p_token: code, p_kind: a.soort, p_message: a.bericht.trim() || null, p_name: a.naam.trim() || null,
-    p_phone: a.telefoon.trim() || null, p_email: a.email.trim() || null, p_other: ander,
+    p_phone: a.telefoon.trim() || null, p_email: a.email.trim() || null, p_other: Object.keys(extra).length ? extra : null,
   });
   if (error) throw klantFout(error);
+  return data as string;
+}
+
+// Kenmerk van een melding (zelfde als app.intake_kenmerk in de database): L- en 6 tekens van de id.
+export const kenmerk = (id: string) => 'L-' + id.replace(/-/g, '').slice(0, 6).toUpperCase();
+
+// Opdrachtbon (PDF of foto) van de klant. Komt in de privé map klant-uploads/<id van de melding>/.
+// Zonder inloggen mag dat alleen binnen een uur na de melding, max 5 bestanden, max 10 MB per stuk.
+export const BON_SOORTEN = ['application/pdf', 'image/jpeg', 'image/png', 'image/heic', 'image/webp'];
+export const MAX_BONNEN = 5;
+export const MAX_BON_MB = 10;
+export function bonProbleem(f: File): string | null {
+  if (!BON_SOORTEN.includes(f.type)) return `${f.name}: alleen PDF of foto (JPG, PNG, HEIC).`;
+  if (f.size > MAX_BON_MB * 1024 * 1024) return `${f.name} is groter dan ${MAX_BON_MB} MB.`;
+  return null;
+}
+const veiligeNaam = (n: string) => (n.normalize('NFKD').replace(/[^\w.-]+/g, '_').replace(/_+/g, '_').slice(-80) || 'bestand');
+export async function stuurOpdrachtbonnen(meldingId: string, bestanden: File[]): Promise<string[]> {
+  const mislukt: string[] = [];
+  for (const [i, f] of bestanden.slice(0, MAX_BONNEN).entries()) {
+    const { error } = await zonderInlog.storage.from('klant-uploads')
+      .upload(`${meldingId}/${i + 1}-${veiligeNaam(f.name)}`, f, { contentType: f.type, upsert: false });
+    if (error) mislukt.push(f.name);
+  }
+  return mislukt;
 }
 
 // ---------------- Kantoor ----------------
@@ -105,7 +133,14 @@ export type Aanvraag = {
   status: 'new' | 'processed' | 'ignored'; building_id: string | null;
   other_building: { adres: string; bag_pand?: string; lat?: number; lon?: number } | null;
   roof_part?: string | null; leak_point?: { x: number; y: number } | null;  // migratie 0024
+  order_via?: 'bon' | 'mail' | null; reference?: string | null; order_files?: { pad: string; naam: string }[];  // migratie 0025
 };
+// Kantoor opent een opdrachtbon van de klant (link is 10 minuten geldig).
+export async function opdrachtbonLink(pad: string): Promise<string> {
+  const { data, error } = await supabase.storage.from('klant-uploads').createSignedUrl(pad, 600);
+  if (error || !data) throw new Error('De opdrachtbon kon niet worden geopend.');
+  return data.signedUrl;
+}
 export async function haalAanvragen(t: string): Promise<Aanvraag[]> {
   const { data, error } = await supabase.rpc('customer_requests', { p_tenant_id: t });
   if (error) throw new Error(foutInHetNederlands(error));

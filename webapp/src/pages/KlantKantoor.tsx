@@ -3,7 +3,7 @@
 import { IonButton, IonInput, IonItem, IonLabel, IonList, IonNote, IonSpinner, IonText, IonToggle } from '@ionic/react';
 import { useEffect, useState } from 'react';
 import {
-  aanvraagNamen, haalAanvragen, haalContract, haalKlantLink, klantLinkAdres, trekKlantLinkIn, zetAanvraagStatus, zetContract,
+  aanvraagNamen, haalAanvragen, opdrachtbonLink, haalContract, haalKlantLink, klantLinkAdres, trekKlantLinkIn, zetAanvraagStatus, zetContract,
   type Aanvraag, type Contract, type KlantLink,
 } from '../klantpagina';
 import { whatsappLink, whatsappNummer } from '../werkbon';
@@ -111,8 +111,20 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
     try { await zetAanvraagStatus(t, a.id, status); const n = (lijst ?? []).map(x => x.id === a.id ? { ...x, status } : x); setLijst(n); opAantal?.(n.filter(x => x.status === 'new').length); }
     catch (x) { setF(fout(x)); }
   }
+  async function openBon(pad: string) {
+    // Eerst een leeg venster openen (anders blokkeert Safari het), dan de tijdelijke link erin zetten.
+    const w = window.open('', '_blank');
+    try { const url = await opdrachtbonLink(pad); if (w) w.location.href = url; else window.location.href = url; }
+    catch (x) { w?.close(); setF(fout(x)); }
+  }
+  async function weg(a: Aanvraag) {
+    if (!window.confirm(`Aanvraag "${a.subject}" weggooien? Hij verdwijnt dan uit deze lijst.`)) return;
+    try { await zetAanvraagStatus(t, a.id, 'ignored'); const n = (lijst ?? []).filter(x => x.id !== a.id); setLijst(n); opAantal?.(n.filter(x => x.status === 'new').length); }
+    catch (x) { setF(fout(x)); }
+  }
   if (lijst === null) return <div className="r360-midden"><IonSpinner name="crescent" /></div>;
-  const open = lijst.filter(a => a.status === 'new'), klaar = lijst.filter(a => a.status !== 'new');
+  // Weggegooid (ignored) laten we niet meer zien.
+  const open = lijst.filter(a => a.status === 'new'), klaar = lijst.filter(a => a.status === 'processed');
 
   const kaart = (a: Aanvraag) => {
     const waar = a.other_building?.adres ?? (a.building_id ? adres(a.building_id) : '');
@@ -134,6 +146,13 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
           Plek van het lek volgens de klant: <strong>{a.roof_part ?? 'naast het dak'}</strong>
           {a.leak_point && !a.other_building ? ' (staat al op de tekening als je de werkbon maakt)' : ''}
         </IonLabel></IonItem>}
+        {(a.order_via || (a.order_files?.length ?? 0) > 0) && <IonItem lines="none"><IonLabel className="ion-text-wrap r360-small">
+          Opdracht{a.reference ? <> (kenmerk <strong>{a.reference}</strong>)</> : null}:{' '}
+          {(a.order_files?.length ?? 0) > 0
+            ? a.order_files!.map((b, i) => <span key={b.pad}>{i > 0 ? ', ' : ''}<a href="#" onClick={e => { e.preventDefault(); openBon(b.pad); }}>📄 {b.naam.replace(/^\d+-/, '')}</a></span>)
+            : a.order_via === 'mail' ? <strong>klant stuurt de opdracht per mail</strong>
+            : <strong>opdrachtbon ontbreekt (upload mislukt)</strong>}
+        </IonLabel></IonItem>}
         <IonItem lines="none">
           <IonLabel className="ion-text-wrap r360-small">
             {a.sender_name ?? 'Onbekend'}
@@ -147,6 +166,7 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
             {a.other_building && <IonButton size="small" fill="outline" routerLink="/gebouw-toevoegen/bag">Pand toevoegen</IonButton>}
             <IonButton size="small" fill="outline" onClick={() => zet(a, 'processed')}>Afgehandeld</IonButton>
           </> : <IonButton size="small" fill="clear" onClick={() => zet(a, 'new')}>Terug naar open</IonButton>}
+          <IonButton size="small" fill="clear" color="danger" onClick={() => weg(a)}>Weggooien</IonButton>
         </IonItem>
       </IonList>
     );
