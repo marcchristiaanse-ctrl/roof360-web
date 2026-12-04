@@ -17,8 +17,9 @@ import {
   type WerkbonFoto, type WerkbonStatus, haalMedewerkers, magToewijzen, toewijzingNamen, werkbonAntwoord,
   werkbonToewijzen, type Medewerker, ontvangstBericht, whatsappLink, whatsappNummer,
   euro, magPrijzenZien, werkbonPrijs, type Prijs, blokNamen, urenTussen,
-  haalReisInstellingen, type ReisInstellingen, haalTelefoon, werkbonBericht,
+  haalReisInstellingen, type ReisInstellingen, haalTelefoon, werkbonBericht, werkbonFotoToelichting,
 } from '../werkbon';
+import { maakWerkbonPdf } from '../werkbonPdf';
 import { leesGetal } from '../components/GetalInvoer';
 import { useBedrijf } from '../useBedrijf';
 import { Melding, NietIngelogd } from './Gebouwen';
@@ -173,7 +174,8 @@ export default function WerkbonScherm() {
                   </IonButton>
                 </div>
               )}
-              <p className="r360-uitleg">De prijs voor de klant komt in een volgende stap. Uren, reistijd en materiaal worden nu al bewaard.</p>
+              {t && <Klantversie t={t} bon={bon} melding={melding} adres={gebouw ? gebouwTitel(gebouw) : ''}
+                bedrijf={bedrijf?.tenant_name ?? ''} regels={regels} kantoor={magPrijzenZien(bedrijf?.role)} />}
             </>}
         </div>
       </IonContent>
@@ -384,15 +386,19 @@ function WerkbonFotos({ t, werkbonId }: { t: string; werkbonId: string }) {
   return <>
     <div className="r360-section">Foto's ({fotos.length})</div>
     <IonList inset>
-      {fotos.length > 0 && <IonItem><div className="r360-fotoraster">
-        {fotos.map(f => (
-          <div key={f.id} className="r360-fototegel r360-wb-foto">
+      {fotos.map(f => (
+        <IonItem key={f.id} className="r360-wb-fotorij">
+          <div className="r360-wb-foto r360-wb-foto--klein" slot="start">
             {url[f.thumbnail_path ?? f.storage_path] ? <img src={url[f.thumbnail_path ?? f.storage_path]} alt="Foto" loading="lazy" /> : <IonSpinner name="crescent" />}
             <button type="button" aria-label="Foto verwijderen"
               onClick={async () => { try { await werkbonFotoVerwijderen(t, f); await laad(); } catch (x) { setFout((x as Error).message); } }}>✕</button>
           </div>
-        ))}
-      </div></IonItem>}
+          <FotoToelichting waarde={f.caption} bewaar={async v => {
+            try { const n = await werkbonFotoToelichting(t, f, v); setFotos(l => l.map(x => x.id === f.id ? { ...x, ...n } : x)); }
+            catch (x) { setFout((x as Error).message); }
+          }} />
+        </IonItem>
+      ))}
       <IonItem>
         <div className="r360-fotoknoppen">
           <IonButton fill="clear" size="small" disabled={bezig} onClick={() => camera.current?.click()}>Foto maken</IonButton>
@@ -404,6 +410,57 @@ function WerkbonFotos({ t, werkbonId }: { t: string; werkbonId: string }) {
     </IonList>
     <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={e => toevoegen(e.target.files)} />
     <input ref={album} type="file" accept="image/*" multiple hidden onChange={e => toevoegen(e.target.files)} />
+  </>;
+}
+
+function FotoToelichting({ waarde, bewaar }: { waarde: string; bewaar: (v: string) => void }) {
+  const [tekst, setTekst] = useState(waarde);
+  useEffect(() => setTekst(waarde), [waarde]);
+  return (
+    <IonTextarea aria-label="Toelichting bij de foto" placeholder="Toelichting, bijv. 'naad bij lichtkoepel open'" autoGrow rows={2}
+      maxlength={2000} value={tekst} onIonInput={e => setTekst(String(e.detail.value ?? ''))}
+      onIonBlur={() => { if (tekst.trim() !== waarde) bewaar(tekst); }} />
+  );
+}
+
+// Klantversie: de werkbon als PDF, met of zonder bedragen (bedragen alleen voor kantoor).
+function Klantversie({ t, bon, melding, adres, bedrijf, regels, kantoor }: {
+  t: string; bon: Werkbon; melding: MeldingT | null; adres: string; bedrijf: string; regels: Regel[]; kantoor: boolean;
+}) {
+  const [metPrijzen, setMetPrijzen] = useState(kantoor);
+  const [bezig, setBezig] = useState(false);
+  const [fout, setFout] = useState<string | null>(null);
+  async function maak() {
+    setBezig(true); setFout(null);
+    try {
+      const [fotos, prijs, mensen] = await Promise.all([
+        haalWerkbonFotos(bon.id),
+        kantoor && metPrijzen ? werkbonPrijs(t, bon.id) : Promise.resolve(null),
+        bon.assigned_user_id ? haalMedewerkers(t).catch(() => [] as Medewerker[]) : Promise.resolve([] as Medewerker[]),
+      ]);
+      const u = await links(fotos.map(f => f.storage_path));
+      await maakWerkbonPdf({
+        bon, melding, adres, bedrijf, regels, prijs,
+        monteur: mensen.find(m => m.user_id === bon.assigned_user_id)?.name ?? null,
+        fotos: fotos.filter(f => u[f.storage_path]).map(f => ({ url: u[f.storage_path], toelichting: f.caption })),
+      });
+    } catch (x) { setFout((x as Error).message); }
+    finally { setBezig(false); }
+  }
+  return <>
+    <div className="r360-section">Klantversie</div>
+    <IonList inset>
+      {kantoor && <IonItem>
+        <IonToggle checked={metPrijzen} onIonChange={e => setMetPrijzen(e.detail.checked)}>Kosten tonen (prijzen, btw en totaal)</IonToggle>
+      </IonItem>}
+      <IonItem lines="none">
+        <IonLabel className="ion-text-wrap r360-small">Een nette PDF met adres, melding, bevindingen, uren, materiaal en foto's met toelichting, om als bevestiging naar de opdrachtgever te sturen.</IonLabel>
+      </IonItem>
+      <IonItem lines="none">
+        <IonButton slot="end" disabled={bezig} onClick={maak}>{bezig ? <IonSpinner name="crescent" /> : 'PDF maken'}</IonButton>
+      </IonItem>
+      {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
+    </IonList>
   </>;
 }
 

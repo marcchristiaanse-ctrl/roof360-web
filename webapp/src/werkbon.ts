@@ -19,6 +19,7 @@ export type Werkbon = {
   follow_up_needed: boolean; follow_up_note: string | null; completed_at: string | null;
   assigned_user_id: string | null; assignment_status?: Toewijzing; assignment_note?: string | null;
   assigned_at?: string | null; assignment_responded_at?: string | null;
+  signed_by_name?: string | null; signed_at?: string | null;
   created_at: string; updated_at: string; version: number; deleted_at: string | null;
 };
 export type Toewijzing = 'none' | 'pending' | 'accepted' | 'declined';
@@ -202,6 +203,8 @@ export async function werkbonFotoToevoegen(tenantId: string, werkbonId: string, 
     });
   } catch (x) { await opslag.remove([pad, miniPad]); throw fout((x as Error).message); }
 }
+export const werkbonFotoToelichting = (tenantId: string, f: WerkbonFoto, toelichting: string) =>
+  bewaar<WerkbonFoto>(tenantId, 'work_order_photos', { id: f.id, caption: toelichting.trim() });
 export async function werkbonFotoVerwijderen(tenantId: string, f: WerkbonFoto) {
   await verwijder(tenantId, 'work_order_photos', f.id);
   await supabase.storage.from(BUCKET).remove([f.storage_path, ...(f.thumbnail_path ? [f.thumbnail_path] : [])]);
