@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import { pandVoorAanvraag } from '../aanvraagPand';
 import {
-  aanvraagNamen, haalAanvragen, opdrachtbonLink, opdrachtbonnenVanAanvraag, haalContract, haalKlantLink, klantLinkAdres, trekKlantLinkIn, zetAanvraagStatus, zetContract,
+  aanvraagNamen, haalAanvragen, opdrachtbonLink, opdrachtbonnenVanAanvraag, redenNamen, haalContract, haalKlantLink, klantLinkAdres, trekKlantLinkIn, zetAanvraagStatus, zetContract,
   type Aanvraag, type Contract, type KlantLink,
 } from '../klantpagina';
 import { whatsappLink, whatsappNummer } from '../werkbon';
@@ -123,7 +123,7 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
   }
   // Werkbon maken: bij een nieuw pand eerst het pand toevoegen (BAG), dan het werkbonformulier, alles ingevuld.
   const bonAdres = (a: Aanvraag, gebouwId: string) => `/werkbonnen/nieuw?${new URLSearchParams({
-    gebouw: gebouwId, aanvraag: a.id, titel: aanvraagNamen[a.kind] ?? a.subject,
+    gebouw: gebouwId, aanvraag: a.id, titel: (a.kind !== 'mail' && aanvraagNamen[a.kind]) || a.subject,
     omschrijving: [a.body ?? '', a.reference ? `Kenmerk klantpagina: ${a.reference}` : ''].filter(Boolean).join('\n'),
     contact: a.sender_name ?? '', telefoon: a.sender_phone ?? '',
     ...(a.leak_point ? { lek_x: String(a.leak_point.x), lek_y: String(a.leak_point.y), dak: a.roof_part ?? '' } : {}) })}`;
@@ -150,7 +150,8 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
       <IonList inset key={a.id} className={a.status !== 'new' ? 'r360-aanvraag--klaar' : undefined}>
         <IonItem lines="none">
           <IonLabel className="ion-text-wrap">
-            <h2 className="r360-row-title">{a.subject}</h2>
+            <h2 className="r360-row-title">{a.kind === 'mail' ? `✉️ ${a.subject ?? '(geen onderwerp)'}` : a.subject}</h2>
+            {a.kind === 'mail' && <p>Mail aan het opdracht-adres die niet aan een melding gekoppeld kon worden</p>}
             <p>{waar}{a.other_building ? ' · nieuw pand (wordt toegevoegd bij Werkbon maken)' : ''}</p>
           </IonLabel>
           <IonNote slot="end">{datum(a.received_at, { day: 'numeric', month: 'short' })}</IonNote>
@@ -160,11 +161,15 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
           Plek van het lek volgens de klant: <strong>{a.roof_part ?? 'naast het dak'}</strong>
           {a.leak_point ? ' (staat al op de tekening als je de werkbon maakt)' : ''}
         </IonLabel></IonItem>}
+        {(a.mails ?? []).map(m => <IonItem key={m.id} lines="none"><IonLabel className="ion-text-wrap r360-small">
+          ✉️ Opdracht per mail ontvangen{m.reden ? ` (gekoppeld ${redenNamen[m.reden] ?? m.reden})` : ''}: <strong>{m.onderwerp ?? '(geen onderwerp)'}</strong>
+          {m.van ? <> · van {m.email ? <a href={`mailto:${m.email}`}>{m.van}</a> : m.van}</> : null} · {datum(m.datum, { day: 'numeric', month: 'short' })}
+        </IonLabel></IonItem>)}
         {(a.order_via || (a.order_files?.length ?? 0) > 0) && <IonItem lines="none"><IonLabel className="ion-text-wrap r360-small">
-          Opdracht{a.reference ? <> (kenmerk <strong>{a.reference}</strong>)</> : null}:{' '}
+          {a.kind === 'mail' ? 'Bijlage' : 'Opdracht'}{a.reference ? <> (kenmerk <strong>{a.reference}</strong>)</> : null}:{' '}
           {(a.order_files?.length ?? 0) > 0
             ? a.order_files!.map((b, i) => <span key={b.pad}>{i > 0 ? ', ' : ''}<a href="#" onClick={e => { e.preventDefault(); openBon(b.pad); }}>📄 {b.naam.replace(/^\d+-/, '')}</a></span>)
-            : a.order_via === 'mail' ? <strong>klant stuurt de opdracht per mail</strong>
+            : a.order_via === 'mail' ? <strong>{(a.mails?.length ?? 0) > 0 ? 'per mail ontvangen (zonder bijlage)' : 'klant stuurt de opdracht per mail (nog niet ontvangen)'}</strong>
             : <strong>opdrachtbon ontbreekt (upload mislukt)</strong>}
         </IonLabel></IonItem>}
         <IonItem lines="none">
@@ -196,10 +201,15 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
 }
 
 /** Op de werkbon (kantoor): de opdrachtbon die de klant bij de aanvraag meestuurde. */
-export function OpdrachtbonBlok({ aanvraagId }: { aanvraagId: string }) {
+export function OpdrachtbonBlok({ t, aanvraagId }: { t: string; aanvraagId: string }) {
   const [bonnen, setBonnen] = useState<{ pad: string; naam: string }[]>([]);
   const [f, setF] = useState<string | null>(null);
-  useEffect(() => { opdrachtbonnenVanAanvraag(aanvraagId).then(setBonnen).catch(() => setBonnen([])); }, [aanvraagId]);
+  useEffect(() => {
+    // Via de aanvraag (ook bijlagen van gekoppelde mails); anders direct uit de map van de aanvraag.
+    haalAanvragen(t).then(l => l.find(a => a.id === aanvraagId)?.order_files ?? Promise.reject())
+      .catch(() => opdrachtbonnenVanAanvraag(aanvraagId))
+      .then(b => setBonnen(b.map(x => ({ ...x, naam: x.naam.replace(/^\d+-/, '') })))).catch(() => setBonnen([]));
+  }, [t, aanvraagId]);
   if (!bonnen.length) return null;
   async function open(pad: string) {
     const w = window.open('', '_blank');

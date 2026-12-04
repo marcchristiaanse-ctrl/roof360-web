@@ -127,14 +127,18 @@ export async function zetContract(t: string, gebouwId: string, actief: boolean, 
   if (error) throw new Error(foutInHetNederlands(error));
 }
 
+export type AanvraagMail = { id: string; onderwerp: string | null; van: string | null; email: string | null; datum: string; reden: 'kenmerk' | 'adres' | 'afzender' | null; tekst: string | null };
 export type Aanvraag = {
-  id: string; received_at: string; kind: AanvraagSoort; subject: string; body: string | null;
+  // kind 'mail': binnengekomen mail die niet aan een melding gekoppeld kon worden (0026)
+  id: string; received_at: string; kind: AanvraagSoort | 'mail'; subject: string; body: string | null;
   sender_name: string | null; sender_phone: string | null; sender_email: string | null;
   status: 'new' | 'processed' | 'ignored'; building_id: string | null;
   other_building: { adres: string; bag_pand?: string; lat?: number; lon?: number } | null;
   roof_part?: string | null; leak_point?: { x: number; y: number } | null;  // migratie 0024
   order_via?: 'bon' | 'mail' | null; reference?: string | null; order_files?: { pad: string; naam: string }[];  // migratie 0025
+  mails?: AanvraagMail[];  // migratie 0026: mails die de mail-agent aan deze melding koppelde
 };
+export const redenNamen: Record<string, string> = { kenmerk: 'op kenmerk', adres: 'op postcode en huisnummer', afzender: 'op afzender' };
 // De opdrachtbonnen bij een aanvraag (voor op de werkbon).
 export async function opdrachtbonnenVanAanvraag(aanvraagId: string): Promise<{ pad: string; naam: string }[]> {
   const { data, error } = await supabase.storage.from('klant-uploads').list(aanvraagId, { limit: 10 });
