@@ -17,6 +17,7 @@ import {
   type WerkbonFoto, type WerkbonStatus, haalMedewerkers, magToewijzen, toewijzingNamen, werkbonAntwoord,
   werkbonToewijzen, type Medewerker, ontvangstBericht, whatsappLink, whatsappNummer,
   euro, magPrijzenZien, werkbonPrijs, type Prijs, blokNamen, urenTussen,
+  haalReisInstellingen, type ReisInstellingen,
 } from '../werkbon';
 import { leesGetal } from '../components/GetalInvoer';
 import { useBedrijf } from '../useBedrijf';
@@ -210,9 +211,15 @@ function NieuweRegel({ t, werkbonId, volgorde, toegevoegd }: {
   const [bezig, setBezig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
   const klok = useRef<number>();
+  const [reis, setReis] = useState<ReisInstellingen>({ travel_hours: true, travel_km: true });
+  useEffect(() => { haalReisInstellingen(t).then(setReis); }, [t]);
+  const reisEenheden = [...(reis.travel_hours ? ['uur'] : []), ...(reis.travel_km ? ['km'] : [])];
+  const soorten = regelSoorten
+    .filter(s => s.code !== 'travel' || reisEenheden.length > 0)
+    .map(s => s.code === 'travel' && !reis.travel_hours ? { ...s, naam: 'Reisafstand (km)', eenheid: 'km' } : s);
 
   function kiesSoort(s: RegelSoort) {
-    setSoort(s); setEenheid(regelSoorten.find(x => x.code === s)!.eenheid);
+    setSoort(s); setEenheid(soorten.find(x => x.code === s)!.eenheid);
     setArtikel(null); setZoek(''); setTreffers([]); setOmschrijving(''); setFout(null);
   }
   useEffect(() => {
@@ -260,7 +267,7 @@ function NieuweRegel({ t, werkbonId, volgorde, toegevoegd }: {
     <IonList inset className="r360-wb-nieuw">
       <IonItem>
         <IonSelect label="Toevoegen" value={soort} interface="popover" onIonChange={e => kiesSoort(e.detail.value)}>
-          {regelSoorten.map(s => <IonSelectOption key={s.code} value={s.code}>{s.naam}</IonSelectOption>)}
+          {soorten.map(s => <IonSelectOption key={s.code} value={s.code}>{s.naam}</IonSelectOption>)}
         </IonSelect>
       </IonItem>
 
@@ -300,7 +307,7 @@ function NieuweRegel({ t, werkbonId, volgorde, toegevoegd }: {
         <IonItem>
           {soort === 'travel'
             ? <IonSelect label="Eenheid" labelPlacement="stacked" value={eenheid} onIonChange={e => setEenheid(e.detail.value)}>
-                <IonSelectOption value="uur">uur</IonSelectOption><IonSelectOption value="km">km</IonSelectOption>
+                {reisEenheden.map(e => <IonSelectOption key={e} value={e}>{e}</IonSelectOption>)}
               </IonSelect>
             : <IonInput label="Eenheid" labelPlacement="stacked" value={eenheid} readonly={soort === 'labour'}
                 onIonInput={e => setEenheid(String(e.detail.value ?? ''))} />}

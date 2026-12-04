@@ -239,6 +239,8 @@ export type Tarieven = {
   labour_rate_evening?: number | null; labour_rate_weekend?: number | null; labour_rate_holiday?: number | null;
   travel_rate_evening?: number | null; travel_rate_weekend?: number | null; travel_rate_holiday?: number | null;
   liberation_day?: 'never' | 'lustrum' | 'always';
+  // Aan/uit per bedrijf (migratie 0017).
+  travel_hours_enabled?: boolean; travel_km_enabled?: boolean;
 };
 export type Blok = 'normal' | 'evening' | 'weekend' | 'holiday';
 export const blokNamen: Record<Blok, string> = { normal: 'normaal', evening: 'avond/nacht', weekend: 'weekend', holiday: 'feestdag' };
@@ -265,6 +267,13 @@ export const haalTarieven = async (tenantId: string): Promise<Tarieven | null> =
   ((await prijsRpc<Tarieven[]>('my_service_rates', { p_tenant_id: tenantId })) ?? [])[0] ?? null;
 export const tarievenBewaren = (tenantId: string, t: Partial<Tarieven>) =>
   prijsRpc<void>('set_service_rates', { p_tenant_id: tenantId, p_rates: t });
+/** Welke reis-keuzes de werkbon toont (geen bedragen, ook voor monteurs). Zonder migratie 0017: alles aan. */
+export type ReisInstellingen = { travel_hours: boolean; travel_km: boolean };
+export async function haalReisInstellingen(tenantId: string): Promise<ReisInstellingen> {
+  const { data, error } = await supabase.rpc('service_settings', { p_tenant_id: tenantId });
+  const d = (error ? null : data) as Partial<ReisInstellingen> | null;
+  return { travel_hours: d?.travel_hours !== false, travel_km: d?.travel_km !== false };
+}
 export const werkbonPrijs = (tenantId: string, werkbonId: string) =>
   prijsRpc<Prijs>('work_order_price', { p_tenant_id: tenantId, p_work_order_id: werkbonId });
 /** Wie bedragen mag zien (kantoor). Monteurs niet. */

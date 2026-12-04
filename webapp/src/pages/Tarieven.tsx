@@ -2,7 +2,7 @@
 // opslag op materiaal en standaard btw. Monteurs zien deze bedragen nergens.
 import {
   IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonItem, IonLabel, IonList, IonPage,
-  IonSegment, IonSegmentButton, IonSpinner, IonText, IonTitle, IonToolbar,
+  IonSegment, IonSegmentButton, IonSpinner, IonText, IonTitle, IonToggle, IonToolbar,
 } from '@ionic/react';
 import { useEffect, useState } from 'react';
 import { GetalInvoer } from '../components/GetalInvoer';
@@ -31,6 +31,12 @@ export default function Tarieven() {
   const zet = (k: keyof TarievenT) => (n: number | null) => { setMelding(null); setTar(x => ({ ...(x ?? leeg), [k]: n ?? 0 })); };
   // Bloktarieven mogen leeg (= normaal tarief).
   const zetLeeg = (k: keyof TarievenT) => (n: number | null) => { setMelding(null); setTar(x => ({ ...(x ?? leeg), [k]: n })); };
+
+  // Schakelaars alleen tonen als de database ze kent (migratie 0017).
+  const schakelaars = tar != null && tar.travel_hours_enabled !== undefined;
+  const reisUren = tar?.travel_hours_enabled !== false;
+  const reisKm = tar?.travel_km_enabled !== false;
+  const zetAan = (k: 'travel_hours_enabled' | 'travel_km_enabled', aan: boolean) => { setMelding(null); setTar(x => ({ ...(x ?? leeg), [k]: aan })); };
 
   async function bewaar() {
     if (!t || !tar) return;
@@ -63,11 +69,9 @@ export default function Tarieven() {
               {fout && <IonList inset><IonItem><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem></IonList>}
               {melding && <IonList inset><IonItem><IonText color="success" className="r360-small">{melding}</IonText></IonItem></IonList>}
 
-              <div className="r360-section">Arbeid en reistijd (ex btw)</div>
+              <div className="r360-section">Arbeid (ex btw)</div>
               <IonList inset>
                 <IonItem><GetalInvoer label="Uurtarief monteur (€ per uur)" waarde={tar.labour_rate} onWijzig={zet('labour_rate')} /></IonItem>
-                <IonItem><GetalInvoer label="Reistijd (€ per uur)" waarde={tar.travel_rate_hour} onWijzig={zet('travel_rate_hour')} /></IonItem>
-                <IonItem><GetalInvoer label="Reisafstand (€ per km)" waarde={tar.travel_rate_km} onWijzig={zet('travel_rate_km')} /></IonItem>
                 <IonItem><GetalInvoer label="Voorrijkosten per werkbon (€, 0 = geen)" waarde={tar.callout_fee} onWijzig={zet('callout_fee')} /></IonItem>
               </IonList>
 
@@ -78,11 +82,24 @@ export default function Tarieven() {
                 <IonItem><GetalInvoer label="Feestdag (€ per uur)" waarde={tar.labour_rate_holiday ?? null} onWijzig={zetLeeg('labour_rate_holiday')} /></IonItem>
               </IonList>
 
-              <div className="r360-section">Reistijd per blok (leeg = normaal reistarief)</div>
+              <div className="r360-section">Reizen</div>
               <IonList inset>
-                <IonItem><GetalInvoer label="Avond/nacht (€ per uur)" waarde={tar.travel_rate_evening ?? null} onWijzig={zetLeeg('travel_rate_evening')} /></IonItem>
-                <IonItem><GetalInvoer label="Weekend (€ per uur)" waarde={tar.travel_rate_weekend ?? null} onWijzig={zetLeeg('travel_rate_weekend')} /></IonItem>
-                <IonItem><GetalInvoer label="Feestdag (€ per uur)" waarde={tar.travel_rate_holiday ?? null} onWijzig={zetLeeg('travel_rate_holiday')} /></IonItem>
+                {schakelaars && <IonItem>
+                  <IonToggle checked={reisUren} onIonChange={e => zetAan('travel_hours_enabled', e.detail.checked)}>Reisuren rekenen</IonToggle>
+                </IonItem>}
+                {reisUren && <>
+                  <IonItem><GetalInvoer label="Reistijd (€ per uur)" waarde={tar.travel_rate_hour} onWijzig={zet('travel_rate_hour')} /></IonItem>
+                  <IonItem><GetalInvoer label="Reistijd avond/nacht (€ per uur, leeg = normaal)" waarde={tar.travel_rate_evening ?? null} onWijzig={zetLeeg('travel_rate_evening')} /></IonItem>
+                  <IonItem><GetalInvoer label="Reistijd weekend (€ per uur, leeg = normaal)" waarde={tar.travel_rate_weekend ?? null} onWijzig={zetLeeg('travel_rate_weekend')} /></IonItem>
+                  <IonItem><GetalInvoer label="Reistijd feestdag (€ per uur, leeg = normaal)" waarde={tar.travel_rate_holiday ?? null} onWijzig={zetLeeg('travel_rate_holiday')} /></IonItem>
+                </>}
+                {schakelaars && <IonItem>
+                  <IonToggle checked={reisKm} onIonChange={e => zetAan('travel_km_enabled', e.detail.checked)}>Kilometervergoeding rekenen</IonToggle>
+                </IonItem>}
+                {reisKm && <IonItem><GetalInvoer label="Kilometervergoeding (€ per km)" waarde={tar.travel_rate_km} onWijzig={zet('travel_rate_km')} /></IonItem>}
+                {schakelaars && <IonItem lines="none"><IonLabel className="r360-small ion-text-wrap">
+                  Staat iets uit, dan kan de monteur het niet invullen in de werkbon en telt het niet mee in de prijs.
+                </IonLabel></IonItem>}
               </IonList>
 
               <div className="r360-section">Feestdagen</div>
@@ -135,5 +152,6 @@ function numeriek(r: TarievenT): TarievenT {
     callout_fee: n(r.callout_fee), material_markup_pct: n(r.material_markup_pct), vat_pct: n(r.vat_pct), updated_at: r.updated_at,
     labour_rate_evening: o(r.labour_rate_evening), labour_rate_weekend: o(r.labour_rate_weekend), labour_rate_holiday: o(r.labour_rate_holiday),
     travel_rate_evening: o(r.travel_rate_evening), travel_rate_weekend: o(r.travel_rate_weekend), travel_rate_holiday: o(r.travel_rate_holiday),
-    liberation_day: r.liberation_day ?? 'lustrum' };
+    liberation_day: r.liberation_day ?? 'lustrum',
+    ...(r.travel_hours_enabled === undefined ? {} : { travel_hours_enabled: r.travel_hours_enabled !== false, travel_km_enabled: r.travel_km_enabled !== false }) };
 }

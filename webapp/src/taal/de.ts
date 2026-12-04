@@ -38,6 +38,8 @@ export const de: Partial<Record<Sleutel, string>> = {
   'home.tile.workOrders.subtitle': 'Alle Aufträge Ihres Unternehmens',
   'home.tile.materials.title': 'Materiallisten',
   'home.tile.materials.subtitle': 'Excel-Listen einlesen',
+  'home.tile.team.title': 'Mitarbeiter',
+  'home.tile.team.subtitle': 'Monteure hinzufügen, Rollen',
   'home.tile.rates.title': 'Tarife',
   'home.tile.rates.subtitle': 'Stundensatz, Fahrzeit, Aufschlag',
   'module.status.soon': 'Demnächst',
