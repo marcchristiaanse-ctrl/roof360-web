@@ -11,6 +11,7 @@ export type Melding = {
   id: string; tenant_id: string; building_id: string; number: string; description: string;
   contact_name: string | null; contact_phone: string | null; urgency: 'emergency' | 'within_24h' | 'normal';
   status: string; reported_at: string; version: number;
+  intake_message_id?: string | null;  // aanvraag via de klantpagina waar deze melding uit komt
 };
 export type WerkbonStatus = 'draft' | 'planned' | 'en_route' | 'on_site' | 'completed' | 'invoiced' | 'cancelled';
 export type Werkbon = {
@@ -119,11 +120,13 @@ async function metWachtende<T extends { id: string }>(tabel: string, werkbonId: 
 export async function nieuweWerkbon(tenantId: string, w: {
   gebouwId: string; titel: string; omschrijving: string; urgentie: Melding['urgency'];
   contactNaam?: string; contactTelefoon?: string; opdrachtgeverId?: string | null; lekplek?: LekPunt | null;
+  aanvraagId?: string | null;
 }): Promise<Werkbon> {
   try {
     const melding = await bewaar<Melding>(tenantId, 'service_incidents', {
       id: nieuweId(), building_id: w.gebouwId, description: w.omschrijving.trim() || w.titel.trim(),
       urgency: w.urgentie, contact_name: w.contactNaam?.trim() || null, contact_phone: w.contactTelefoon?.trim() || null,
+      ...(w.aanvraagId ? { intake_message_id: w.aanvraagId } : {}),
     });
     return await bewaar<Werkbon>(tenantId, 'work_orders', {
       id: nieuweId(), building_id: w.gebouwId, source_module: 'service', incident_id: melding.id,

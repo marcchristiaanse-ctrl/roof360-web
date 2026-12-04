@@ -135,6 +135,12 @@ export type Aanvraag = {
   roof_part?: string | null; leak_point?: { x: number; y: number } | null;  // migratie 0024
   order_via?: 'bon' | 'mail' | null; reference?: string | null; order_files?: { pad: string; naam: string }[];  // migratie 0025
 };
+// De opdrachtbonnen bij een aanvraag (voor op de werkbon).
+export async function opdrachtbonnenVanAanvraag(aanvraagId: string): Promise<{ pad: string; naam: string }[]> {
+  const { data, error } = await supabase.storage.from('klant-uploads').list(aanvraagId, { limit: 10 });
+  if (error) throw new Error(foutInHetNederlands(error));
+  return (data ?? []).filter(f => f.id && f.name).map(f => ({ pad: `${aanvraagId}/${f.name}`, naam: f.name.replace(/^\d+-/, '') }));
+}
 // Kantoor opent een opdrachtbon van de klant (link is 10 minuten geldig).
 export async function opdrachtbonLink(pad: string): Promise<string> {
   const { data, error } = await supabase.storage.from('klant-uploads').createSignedUrl(pad, 600);
