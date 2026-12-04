@@ -228,6 +228,17 @@ export function ontvangstBericht(m: { number: string; contact_name: string | nul
     + `Wij gaan er binnenkort mee aan de slag en nemen contact met u op als we langskomen.\n\n`
     + `Met vriendelijke groet,\n${bedrijf}`;
 }
+/** Mobiel nummer van een collega (profiel, migratie 0019). null als het er niet is. */
+export async function haalTelefoon(userId: string): Promise<string | null> {
+  const { data, error } = await supabase.from('profiles').select('phone').eq('id', userId).maybeSingle();
+  return error ? null : ((data as { phone: string | null } | null)?.phone ?? null);
+}
+/** WhatsApp aan de monteur: er staat een werkbon voor je klaar. */
+export function werkbonBericht(bon: { id: string; number: string; title: string }, naam: string) {
+  const link = `${window.location.origin}${import.meta.env.BASE_URL}werkbonnen/${bon.id}`;
+  return `Hoi ${naam.split(' ')[0]},\n\nEr staat een nieuwe werkbon voor je klaar: ${bon.number} ${bon.title}.\n`
+    + `Wil je hem openen en accepteren?\n${link}`;
+}
 export const whatsappLink = (nummer: string, tekst: string) => `https://wa.me/${nummer}?text=${encodeURIComponent(tekst)}`;
 
 // ---------------- Tarieven en prijs (migratie 0015) ----------------

@@ -17,7 +17,7 @@ import {
   type WerkbonFoto, type WerkbonStatus, haalMedewerkers, magToewijzen, toewijzingNamen, werkbonAntwoord,
   werkbonToewijzen, type Medewerker, ontvangstBericht, whatsappLink, whatsappNummer,
   euro, magPrijzenZien, werkbonPrijs, type Prijs, blokNamen, urenTussen,
-  haalReisInstellingen, type ReisInstellingen,
+  haalReisInstellingen, type ReisInstellingen, haalTelefoon, werkbonBericht,
 } from '../werkbon';
 import { leesGetal } from '../components/GetalInvoer';
 import { useBedrijf } from '../useBedrijf';
@@ -418,6 +418,13 @@ function Toewijzing({ t, bon, setBon, rol, mij }: {
   const [weigeren, setWeigeren] = useState(false);
   const [reden, setReden] = useState('');
   useEffect(() => { haalMedewerkers(t).then(setMensen).catch(e => { setFout(e.message); setMensen([]); }); }, [t]);
+  // Mobiel nummer van de gekozen monteur (migratie 0019), voor de WhatsApp-knop van kantoor.
+  const [tel, setTel] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    setTel(undefined);
+    if (!bon.assigned_user_id || !magToewijzen(rol)) return;
+    haalTelefoon(bon.assigned_user_id).then(setTel);
+  }, [bon.assigned_user_id, rol]);
 
   const status = bon.assignment_status ?? 'none';
   const wie = bon.assigned_user_id ? (mensen?.find(m => m.user_id === bon.assigned_user_id)?.name ?? 'Medewerker') : null;
@@ -451,6 +458,13 @@ function Toewijzing({ t, bon, setBon, rol, mij }: {
             <IonSelectOption value="">Niemand</IonSelectOption>
             {mensen.map(m => <IonSelectOption key={m.user_id} value={m.user_id}>{m.name}{m.user_id === mij ? ' (jij)' : ''}</IonSelectOption>)}
           </IonSelect>
+        </IonItem>
+      )}
+      {magToewijzen(rol) && open && !ikBen && wie && status === 'pending' && tel !== undefined && (
+        <IonItem lines="none">
+          {whatsappNummer(tel)
+            ? <IonButton slot="start" fill="outline" href={whatsappLink(whatsappNummer(tel)!, werkbonBericht(bon, wie))} target="_blank">WhatsApp naar {wie.split(' ')[0]}</IonButton>
+            : <IonLabel className="r360-small ion-text-wrap">Geen mobiel nummer bekend. {wie.split(' ')[0]} kan het invullen onder Account.</IonLabel>}
         </IonItem>
       )}
       {ikBen && status === 'pending' && !weigeren && (
