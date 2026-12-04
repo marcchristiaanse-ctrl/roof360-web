@@ -4,15 +4,22 @@ import readExcelFile from 'read-excel-file/browser';
 import type { ArtikelRij } from './werkbon';
 
 export type Tabel = { bladen: string[]; blad: string; rijen: string[][] };
-export type Veld = keyof ArtikelRij;
+// Velden die in de lijst terechtkomen, plus drie hulpvelden die alleen bij het inlezen helpen
+// (korte tekst als reserve-omschrijving, prijs per 100/1000 en verwijderde artikelen).
+export type Veld = keyof ArtikelRij | 'short_name' | 'price_per' | 'removed' | 'pack_unit' | 'pack_size';
 export const velden: { veld: Veld; naam: string; verplicht?: boolean; woorden: string[] }[] = [
   { veld: 'code', naam: 'Artikelnummer', verplicht: true, woorden: ['artikelnummer', 'artikelnr', 'art.nr', 'artnr', 'code', 'artikelcode', 'sku', 'item', 'nummer', 'nr'] },
   { veld: 'name', naam: 'Omschrijving', verplicht: true, woorden: ['omschrijving', 'naam', 'artikel', 'description', 'product', 'benaming', 'artikelomschrijving'] },
-  { veld: 'unit', naam: 'Eenheid', woorden: ['eenheid', 'unit', 'eh', 'verpakking', 'per'] },
+  { veld: 'short_name', naam: 'Korte tekst (reserve als omschrijving leeg is)', woorden: ['kortetekst', 'korte tekst', 'korte omschrijving', 'zoeknaam'] },
+  { veld: 'unit', naam: 'Eenheid', woorden: ['eenheid', 'eenh', 'unit', 'eh', 'verpakking', 'per'] },
+  { veld: 'pack_unit', naam: 'Verpakking (bijv. koker, rol)', woorden: ['verpakkingseenheid', 'verpakking', 'besteleenheid'] },
+  { veld: 'pack_size', naam: 'Inhoud verpakking', woorden: ['verpakkingsgrootte', 'inhoud', 'verpakkingsinhoud'] },
   { veld: 'category', naam: 'Groep', woorden: ['groep', 'categorie', 'category', 'artikelgroep', 'soort', 'hoofdgroep'] },
   { veld: 'supplier', naam: 'Leverancier', woorden: ['leverancier', 'supplier', 'merk', 'fabrikant', 'brand'] },
-  { veld: 'cost_price', naam: 'Inkoopprijs', woorden: ['inkoopprijs', 'inkoop', 'netto', 'nettoprijs', 'kostprijs', 'cost'] },
-  { veld: 'sale_price', naam: 'Verkoopprijs', woorden: ['verkoopprijs', 'verkoop', 'bruto', 'brutoprijs', 'adviesprijs', 'prijs', 'price'] },
+  { veld: 'cost_price', naam: 'Inkoopprijs', woorden: ['inkoopprijs', 'ik', 'inkoop', 'netto', 'nettoprijs', 'kostprijs', 'cost'] },
+  { veld: 'sale_price', naam: 'Verkoopprijs', woorden: ['verkoopprijs', 'vk1', 'vk', 'verkoop', 'bruto', 'brutoprijs', 'adviesprijs', 'prijs', 'price'] },
+  { veld: 'price_per', naam: 'Prijs geldt per (1, 100 of 1000 stuks)', woorden: ['prijseenheid', 'prijs per', 'per aantal'] },
+  { veld: 'removed', naam: 'Verwijderd (regel overslaan als hier iets staat)', woorden: ['verwijderdatum', 'verwijderd', 'vervallen', 'inactief'] },
 ];
 
 const tekst = (c: unknown): string =>
@@ -65,7 +72,9 @@ export function raadKolommen(kop: string[]): Record<Veld, number> {
   for (const v of velden) {
     const norm = kop.map(c => c.toLowerCase().trim());
     let i = norm.findIndex((c, k) => !bezet.has(k) && v.woorden.includes(c));
-    if (i < 0) i = norm.findIndex((c, k) => !bezet.has(k) && c !== '' && v.woorden.some(w => w.length > 3 && c.includes(w)));
+    if (i < 0 && !['price_per', 'removed', 'short_name', 'pack_unit', 'pack_size'].includes(v.veld))
+      i = norm.findIndex((c, k) => !bezet.has(k) && c !== '' && !/opbouw|kenmerk|code$|korting/.test(c)
+        && v.woorden.some(w => w.length > 3 && c.includes(w)));
     uit[v.veld] = i; if (i >= 0) bezet.add(i);
   }
   return uit;
@@ -80,17 +89,51 @@ export function prijs(c: string): string {
   return /^[0-9]+(\.[0-9]+)?$/.test(s) ? s : '';
 }
 
-export function maakArtikelen(rijen: string[][], kopRegel: number, kolom: Record<Veld, number>): { goed: ArtikelRij[]; overgeslagen: number } {
-  const goed: ArtikelRij[] = []; let overgeslagen = 0;
+// Zelfde eenheid, andere schrijfwijze (Stuk, st, Stuks) -> één vorm.
+const eenheden: [RegExp, string][] = [
+  [/^(st|st\.|stk|stuk|stuks|stuk\(s\)|pcs|pc)$/i, 'st'],
+  [/^(m|m1|m¹|mtr|meter|m\.)$/i, 'm'],
+  [/^(m2|m²|vierkante meter)$/i, 'm²'],
+  [/^(m3|m³)$/i, 'm³'],
+  [/^(uur|uur\.|u|hr|uren)$/i, 'uur'],
+  [/^(ltr|liter|l)$/i, 'l'],
+];
+export const eenheid = (u: string) => eenheden.find(([r]) => r.test(u.trim()))?.[1] ?? u.trim();
+
+/** Prijs delen door "per 100" of "per 1000"; hooguit 4 decimalen (zoals de database). */
+function perStuk(p: string, per: string): string {
+  const n = Number(prijs(per) || '1');
+  if (!p || !(n > 1)) return p;
+  return String(Number((Number(p) / n).toFixed(4)));
+}
+
+export type Resultaat = { goed: ArtikelRij[]; overgeslagen: number; verwijderd: number; kopregels: number; omgerekend: number };
+export function maakArtikelen(rijen: string[][], kopRegel: number, kolom: Record<Veld, number>): Resultaat {
+  const goed: ArtikelRij[] = []; let overgeslagen = 0, verwijderd = 0, kopregels = 0, omgerekend = 0;
   const pak = (r: string[], v: Veld) => (kolom[v] >= 0 ? (r[kolom[v]] ?? '').trim() : '');
   for (const r of rijen.slice(kopRegel + 1)) {
     if (r.every(c => c === '')) continue;
-    const code = pak(r, 'code'), name = pak(r, 'name');
+    if (pak(r, 'removed')) { verwijderd++; continue; }
+    const code = pak(r, 'code'), lang = pak(r, 'name'), kort = pak(r, 'short_name');
+    const unit = pak(r, 'unit'), inkoop = prijs(pak(r, 'cost_price')), verkoop = prijs(pak(r, 'sale_price'));
+    // Alleen een korte tekst, geen eenheid en geen prijs: dat is een kopje (bijv. "HULPMATERIALEN").
+    if (code && !lang && kort && !unit && !inkoop && !verkoop) { kopregels++; continue; }
+    // Omschrijving met de korte tekst erachter, zodat monteurs op allebei kunnen zoeken.
+    let name = lang || kort;
+    const lo = lang.toLowerCase(), ko = kort.toLowerCase();
+    if (lang && kort && !lo.includes(ko) && !ko.includes(lo)) name = `${lang} (${kort})`;
     if (!code || !name) { overgeslagen++; continue; }
-    const a: ArtikelRij = { code, name };
-    for (const v of ['unit', 'category', 'supplier'] as const) { const w = pak(r, v); if (w) a[v] = w; }
-    for (const v of ['cost_price', 'sale_price'] as const) { const w = prijs(pak(r, v)); if (w) a[v] = w; }
+    const a: ArtikelRij = { code, name: name.slice(0, 300) };
+    if (unit) a.unit = eenheid(unit);
+    // Per stuk, en de verpakking is precies één stuk (kit: 1 koker)? Dan is de verpakking de eenheid.
+    const pak1 = eenheid(pak(r, 'pack_unit')), inhoud = Number(prijs(pak(r, 'pack_size')) || '0');
+    if (pak1 && pak1 !== 'st' && inhoud === 1 && (!a.unit || a.unit === 'st') && !/^[0-9]/.test(pak1)) a.unit = pak1.toLowerCase();
+    for (const v of ['category', 'supplier'] as const) { const w = pak(r, v); if (w) a[v] = w; }
+    const per = pak(r, 'price_per');
+    if (inkoop) a.cost_price = perStuk(inkoop, per);
+    if (verkoop) a.sale_price = perStuk(verkoop, per);
+    if ((inkoop || verkoop) && Number(prijs(per) || '1') > 1) omgerekend++;
     goed.push(a);
   }
-  return { goed, overgeslagen };
+  return { goed, overgeslagen, verwijderd, kopregels, omgerekend };
 }

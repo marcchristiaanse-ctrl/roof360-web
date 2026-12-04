@@ -286,8 +286,8 @@ function NieuweRegel({ t, werkbonId, volgorde, toegevoegd }: {
       )}
       <div className="r360-wb-rij">
         <IonItem>
-          <IonInput label={soort === 'labour' || soort === 'travel' ? 'Aantal' : 'Hoeveelheid'} labelPlacement="stacked" inputmode="decimal"
-            placeholder="0" value={aantal} onIonInput={e => setAantal(String(e.detail.value ?? ''))} />
+          <IonInput label={soort === 'labour' || soort === 'travel' ? 'Aantal' : 'Hoeveelheid'} labelPlacement="stacked" inputmode={soort === 'material' ? 'text' : 'decimal'}
+            placeholder={soort === 'material' ? 'bijv. 1/4' : '0'} value={aantal} onIonInput={e => setAantal(String(e.detail.value ?? ''))} />
         </IonItem>
         <IonItem>
           {soort === 'travel'
@@ -303,6 +303,16 @@ function NieuweRegel({ t, werkbonId, volgorde, toegevoegd }: {
           </IonItem>
         )}
       </div>
+      {soort === 'material' && (
+        <div className="r360-wb-snel" aria-label="Snel kiezen">
+          {['1/4', '1/2', '3/4', '1', '2', '5'].map(w => (
+            <IonButton key={w} size="small" fill={aantal === w ? 'solid' : 'outline'} onClick={() => setAantal(w)}>
+              {w.replace('1/4', '¼').replace('1/2', '½').replace('3/4', '¾')}
+            </IonButton>
+          ))}
+          {n !== null && n > 0 && <span className="r360-small">= {getal(n)} {eenheid}</span>}
+        </div>
+      )}
       {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
       <IonItem lines="none">
         <IonButton slot="end" disabled={!klaar || bezig} onClick={voegToe}>{bezig ? <IonSpinner name="crescent" /> : 'Toevoegen'}</IonButton>
