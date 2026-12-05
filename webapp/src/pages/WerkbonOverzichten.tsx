@@ -1,4 +1,5 @@
 // Overzichten bij Werkbonnen: planning per week (kantoor en monteur) en "te factureren" (kantoor).
+import { haalFactuurvoorstel, snelstartCsv, soortNamenFactuur, type Factuurvoorstel } from '../boekhouding';
 import { IonButton, IonCheckbox, IonItem, IonLabel, IonList, IonNote, IonSpinner, IonText } from '@ionic/react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -115,6 +116,9 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
   const [bezig, setBezig] = useState<string | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [melding, setMelding] = useState<string | null>(null);
+  // Factuurvoorstel per bon voor SnelStart (migratie 0029); null = nog niet beschikbaar.
+  const [voorstellen, setVoorstellen] = useState<Record<string, Factuurvoorstel | null>>({});
+  const [openVoorstel, setOpenVoorstel] = useState<string | null>(null);
   const adres = (id: string) => gebouwen[id] ? gebouwTitel(gebouwen[id]) : '';
 
   async function laad() {
@@ -127,6 +131,8 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
       for (let i = 0; i < l.length; i += 4) {
         const stuk = await Promise.all(l.slice(i, i + 4).map(b => werkbonPrijs(t, b.id).then(p => [b.id, p] as const).catch(() => [b.id, null] as const)));
         setPrijzen(p => ({ ...p, ...Object.fromEntries(stuk) }));
+        const vs = await Promise.all(l.slice(i, i + 4).map(b => haalFactuurvoorstel(t, b.id).then(v => [b.id, v] as const).catch(() => [b.id, null] as const)));
+        setVoorstellen(v => ({ ...v, ...Object.fromEntries(vs) }));
       }
     } catch (x) { setFout((x as Error).message); setBonnen([]); }
   }
@@ -173,6 +179,15 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
     setMelding('De factuurregels staan in je downloads (te openen in Excel).');
   }
 
+  // Export voor SnelStart: één regel per factuurregel, met klantnummer, grootboek, vervaldatum.
+  const metVoorstel = keuze.filter(b => voorstellen[b.id]);
+  function snelstart() {
+    const lijst = metVoorstel.map(b => voorstellen[b.id]!);
+    const niet = lijst.filter(v => !v.klaar).length;
+    bewaarBestand(new Blob([snelstartCsv(lijst)], { type: 'text/csv;charset=utf-8' }), `Facturen voor SnelStart ${new Date().toLocaleDateString('nl-NL')}.csv`);
+    setMelding(`De facturen voor SnelStart staan in je downloads.${niet ? ` Let op: bij ${niet === 1 ? '1 werkbon' : `${niet} werkbonnen`} ontbreekt nog iets (zie de oranje regels).` : ''}`);
+  }
+
   async function gefactureerd() {
     setBezig('fact'); setFout(null); setMelding(null);
     let n = 0;
@@ -207,6 +222,7 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
                 <p>{o ? o.company_name : <span className="r360-wb-let">Geen opdrachtgever</span>}{b.client_reference ? ` · ref. ${b.client_reference}` : ''}</p>
                 <p>{adres(b.building_id)}{b.completed_at ? ` · afgerond ${datum(b.completed_at, { day: 'numeric', month: 'short' })}` : ''}</p>
                 {p && p.missing_prices > 0 && <p className="r360-wb-let">{p.missing_prices === 1 ? '1 regel zonder prijs' : `${p.missing_prices} regels zonder prijs`}</p>}
+                {voorstellen[b.id] && <VoorstelRegel v={voorstellen[b.id]!} open={openVoorstel === b.id} wissel={() => setOpenVoorstel(openVoorstel === b.id ? null : b.id)} />}
               </IonLabel>
               <IonNote slot="end">{p === undefined ? <IonSpinner name="dots" /> : euro(p ? Number(p.total) : null)}</IonNote>
             </IonItem>
@@ -215,7 +231,9 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
       </IonList>
       <div className="r360-wb-fact-acties">
         <IonButton disabled={!keuze.length || !!bezig} onClick={pdf}>{bezig === 'pdf' ? <IonSpinner name="crescent" /> : `PDF${keuze.length > 1 ? ' (alle gekozen)' : ''}`}</IonButton>
-        <IonButton fill="outline" disabled={!keuze.length || !!bezig || keuze.some(b => prijzen[b.id] === undefined)} onClick={csv}>Factuurregels (Excel)</IonButton>
+        {metVoorstel.length > 0
+          ? <IonButton fill="outline" disabled={!!bezig || keuze.some(b => voorstellen[b.id] === undefined)} onClick={snelstart}>Facturen voor SnelStart (Excel)</IonButton>
+          : <IonButton fill="outline" disabled={!keuze.length || !!bezig || keuze.some(b => prijzen[b.id] === undefined)} onClick={csv}>Factuurregels (Excel)</IonButton>}
         <IonButton fill="outline" color="success" disabled={!keuze.length || !!bezig} onClick={gefactureerd}>
           {bezig === 'fact' ? <IonSpinner name="crescent" /> : 'Zet op gefactureerd'}
         </IonButton>
@@ -223,4 +241,28 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
       {melding && <p className="r360-uitleg">{melding}</p>}
     </>}
   </>;
+}
+
+// Onder elke bon: klaar voor SnelStart of wat er nog ontbreekt, en tik voor het hele voorstel.
+function VoorstelRegel({ v, open, wissel }: { v: Factuurvoorstel; open: boolean; wissel: () => void }) {
+  return <div className="r360-wb-voorstel">
+    <p>
+      {v.klaar ? <span className="r360-wb-klaar">✓ Klaar voor SnelStart</span>
+        : <span className="r360-wb-let">Voor SnelStart nog nodig: {v.ontbreekt.join('; ')}</span>}
+      {' '}<a href="#" onClick={e => { e.preventDefault(); wissel(); }}>{open ? 'verberg factuur' : 'bekijk factuur'}</a>
+    </p>
+    {open && <table className="r360-wb-voorstel__tabel">
+      <tbody>
+        <tr><td colSpan={3}>{v.klant ? `${v.klant.naam}${v.klant.klantnummer ? ` · relatie ${v.klant.klantnummer}` : ''}` : 'Geen klant'}
+          {' · '}factuurdatum {new Date(v.factuurdatum).toLocaleDateString('nl-NL')} · vervalt {new Date(v.vervaldatum).toLocaleDateString('nl-NL')}</td></tr>
+        {v.regels.map((r, i) => <tr key={i}>
+          <td>{r.grootboek ?? '—'}</td>
+          <td>{r.omschrijving} <span className="r360-small">({soortNamenFactuur[r.soort] ?? r.soort}, {String(r.aantal).replace('.', ',')} {r.eenheid ?? ''})</span></td>
+          <td className="r360-wb-voorstel__bedrag">{euro(r.bedrag == null ? null : Number(r.bedrag))}</td>
+        </tr>)}
+        <tr><td></td><td>Btw {String(v.btw_pct).replace('.', ',')}%</td><td className="r360-wb-voorstel__bedrag">{euro(Number(v.btw))}</td></tr>
+        <tr><td></td><td><strong>Totaal</strong></td><td className="r360-wb-voorstel__bedrag"><strong>{euro(Number(v.totaal))}</strong></td></tr>
+      </tbody>
+    </table>}
+  </div>;
 }

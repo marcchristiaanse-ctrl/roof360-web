@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { GetalInvoer } from '../components/GetalInvoer';
 import { haalTarieven, tarievenBewaren, type Tarieven as TarievenT } from '../werkbon';
 import { useBedrijf } from '../useBedrijf';
+import { BoekhoudingBlok } from './Boekhouding';
 import { Melding, NietIngelogd } from './Gebouwen';
 import './Account.css';
 import './Gebouwen.css';
@@ -137,6 +138,7 @@ export default function Tarieven() {
                 <IonButton expand="block" disabled={bezig} onClick={bewaar}>{bezig ? <IonSpinner name="crescent" /> : 'Tarieven opslaan'}</IonButton>
               </div>
               <p className="r360-uitleg">Monteurs zien deze bedragen niet. Kantoor (eigenaar, beheerder, planner) ziet in elke werkbon wat hij kost.</p>
+              {t && <BoekhoudingBlok t={t} />}
             </>}
         </div>
       </IonContent>
