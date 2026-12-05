@@ -6,7 +6,7 @@ import {
 import { add } from 'ionicons/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { gebouwTitel, haalGebouwen, type GebouwLink } from '../gegevens';
-import { haalMedewerkers, haalWerkbonnen, magPrijzenZien, statusNamen, toewijzingNamen, type Werkbon } from '../werkbon';
+import { haalMedewerkers, haalWerkbonnen, zoekWerkbonnen, magPrijzenZien, statusNamen, toewijzingNamen, type Werkbon } from '../werkbon';
 import { metCache } from '../offline';
 import { OfflineBalk, planTekst } from './WerkbonDelen';
 import { Planning, TeFactureren } from './WerkbonOverzichten';
@@ -51,10 +51,23 @@ export default function Werkbonnen() {
   useIonViewWillEnter(ophalen, [ophalen]);
 
   const adres = (id: string) => (gebouwen[id] ? gebouwTitel(gebouwen[id]) : '');
+  // Zoeken ook in oudere bonnen op de server (de lijst hierboven heeft alleen de nieuwste 300).
+  const [ouder, setOuder] = useState<Werkbon[]>([]);
+  useEffect(() => {
+    const z = zoek.trim().toLowerCase();
+    if (!bedrijf || z.length < 2) { setOuder([]); return; }
+    const klok = window.setTimeout(() => {
+      const ids = Object.values(gebouwen).filter(g => gebouwTitel(g).toLowerCase().includes(z)).map(g => g.building!.id);
+      zoekWerkbonnen(bedrijf.tenant_id, z, ids).then(setOuder).catch(() => setOuder([]));
+    }, 350);
+    return () => window.clearTimeout(klok);
+  }, [zoek, bedrijf?.tenant_id, gebouwen]);
   const zichtbaar = useMemo(() => {
     const z = zoek.trim().toLowerCase();
-    return (bonnen ?? []).filter(b => filter !== 'mij' || b.assigned_user_id === mij).filter(b => !z || [b.number, b.title, adres(b.building_id)].some(x => x?.toLowerCase().includes(z)));
-  }, [bonnen, zoek, gebouwen, filter, mij]);
+    const bekend = new Set((bonnen ?? []).map(b => b.id));
+    const alle = [...(bonnen ?? []), ...(z ? ouder.filter(b => !bekend.has(b.id)) : [])];
+    return alle.filter(b => filter !== 'mij' || b.assigned_user_id === mij).filter(b => !z || [b.number, b.title, adres(b.building_id)].some(x => x?.toLowerCase().includes(z)));
+  }, [bonnen, ouder, zoek, gebouwen, filter, mij]);
   const voorMij = (bonnen ?? []).filter(b => b.assigned_user_id === mij && b.assignment_status === 'pending').length;
   const teFactureren = (bonnen ?? []).filter(b => b.status === 'completed').length;
 

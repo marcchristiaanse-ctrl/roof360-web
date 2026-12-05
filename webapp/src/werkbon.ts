@@ -4,7 +4,7 @@
 // Materiaallijsten zijn niet in hun geheel leesbaar: zoeken gaat via search_articles
 // (hooguit 20 treffers, zonder prijzen).
 import { supabase } from './supabase';
-import { bewaar, nieuweId, vertaal } from './opslaan';
+import { bewaar, nieuweId, verwijder, vertaal } from './opslaan';
 import { bewaarOfWacht, fotoInRij, isNetwerkFout, metCache, opslagWegLater, verwijderOfWacht, wachtrij } from './offline';
 
 export type Melding = {
@@ -22,6 +22,7 @@ export type Werkbon = {
   assigned_user_id: string | null; assignment_status?: Toewijzing; assignment_note?: string | null;
   assigned_at?: string | null; assignment_responded_at?: string | null;
   signed_by_name?: string | null; signed_at?: string | null;
+  signature_path?: string | null;  // migratie 0028: handtekening van de klant (plaatje in roof-media)
   planned_start?: string | null; planned_end?: string | null;
   // Migratie 0021: opdrachtgever, gefactureerd, lekplek en vervolgbon.
   client_party_id?: string | null; client_reference?: string | null; invoiced_at?: string | null;
@@ -116,6 +117,15 @@ async function metWachtende<T extends { id: string }>(tabel: string, werkbonId: 
     .filter(x => !weg.has(x.id));
 }
 
+/** Lukt de werkbon niet na een nieuwe melding, dan de melding weer weghalen (geen losse melding zonder bon). */
+async function metMelding(tenantId: string, melding: Melding, maakBon: () => Promise<Werkbon>): Promise<Werkbon> {
+  try { return await maakBon(); }
+  catch (x) {
+    await verwijder(tenantId, 'service_incidents', melding.id).catch(() => {});
+    throw x;
+  }
+}
+
 /** Nieuwe werkbon: eerst de melding (wat is er aan de hand), dan de werkbon zelf. */
 export async function nieuweWerkbon(tenantId: string, w: {
   gebouwId: string; titel: string; omschrijving: string; urgentie: Melding['urgency'];
@@ -128,12 +138,12 @@ export async function nieuweWerkbon(tenantId: string, w: {
       urgency: w.urgentie, contact_name: w.contactNaam?.trim() || null, contact_phone: w.contactTelefoon?.trim() || null,
       ...(w.aanvraagId ? { intake_message_id: w.aanvraagId } : {}),
     });
-    return await bewaar<Werkbon>(tenantId, 'work_orders', {
+    return await metMelding(tenantId, melding, () => bewaar<Werkbon>(tenantId, 'work_orders', {
       id: nieuweId(), building_id: w.gebouwId, source_module: 'service', incident_id: melding.id,
       title: w.titel.trim(), status: 'planned',
       ...(w.opdrachtgeverId ? { client_party_id: w.opdrachtgeverId } : {}),
       ...(w.lekplek ? { leak_spots: [w.lekplek] } : {}),
-    });
+    }));
   } catch (x) { throw fout((x as Error).message); }
 }
 
@@ -150,10 +160,10 @@ export async function vervolgbonMaken(tenantId: string, w: Werkbon, m: Melding |
       id: nieuweId(), building_id: w.building_id, description: wat, urgency: m?.urgency ?? 'normal',
       contact_name: m?.contact_name ?? null, contact_phone: m?.contact_phone ?? null,
     });
-    return await bewaar<Werkbon>(tenantId, 'work_orders', {
+    return await metMelding(tenantId, melding, () => bewaar<Werkbon>(tenantId, 'work_orders', {
       id: nieuweId(), building_id: w.building_id, source_module: 'service', incident_id: melding.id,
       title: `Vervolg: ${w.title}`.slice(0, 200), instructions: wat, status: 'planned', follow_up_of_id: w.id,
-    });
+    }));
   } catch (x) { throw fout((x as Error).message); }
 }
 export const haalVervolgbonnen = (werkbonId: string) =>
@@ -257,6 +267,61 @@ export async function regelToevoegen(tenantId: string, werkbonId: string, r: {
   return data;
 }
 export const regelVerwijderen = (tenantId: string, r: Regel) => verwijderOfWacht(tenantId, 'work_order_lines', r.id, fv);
+/** Regel aanpassen (omschrijving, aantal, eenheid, datum, tijden). */
+export async function regelWijzigen(tenantId: string, r: Regel, velden: Partial<Regel>): Promise<Regel> {
+  const res = await bewaarOfWacht<Regel>(tenantId, 'work_order_lines', { id: r.id, ...velden }, fv);
+  return res.wacht ? { ...r, ...velden } : res.data;
+}
+
+const NIEUW_NIET_KLAAR = 'Dit staat nog niet klaar in Supabase. Plak eerst de SQL van stap 0028 (werkbon opruimen).';
+const nieuwFout = (m: string) => new Error(/set_work_order_line_price|work_order_order_files|signature_path/.test(m)
+  && /does not exist|not find|schema cache|could not find/i.test(m) ? NIEUW_NIET_KLAAR
+  : /hours follow/.test(m) ? 'Uren rekenen met het uurtarief; daar vul je geen losse prijs in.'
+  : /invoiced work order/.test(m) ? 'Deze werkbon is al gefactureerd.'
+  : /not assigned to you/.test(m) ? 'Deze werkbon staat niet op jouw naam.' : m);
+
+/** Kantoor: vaste prijs per eenheid (ex btw) voor een regel zonder prijs, of null om hem weg te halen (migratie 0028). */
+export async function regelPrijsZetten(tenantId: string, regelId: string, prijs: number | null) {
+  const { error } = await supabase.rpc('set_work_order_line_price', { p_tenant_id: tenantId, p_line_id: regelId, p_unit_price: prijs });
+  if (error) throw nieuwFout(error.message);
+}
+
+/** Opdrachtbon van de klant bij deze werkbon (kantoor en de monteur van de bon). */
+export async function opdrachtbonnenVanWerkbon(tenantId: string, werkbonId: string): Promise<{ pad: string; naam: string }[]> {
+  const { data, error } = await supabase.rpc('work_order_order_files', { p_tenant_id: tenantId, p_work_order_id: werkbonId });
+  if (error) throw nieuwFout(error.message);
+  return ((data ?? []) as { pad: string; naam: string }[]).map(b => ({ ...b, naam: b.naam.replace(/^\d+-/, '') }));
+}
+
+/** Aftekenen: naam en handtekening van de klant. De handtekening is een PNG in de map van de werkbon. */
+export async function werkbonAftekenen(tenantId: string, w: Werkbon, naam: string, handtekening: Blob): Promise<Werkbon> {
+  const pad = `${tenantId}/werkbon/${w.id}/handtekening-${Date.now()}.png`;
+  const { error } = await supabase.storage.from('roof-media').upload(pad, handtekening, { contentType: 'image/png', upsert: false });
+  if (error) throw new Error(isNetwerkFout(error) ? 'Geen verbinding. Aftekenen lukt zodra je weer bereik hebt.' : 'De handtekening kon niet worden bewaard.');
+  try {
+    return await bewaar<Werkbon>(tenantId, 'work_orders', { id: w.id, signed_by_name: naam.trim(), signed_at: new Date().toISOString(), signature_path: pad });
+  } catch (x) {
+    void supabase.storage.from('roof-media').remove([pad]);
+    throw nieuwFout((x as Error).message);
+  }
+}
+/** Handtekening weghalen (opnieuw laten tekenen). */
+export async function aftekeningWeg(tenantId: string, w: Werkbon): Promise<Werkbon> {
+  const pad = w.signature_path;
+  const n = await bewaar<Werkbon>(tenantId, 'work_orders', { id: w.id, signed_by_name: null, signed_at: null, signature_path: null });
+  if (pad) void supabase.storage.from('roof-media').remove([pad]);
+  return n;
+}
+
+/** Zoeken in álle werkbonnen op de server (ook ouder dan de laatste 300): nummer, titel of een gebouw. */
+export async function zoekWerkbonnen(tenantId: string, vraag: string, gebouwIds: string[]): Promise<Werkbon[]> {
+  const z = vraag.trim().replace(/[%,()*]/g, ' ').trim();
+  if (z.length < 2) return [];
+  const delen = [`number.ilike.*${z}*`, `title.ilike.*${z}*`];
+  if (gebouwIds.length) delen.push(`building_id.in.(${gebouwIds.slice(0, 80).join(',')})`);
+  return lees<Werkbon[]>(supabase.from('work_orders').select('*').eq('tenant_id', tenantId).is('deleted_at', null)
+    .or(delen.join(',')).order('created_at', { ascending: false }).limit(100));
+}
 
 // ---------------- Materiaal zoeken ----------------
 export async function zoekArtikelen(tenantId: string, vraag: string): Promise<Artikel[]> {

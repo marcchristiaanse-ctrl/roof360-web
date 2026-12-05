@@ -7,7 +7,7 @@ import { pandVoorAanvraag } from '../aanvraagPand';
 import {
   aanvraagNamen, haalAanvragen, opdrachtbonLink, opdrachtbonnenVanAanvraag, redenNamen, haalContract, haalKlantLink, klantLinkAdres, trekKlantLinkIn, zetAanvraagStatus, zetContract,
   type Aanvraag, type Contract, type KlantLink, mailKoppelen } from '../klantpagina';
-import { whatsappLink, whatsappNummer } from '../werkbon';
+import { opdrachtbonnenVanWerkbon, whatsappLink, whatsappNummer } from '../werkbon';
 import { haalBonTekening, maakBonTekening } from '../bonTekening';
 import { datum } from '../taal';
 
@@ -222,15 +222,17 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
 }
 
 /** Op de werkbon (kantoor): de opdrachtbon die de klant bij de aanvraag meestuurde. */
-export function OpdrachtbonBlok({ t, aanvraagId }: { t: string; aanvraagId: string }) {
+export function OpdrachtbonBlok({ t, aanvraagId, werkbonId }: { t: string; aanvraagId: string; werkbonId?: string }) {
   const [bonnen, setBonnen] = useState<{ pad: string; naam: string }[]>([]);
   const [f, setF] = useState<string | null>(null);
   useEffect(() => {
-    // Via de aanvraag (ook bijlagen van gekoppelde mails); anders direct uit de map van de aanvraag.
-    haalAanvragen(t).then(l => l.find(a => a.id === aanvraagId)?.order_files ?? Promise.reject())
+    // Bij een werkbon: via de database (kantoor en de monteur van de bon, migratie 0028).
+    // Anders (of vóór 0028) via de aanvraag (ook bijlagen van gekoppelde mails), of direct uit de map.
+    (werkbonId ? opdrachtbonnenVanWerkbon(t, werkbonId) : Promise.reject())
+      .catch(() => haalAanvragen(t).then(l => l.find(a => a.id === aanvraagId)?.order_files ?? Promise.reject()))
       .catch(() => opdrachtbonnenVanAanvraag(aanvraagId))
       .then(b => setBonnen(b.map(x => ({ ...x, naam: x.naam.replace(/^\d+-/, '') })))).catch(() => setBonnen([]));
-  }, [t, aanvraagId]);
+  }, [t, aanvraagId, werkbonId]);
   if (!bonnen.length) return null;
   async function open(pad: string) {
     const w = window.open('', '_blank');

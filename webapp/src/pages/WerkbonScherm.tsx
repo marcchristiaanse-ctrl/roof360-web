@@ -19,7 +19,7 @@ import {
   euro, magPrijzenZien, werkbonPrijs, type Prijs, blokNamen, urenTussen,
   haalReisInstellingen, type ReisInstellingen, haalTelefoon, werkbonBericht, werkbonFotoToelichting,
   haalVeelgebruikt, werkbonFotoFase, werkbonFotoVervangen, faseNamen, lokaleFotos, haalOpdrachtgevers, type FotoFase,
-  werkbonVerwijderen,
+  werkbonVerwijderen, regelWijzigen, regelPrijsZetten, werkbonAftekenen, aftekeningWeg,
 } from '../werkbon';
 import { deelOfBewaar, maakWerkbonPdf } from '../werkbonPdf';
 import { metCache } from '../offline';
@@ -49,6 +49,8 @@ export default function WerkbonScherm() {
   const [gebouw, setGebouw] = useState<GebouwLink | null>(null);
   const [regels, setRegels] = useState<Regel[]>([]);
   const [fout, setFout] = useState<string | null>(null);
+  const [bewerkRegel, setBewerkRegel] = useState<string | null>(null);
+  const [statusSleutel, setStatusSleutel] = useState(0);
   const bonNu = useRef<Werkbon | null | undefined>(bon);
   bonNu.current = bon;
 
@@ -82,6 +84,21 @@ export default function WerkbonScherm() {
     if (!window.confirm(`Werkbon ${b.number ?? ''} weggooien? Hij verdwijnt uit alle lijsten.`)) return;
     try { await werkbonVerwijderen(t, b); history.replace('/werkbonnen'); }
     catch (x) { setFout((x as Error).message); }
+  }
+
+  // Afronden met een korte check: wat ontbreekt er nog? Toch afronden mag.
+  async function afronden() {
+    const b = bonNu.current;
+    if (!t || !b) return;
+    const mist: string[] = [];
+    if (!regels.some(r => r.line_type === 'labour')) mist.push('er staan nog geen uren op');
+    if (!(b.solution?.trim() || b.work_performed?.trim())) mist.push('"Oplossing / uitgevoerd werk" is nog leeg');
+    if (!b.signed_by_name) mist.push('de klant heeft nog niet afgetekend');
+    if (mist.length && !window.confirm(`Werkbon afronden?\n\nLet op:\n- ${mist.join('\n- ')}\n\nToch afronden?`)) {
+      setStatusSleutel(k => k + 1); // keuzelijst terug naar de oude status
+      return;
+    }
+    await bewaarVeld({ status: 'completed', completed_at: new Date().toISOString() });
   }
 
   const totaal = (s: RegelSoort) => regels.filter(r => r.line_type === s).reduce((n, r) => n + Number(r.quantity), 0);
@@ -129,12 +146,16 @@ export default function WerkbonScherm() {
                   </IonItem>
                 )}
                 <IonItem>
-                  <IonSelect label="Status" value={bon.status} interface="action-sheet"
+                  <IonSelect key={statusSleutel} label="Status" value={bon.status} interface="action-sheet" disabled={!kantoor && ['cancelled', 'invoiced'].includes(bon.status)}
                     onIonChange={e => {
                       const s = e.detail.value as WerkbonStatus;
-                      bewaarVeld({ status: s, completed_at: s === 'completed' ? new Date().toISOString() : bon.completed_at });
+                      if (s === bon.status) return;
+                      if (s === 'completed') { afronden(); return; }
+                      bewaarVeld({ status: s, completed_at: s === 'invoiced' ? bon.completed_at : null });
                     }}>
-                    {(['planned', 'en_route', 'on_site', 'completed', ...(kantoor || bon.status === 'invoiced' ? ['invoiced' as const] : []), 'cancelled'] as const).map(s =>
+                    {(['planned', 'en_route', 'on_site', 'completed',
+                      ...(kantoor || bon.status === 'invoiced' ? ['invoiced' as const] : []),
+                      ...(kantoor || bon.status === 'cancelled' ? ['cancelled' as const] : [])] as const).map(s =>
                       <IonSelectOption key={s} value={s}>{statusNamen[s]}</IonSelectOption>)}
                   </IonSelect>
                 </IonItem>
@@ -148,19 +169,15 @@ export default function WerkbonScherm() {
               <div className="r360-section">Uren, reistijd en materiaal</div>
               <IonList inset>
                 {regels.length === 0 && <IonItem><IonLabel className="r360-small">Nog niets toegevoegd.</IonLabel></IonItem>}
-                {regels.map(r => (
-                  <IonItem key={r.id}>
-                    <IonLabel className="ion-text-wrap">
-                      <h3 className="r360-row-title">{r.description}</h3>
-                      <p>{soortNaam(r.line_type)}{r.article_code ? ` · ${r.article_code}` : ''}{r.work_date ? ` · ${datum(r.work_date, { day: 'numeric', month: 'short' })}` : ''}{r.start_time && r.end_time ? ` · ${r.start_time.slice(0, 5)}-${r.end_time.slice(0, 5)}` : ''}</p>
-                    </IonLabel>
-                    <IonNote slot="end" className="r360-wb-aantal">{getal(Number(r.quantity))} {r.unit ?? ''}</IonNote>
-                    <IonButton slot="end" fill="clear" color="danger" size="small" aria-label="Regel verwijderen"
-                      onClick={async () => { if (!t) return; try { await regelVerwijderen(t, r); setRegels(regels.filter(x => x.id !== r.id)); } catch (x) { setFout((x as Error).message); } }}>
-                      ✕
-                    </IonButton>
-                  </IonItem>
+                {regels.map(r => t && (
+                  <RegelRij key={r.id} t={t} r={r} open={bewerkRegel === r.id} openen={v => setBewerkRegel(v ? r.id : null)}
+                    gewijzigd={n => setRegels(l => l.map(x => x.id === n.id ? n : x))}
+                    weg={async () => {
+                      if (!window.confirm(`"${r.description}" weghalen?`)) return;
+                      try { await regelVerwijderen(t, r); setRegels(l => l.filter(x => x.id !== r.id)); } catch (x) { setFout((x as Error).message); }
+                    }} />
                 ))}
+                {regels.length > 0 && <IonItem lines="none"><IonLabel className="r360-small">Tik op een regel om hem aan te passen.</IonLabel></IonItem>}
                 {(totaal('labour') > 0 || totaal('travel') > 0) && (
                   <IonItem lines="none">
                     <IonLabel className="r360-small">
@@ -196,16 +213,15 @@ export default function WerkbonScherm() {
               </IonList>
               {t && <Vervolg t={t} bon={bon} melding={melding} />}
 
-              {bon.status !== 'completed' && (
+              {t && <Aftekenen t={t} bon={bon} setBon={n => { setBon(n); bonNu.current = n; }} />}
+              {!['completed', 'invoiced', 'cancelled'].includes(bon.status) && (
                 <div className="r360-form__actions">
-                  <IonButton expand="block" onClick={() => bewaarVeld({ status: 'completed', completed_at: new Date().toISOString() })}>
-                    Werkbon afronden
-                  </IonButton>
+                  <IonButton expand="block" onClick={afronden}>Werkbon afronden</IonButton>
                 </div>
               )}
               {t && <Klantversie t={t} bon={bon} melding={melding} adres={gebouw ? gebouwTitel(gebouw) : ''}
                 bedrijf={bedrijf?.tenant_name ?? ''} regels={regels} kantoor={kantoor} />}
-              {t && kantoor && melding?.intake_message_id && <OpdrachtbonBlok t={t} aanvraagId={melding.intake_message_id} />}
+              {t && melding?.intake_message_id && <OpdrachtbonBlok t={t} aanvraagId={melding.intake_message_id} werkbonId={bon.id} />}
               {t && kantoor && <KlantpaginaBlok t={t} gebouwId={bon.building_id} adres={gebouw ? gebouwTitel(gebouw) : ''}
                 bedrijf={bedrijf?.tenant_name ?? ''} contact={{ naam: melding?.contact_name, telefoon: melding?.contact_phone }} ligging={gebouw?.building} />}
               {t && kantoor && bon.status !== 'invoiced' && <div className="r360-form__actions">
@@ -458,7 +474,7 @@ function WerkbonFotos({ t, werkbonId }: { t: string; werkbonId: string }) {
           <div className="r360-wb-foto r360-wb-foto--klein" slot="start">
             {url[f.thumbnail_path ?? f.storage_path] ? <img src={url[f.thumbnail_path ?? f.storage_path]} alt="Foto" loading="lazy" onClick={() => openBewerken(f)} /> : <IonSpinner name="crescent" />}
             <button type="button" aria-label="Foto verwijderen"
-              onClick={async () => { try { await werkbonFotoVerwijderen(t, f); await laad(); } catch (x) { setFout((x as Error).message); } }}>✕</button>
+              onClick={async () => { if (!window.confirm('Deze foto weghalen?')) return; try { await werkbonFotoVerwijderen(t, f); await laad(); } catch (x) { setFout((x as Error).message); } }}>✕</button>
           </div>
           <div className="r360-wb-fotodetails">
             <div className="r360-wb-fase" role="group" aria-label="Voor, tijdens of na">
@@ -535,6 +551,7 @@ function Klantversie({ t, bon, melding, adres, bedrijf, regels, kantoor }: {
         klantLink: kantoor ? await haalKlantLink(t, bon.building_id, true, { naam: melding?.contact_name, telefoon: melding?.contact_phone })
           .then(l => l ? klantLinkAdres(l.token) : null).catch(() => null) : null,
         fotos: fotos.filter(f => u[f.storage_path]).map(f => ({ url: u[f.storage_path], toelichting: f.caption, fase: f.phase ?? null })),
+        handtekening: bon.signature_path ? (await links([bon.signature_path]).catch(() => ({} as Record<string, string>)))[bon.signature_path] ?? null : null,
       });
       const r = await deelOfBewaar(pdf, `Werkbon ${bon.number}${adres ? ` - ${adres}` : ''}`);
       setKlaar(r === 'gedeeld' ? 'Gedeeld.' : r === 'bewaard' ? 'De PDF staat in je downloads.' : null);
@@ -646,26 +663,47 @@ function Toewijzing({ t, bon, setBon, rol, mij }: {
 }
 
 // Wat kost deze werkbon (alleen kantoor). De database rekent; hier alleen tonen.
+// Regels zonder prijs (Overig, materiaal buiten de lijst, km) kun je hier een prijs geven.
 function PrijsBlok({ t, werkbonId, sleutel }: { t: string; werkbonId: string; sleutel: string }) {
   const [prijs, setPrijs] = useState<Prijs | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  useEffect(() => { werkbonPrijs(t, werkbonId).then(p => { setPrijs(p); setFout(null); }).catch(e => setFout(e.message)); }, [t, werkbonId, sleutel]);
+  const [kies, setKies] = useState<string | null>(null);
+  const [invoer, setInvoer] = useState('');
+  const [bezig, setBezig] = useState(false);
+  const [teller, setTeller] = useState(0);
+  useEffect(() => { werkbonPrijs(t, werkbonId).then(p => { setPrijs(p); setFout(null); if (p.missing_prices > 0) setOpen(true); }).catch(e => setFout(e.message)); }, [t, werkbonId, sleutel, teller]);
+  // Uren en reistijd in uren volgen het uurtarief; de rest mag een eigen prijs krijgen.
+  const magPrijs = (l: Prijs['lines'][number]) => !!l.id && (l.line_type === 'material' || l.line_type === 'other' || (l.line_type === 'travel' && (l.unit ?? '').toLowerCase() === 'km'));
+  async function zet(id: string, waarde: number | null) {
+    setBezig(true); setFout(null);
+    try { await regelPrijsZetten(t, id, waarde); setKies(null); setTeller(n => n + 1); }
+    catch (x) { setFout((x as Error).message); }
+    finally { setBezig(false); }
+  }
   return <>
     <div className="r360-section">Prijs (alleen kantoor, ex btw)</div>
     <IonList inset>
-      {fout ? <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>
-        : !prijs ? <IonItem lines="none"><IonSpinner name="crescent" /></IonItem>
+      {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
+      {!prijs ? (!fout && <IonItem lines="none"><IonSpinner name="crescent" /></IonItem>)
         : <>
-          {open && prijs.lines.map((l, i) => (
-            <IonItem key={l.id ?? `x${i}`}>
+          {open && prijs.lines.map((l, i) => <div key={l.id ? `${l.id}-${l.block ?? ''}` : `x${i}`}>
+            <IonItem button={magPrijs(l)} detail={false} lines={kies === l.id ? 'none' : undefined}
+              onClick={() => { if (!magPrijs(l)) return; setKies(kies === l.id ? null : l.id!); setInvoer(l.unit_price == null ? '' : String(l.unit_price).replace('.', ',')); }}>
               <IonLabel className="ion-text-wrap">
                 <h3>{l.description}{l.block && l.block !== 'normal' ? ` (${blokNamen[l.block]})` : ''}</h3>
-                <p>{getal(Number(l.quantity))} {l.unit ?? ''} × {l.unit_price == null ? 'geen prijs' : euro(Number(l.unit_price))}</p>
+                <p>{getal(Number(l.quantity))} {l.unit ?? ''} × {l.unit_price == null ? 'geen prijs' : euro(Number(l.unit_price))}
+                  {magPrijs(l) ? (l.unit_price == null ? ' · tik om een prijs in te vullen' : ' · tik om aan te passen') : ''}</p>
               </IonLabel>
               <IonNote slot="end" color={l.amount == null ? 'warning' : undefined}>{euro(l.amount == null ? null : Number(l.amount))}</IonNote>
             </IonItem>
-          ))}
+            {kies === l.id && <div className="r360-wb-prijsin">
+              <IonInput aria-label="Prijs per eenheid" label={`€ per ${l.unit || 'stuk'}`} labelPlacement="stacked" inputmode="decimal"
+                value={invoer} onIonInput={e => setInvoer(String(e.detail.value ?? ''))} />
+              <IonButton size="small" disabled={bezig || leesGetal(invoer) == null} onClick={() => zet(l.id!, leesGetal(invoer))}>Bewaren</IonButton>
+              {l.unit_price != null && <IonButton size="small" fill="clear" color="medium" disabled={bezig} onClick={() => zet(l.id!, null)}>Prijs weghalen</IonButton>}
+            </div>}
+          </div>)}
           <IonItem button detail={false} onClick={() => setOpen(!open)}>
             <IonLabel>Subtotaal{!open ? ' (tik voor de regels)' : ''}</IonLabel>
             <IonNote slot="end">{euro(Number(prijs.subtotal))}</IonNote>
@@ -674,10 +712,177 @@ function PrijsBlok({ t, werkbonId, sleutel }: { t: string; werkbonId: string; sl
           <IonItem lines="none"><IonLabel><strong>Totaal</strong></IonLabel><IonNote slot="end"><strong>{euro(Number(prijs.total))}</strong></IonNote></IonItem>
           {prijs.missing_prices > 0 && (
             <IonItem lines="none"><IonText color="warning" className="r360-small ion-text-wrap">
-              {prijs.missing_prices === 1 ? '1 regel heeft' : `${prijs.missing_prices} regels hebben`} nog geen prijs (bijvoorbeeld Overig of materiaal dat niet in een lijst staat). Die tellen niet mee.
+              {prijs.missing_prices === 1 ? '1 regel heeft' : `${prijs.missing_prices} regels hebben`} nog geen prijs. Tik op de regel hierboven om een prijs in te vullen; tot die tijd telt hij niet mee.
             </IonText></IonItem>
           )}
         </>}
+    </IonList>
+  </>;
+}
+
+// Eén regel. Tik erop om omschrijving, aantal, datum of tijden aan te passen.
+function RegelRij({ t, r, open, openen, gewijzigd, weg }: {
+  t: string; r: Regel; open: boolean; openen: (v: boolean) => void; gewijzigd: (r: Regel) => void; weg: () => void;
+}) {
+  const [oms, setOms] = useState(r.description);
+  const [aantal, setAantal] = useState(String(r.quantity).replace('.', ','));
+  const [eenheid, setEenheid] = useState(r.unit ?? '');
+  const [dag, setDag] = useState(r.work_date ?? '');
+  const [begin, setBegin] = useState(r.start_time?.slice(0, 5) ?? '');
+  const [eind, setEind] = useState(r.end_time?.slice(0, 5) ?? '');
+  const [bezig, setBezig] = useState(false);
+  const [fout, setFout] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    setOms(r.description); setAantal(String(r.quantity).replace('.', ',')); setEenheid(r.unit ?? '');
+    setDag(r.work_date ?? ''); setBegin(r.start_time?.slice(0, 5) ?? ''); setEind(r.end_time?.slice(0, 5) ?? ''); setFout(null);
+  }, [open]);
+  const metTijd = !!(r.start_time && r.end_time);
+  const metDag = r.line_type === 'labour' || r.line_type === 'travel';
+  const tijdUren = metTijd && begin && eind ? urenTussen(begin, eind) : null;
+  const n = metTijd ? tijdUren : leesGetal(aantal);
+  const klaar = n !== null && n > 0 && oms.trim().length > 0;
+
+  async function bewaren() {
+    if (!klaar) return;
+    setBezig(true); setFout(null);
+    try {
+      const velden: Partial<Regel> = { description: oms.trim(), quantity: n!, unit: r.line_type === 'labour' ? r.unit : (eenheid.trim() || null) };
+      if (metDag) velden.work_date = dag || null;
+      if (metTijd) { velden.start_time = begin; velden.end_time = eind; }
+      gewijzigd(await regelWijzigen(t, r, velden));
+      openen(false);
+    } catch (x) { setFout((x as Error).message); }
+    finally { setBezig(false); }
+  }
+
+  return <>
+    <IonItem button={!open} detail={false} onClick={() => !open && openen(true)} lines={open ? 'none' : undefined}>
+      <IonLabel className="ion-text-wrap">
+        <h3 className="r360-row-title">{r.description}</h3>
+        <p>{soortNaam(r.line_type)}{r.article_code ? ` · ${r.article_code}` : ''}{r.work_date ? ` · ${datum(r.work_date, { day: 'numeric', month: 'short' })}` : ''}{r.start_time && r.end_time ? ` · ${r.start_time.slice(0, 5)}-${r.end_time.slice(0, 5)}` : ''}</p>
+      </IonLabel>
+      <IonNote slot="end" className="r360-wb-aantal">{getal(Number(r.quantity))} {r.unit ?? ''}</IonNote>
+      <IonButton slot="end" fill="clear" color="danger" size="small" aria-label="Regel verwijderen"
+        onClick={e => { e.stopPropagation(); weg(); }}>✕</IonButton>
+    </IonItem>
+    {open && <div className="r360-wb-regelbewerk">
+      <IonItem>
+        <IonInput label="Omschrijving" labelPlacement="stacked" value={oms} onIonInput={e => setOms(String(e.detail.value ?? ''))} />
+      </IonItem>
+      <div className="r360-wb-rij">
+        {metTijd ? <>
+          <IonItem><IonInput label="Van" labelPlacement="stacked" type="time" value={begin} onIonInput={e => setBegin(String(e.detail.value ?? ''))} /></IonItem>
+          <IonItem><IonInput label="Tot" labelPlacement="stacked" type="time" value={eind} onIonInput={e => setEind(String(e.detail.value ?? ''))} /></IonItem>
+        </> : <>
+          <IonItem><IonInput label="Aantal" labelPlacement="stacked" inputmode={r.line_type === 'material' ? 'text' : 'decimal'} value={aantal} onIonInput={e => setAantal(String(e.detail.value ?? ''))} /></IonItem>
+          <IonItem><IonInput label="Eenheid" labelPlacement="stacked" value={eenheid} readonly={r.line_type === 'labour' || r.line_type === 'travel'} onIonInput={e => setEenheid(String(e.detail.value ?? ''))} /></IonItem>
+        </>}
+        {metDag && <IonItem><IonInput label="Datum" labelPlacement="stacked" type="date" value={dag} onIonInput={e => setDag(String(e.detail.value ?? ''))} /></IonItem>}
+      </div>
+      {metTijd && tijdUren != null && <IonItem lines="none"><IonLabel className="r360-small">= {getal(tijdUren)} uur</IonLabel></IonItem>}
+      {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
+      <IonItem lines="full">
+        <IonButton slot="start" disabled={!klaar || bezig} onClick={bewaren}>{bezig ? <IonSpinner name="crescent" /> : 'Bewaren'}</IonButton>
+        <IonButton slot="end" fill="clear" onClick={() => openen(false)}>Annuleren</IonButton>
+      </IonItem>
+    </div>}
+  </>;
+}
+
+// Aftekenen: de klant zet naam en handtekening op de telefoon. Komt op de PDF.
+function Aftekenen({ t, bon, setBon }: { t: string; bon: Werkbon; setBon: (w: Werkbon) => void }) {
+  const [naam, setNaam] = useState('');
+  const [getekend, setGetekend] = useState(false);
+  const [bezig, setBezig] = useState(false);
+  const [fout, setFout] = useState<string | null>(null);
+  const [plaatje, setPlaatje] = useState<string | null>(null);
+  const doek = useRef<HTMLCanvasElement>(null);
+  const pen = useRef<{ x: number; y: number } | null>(null);
+  const getekendBon = !!bon.signed_by_name;
+
+  useEffect(() => {
+    setPlaatje(null);
+    if (bon.signature_path) links([bon.signature_path]).then(u => setPlaatje(u[bon.signature_path!] ?? null)).catch(() => {});
+  }, [bon.signature_path]);
+
+  // Doek klaarmaken: wit, scherp op telefoons.
+  useEffect(() => {
+    const c = doek.current;
+    if (!c || getekendBon) return;
+    const r = window.devicePixelRatio || 1;
+    c.width = c.clientWidth * r; c.height = c.clientHeight * r;
+    const g = c.getContext('2d')!;
+    g.scale(r, r); g.fillStyle = '#fff'; g.fillRect(0, 0, c.clientWidth, c.clientHeight);
+    g.lineWidth = 2.2; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#012142';
+    setGetekend(false);
+  }, [getekendBon]);
+
+  const punt = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const b = e.currentTarget.getBoundingClientRect();
+    return { x: e.clientX - b.left, y: e.clientY - b.top };
+  };
+  function neer(e: React.PointerEvent<HTMLCanvasElement>) {
+    e.currentTarget.setPointerCapture(e.pointerId); pen.current = punt(e);
+  }
+  function beweeg(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (!pen.current) return;
+    const p = punt(e), g = e.currentTarget.getContext('2d')!;
+    g.beginPath(); g.moveTo(pen.current.x, pen.current.y); g.lineTo(p.x, p.y); g.stroke();
+    pen.current = p; if (!getekend) setGetekend(true);
+  }
+  function wissen() {
+    const c = doek.current; if (!c) return;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.clientWidth, c.clientHeight); setGetekend(false);
+  }
+  async function bewaren() {
+    const c = doek.current; if (!c || !naam.trim() || !getekend) return;
+    setBezig(true); setFout(null);
+    try {
+      const blob = await new Promise<Blob>((ok, nee) => c.toBlob(b => b ? ok(b) : nee(new Error('De handtekening kon niet worden gemaakt.')), 'image/png'));
+      setBon(await werkbonAftekenen(t, bon, naam, blob));
+      setNaam('');
+    } catch (x) { setFout((x as Error).message); }
+    finally { setBezig(false); }
+  }
+  async function opnieuw() {
+    if (!window.confirm('Handtekening weghalen en opnieuw laten tekenen?')) return;
+    setBezig(true); setFout(null);
+    try { setBon(await aftekeningWeg(t, bon)); } catch (x) { setFout((x as Error).message); }
+    finally { setBezig(false); }
+  }
+
+  return <>
+    <div className="r360-section">Aftekenen door de klant</div>
+    <IonList inset>
+      {getekendBon ? <>
+        <IonItem lines="none">
+          <IonLabel className="ion-text-wrap">
+            <h3 className="r360-row-title">Afgetekend door {bon.signed_by_name}</h3>
+            {bon.signed_at && <p>{datum(bon.signed_at, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</p>}
+          </IonLabel>
+        </IonItem>
+        {plaatje && <IonItem lines="none"><img className="r360-wb-handtekening" src={plaatje} alt="Handtekening" /></IonItem>}
+        {!['invoiced'].includes(bon.status) && <IonItem lines="none">
+          <IonButton slot="end" fill="clear" size="small" disabled={bezig} onClick={opnieuw}>Opnieuw laten tekenen</IonButton>
+        </IonItem>}
+      </> : <>
+        <IonItem>
+          <IonInput label="Naam van de klant" labelPlacement="stacked" placeholder="Voor- en achternaam" value={naam}
+            maxlength={120} onIonInput={e => setNaam(String(e.detail.value ?? ''))} />
+        </IonItem>
+        <IonItem lines="none"><IonLabel className="r360-small">Laat de klant hieronder tekenen met een vinger.</IonLabel></IonItem>
+        <div className="r360-wb-tekenvlak">
+          <canvas ref={doek} aria-label="Handtekening" onPointerDown={neer} onPointerMove={beweeg}
+            onPointerUp={() => { pen.current = null; }} onPointerCancel={() => { pen.current = null; }} />
+        </div>
+        <IonItem lines="none">
+          <IonButton slot="start" fill="clear" size="small" disabled={bezig || !getekend} onClick={wissen}>Wissen</IonButton>
+          <IonButton slot="end" disabled={bezig || !getekend || !naam.trim()} onClick={bewaren}>{bezig ? <IonSpinner name="crescent" /> : 'Aftekenen'}</IonButton>
+        </IonItem>
+      </>}
+      {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
     </IonList>
   </>;
 }
