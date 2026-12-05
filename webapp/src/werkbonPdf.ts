@@ -18,6 +18,7 @@ export type WerkbonPdfGegevens = {
   tekening?: PdfTekening | null;
   klantLink?: string | null;   // klantpagina van dit pand (zonder inloggen)
   handtekening?: string | null; // link naar de handtekening van de klant (migratie 0028)
+  uitleg?: string | null;       // korte uitleg voor de klant, alleen als die voor de mail aan staat (migratie 0030)
 };
 
 const NAVY: [number, number, number] = [1, 33, 66];
@@ -132,6 +133,21 @@ async function tekenBon(doc: JsPdf, g: WerkbonPdfGegevens) {
     doc.setFont('helvetica', 'bold'); doc.setTextColor(...GRIJS); doc.text(k, L, y);
     doc.setFont('helvetica', 'normal'); doc.setTextColor(30, 35, 45); doc.text(rijen, L + 40, y);
     y += rijen.length * 4.6;
+  }
+
+  // In het kort: wat er aan de hand was en wat we gedaan hebben (kantoor zet dit aan of uit).
+  if (g.uitleg?.trim()) {
+    doc.setFontSize(10);
+    const rijen = doc.splitTextToSize(g.uitleg.trim(), B - 8) as string[];
+    const h = 9 + rijen.length * 4.6;
+    y += 4; ruimte(h);
+    doc.setFillColor(234, 243, 252); doc.setDrawColor(30, 95, 168); doc.setLineWidth(0.3);
+    doc.roundedRect(L, y, B, h, 2, 2, 'FD');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...NAVY);
+    doc.text('In het kort', L + 4, y + 5.5);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(30, 35, 45);
+    doc.text(rijen, L + 4, y + 10.5);
+    y += h + 2;
   }
 
   if (g.melding?.description) { kopje('Melding'); alinea(g.melding.description); }

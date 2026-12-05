@@ -26,6 +26,8 @@ import { metCache } from '../offline';
 import { KlantpaginaBlok, OpdrachtbonBlok } from './KlantKantoor';
 import { haalKlantLink, klantLinkAdres } from '../klantpagina';
 import { pdfTekening } from '../bonTekening';
+import { UitlegKlant } from './UitlegKlant';
+import { haalUitleg, uitlegBericht } from '../boekhouding';
 import { FotoBewerken } from '../components/FotoBewerken';
 import { KantoorGegevens, Lekplekken, OfflineBalk, Vervolg } from './WerkbonDelen';
 import { leesGetal } from '../components/GetalInvoer';
@@ -222,6 +224,9 @@ export default function WerkbonScherm() {
                   <IonButton expand="block" onClick={afronden}>Werkbon afronden</IonButton>
                 </div>
               )}
+              {t && kantoor && <UitlegKlant t={t} bon={bon} adres={gebouw ? gebouwTitel(gebouw) : ''}
+                verversSleutel={`${regels.length}|${regels.reduce((s, r) => s + Number(r.quantity), 0)}|${bon.cause ?? ''}|${bon.findings ?? ''}|${bon.solution ?? ''}|${bon.work_performed ?? ''}`}
+                contact={{ naam: melding?.contact_name, telefoon: melding?.contact_phone }} />}
               {t && <Klantversie t={t} bon={bon} melding={melding} adres={gebouw ? gebouwTitel(gebouw) : ''}
                 bedrijf={bedrijf?.tenant_name ?? ''} regels={regels} kantoor={kantoor} />}
               {t && melding?.intake_message_id && <OpdrachtbonBlok t={t} aanvraagId={melding.intake_message_id} werkbonId={bon.id} />}
@@ -538,15 +543,18 @@ function Klantversie({ t, bon, melding, adres, bedrijf, regels, kantoor }: {
   async function maak() {
     setBezig(true); setFout(null); setKlaar(null);
     try {
-      const [fotos, prijs, mensen, opdrachtgevers] = await Promise.all([
+      const [fotos, prijs, mensen, opdrachtgevers, uitleg] = await Promise.all([
         haalWerkbonFotos(bon.id),
         kantoor && metPrijzen ? werkbonPrijs(t, bon.id) : Promise.resolve(null),
         bon.assigned_user_id ? haalMedewerkers(t).catch(() => [] as Medewerker[]) : Promise.resolve([] as Medewerker[]),
         kantoor && bon.client_party_id ? haalOpdrachtgevers(t).catch(() => []) : Promise.resolve([]),
+        // Korte uitleg (migratie 0030), alleen als kantoor hem voor de mail aan heeft staan.
+        kantoor ? haalUitleg(t, bon.id).catch(() => null) : Promise.resolve(null),
       ]);
+      const kort = uitleg?.op_mail && uitleg.tekst ? uitleg.tekst : null;
       const u = { ...(await links(fotos.map(f => f.storage_path)).catch(() => ({}))), ...(await lokaleFotos(bon.id)) } as Record<string, string>;
       const pdf = await maakWerkbonPdf({
-        bon, melding, adres, bedrijf, regels, prijs,
+        bon, melding, adres, bedrijf, regels, prijs, uitleg: kort,
         monteur: mensen.find(m => m.user_id === bon.assigned_user_id)?.name ?? null,
         opdrachtgever: opdrachtgevers.find(o => o.id === bon.client_party_id) ?? null,
         tekening: await pdfTekening(t, bon),
@@ -556,7 +564,7 @@ function Klantversie({ t, bon, melding, adres, bedrijf, regels, kantoor }: {
         fotos: fotos.filter(f => u[f.storage_path]).map(f => ({ url: u[f.storage_path], toelichting: f.caption, fase: f.phase ?? null })),
         handtekening: bon.signature_path ? (await links([bon.signature_path]).catch(() => ({} as Record<string, string>)))[bon.signature_path] ?? null : null,
       });
-      const r = await deelOfBewaar(pdf, `Werkbon ${bon.number}${adres ? ` - ${adres}` : ''}`);
+      const r = await deelOfBewaar(pdf, kort ? uitlegBericht(bon.number, adres, kort) : `Werkbon ${bon.number}${adres ? ` - ${adres}` : ''}`);
       setKlaar(r === 'gedeeld' ? 'Gedeeld.' : r === 'bewaard' ? 'De PDF staat in je downloads.' : null);
     } catch (x) { setFout((x as Error).message); }
     finally { setBezig(false); }
@@ -568,7 +576,7 @@ function Klantversie({ t, bon, melding, adres, bedrijf, regels, kantoor }: {
         <IonToggle checked={metPrijzen} onIonChange={e => setMetPrijzen(e.detail.checked)}>Kosten tonen (prijzen, btw en totaal)</IonToggle>
       </IonItem>}
       <IonItem lines="none">
-        <IonLabel className="ion-text-wrap r360-small">Een nette PDF met adres, melding, bevindingen, uren, materiaal en foto's met toelichting, om als bevestiging naar de opdrachtgever te sturen. Op de telefoon kies je daarna zelf: mail, WhatsApp of bewaren.</IonLabel>
+        <IonLabel className="ion-text-wrap r360-small">Een nette PDF met adres, melding, bevindingen, uren, materiaal en foto's met toelichting, om als bevestiging naar de opdrachtgever te sturen.{kantoor ? ' Staat de uitleg voor de klant aan voor de mail, dan staat die bovenaan als "In het kort" en in de tekst van je bericht.' : ''} Op de telefoon kies je daarna zelf: mail, WhatsApp of bewaren.</IonLabel>
       </IonItem>
       <IonItem lines="none">
         {klaar && <IonLabel className="r360-small">{klaar}</IonLabel>}
