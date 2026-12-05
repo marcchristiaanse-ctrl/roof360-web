@@ -1,6 +1,6 @@
 // Boekhouding: grootboekrekening per soort regel en betaaltermijn (alleen eigenaar/beheerder).
 // Nodig om straks facturen naar SnelStart te sturen; nu worden de factuurvoorstellen ermee gemaakt.
-import { IonButton, IonInput, IonItem, IonLabel, IonList, IonSpinner, IonText } from '@ionic/react';
+import { IonButton, IonInput, IonItem, IonLabel, IonList, IonSpinner, IonText, IonToggle } from '@ionic/react';
 import { useEffect, useState } from 'react';
 import { boekhoudingBewaren, haalBoekhouding, type Boekhouding } from '../boekhouding';
 
@@ -45,6 +45,15 @@ export function BoekhoudingBlok({ t }: { t: string }) {
         <IonItem>
           <IonInput label="Betaaltermijn (dagen)" labelPlacement="stacked" inputmode="numeric" value={String(b.payment_days)}
             onIonInput={e => { setMelding(null); setB({ ...b, payment_days: Number(String(e.detail.value ?? '').replace(/\D/g, '')) || 0 }); }} />
+        </IonItem>
+        <IonItem lines="none">
+          <IonLabel className="r360-small ion-text-wrap">Korte uitleg voor de klant (oorzaak, wat er gedaan is, uren en materiaal). Dit is de standaard; per werkbon kun je het anders zetten.</IonLabel>
+        </IonItem>
+        <IonItem>
+          <IonToggle checked={b.note_on_mail ?? true} onIonChange={e => { setMelding(null); setB({ ...b, note_on_mail: e.detail.checked }); }}>Uitleg in de mail en PDF</IonToggle>
+        </IonItem>
+        <IonItem>
+          <IonToggle checked={b.note_on_invoice ?? true} onIonChange={e => { setMelding(null); setB({ ...b, note_on_invoice: e.detail.checked }); }}>Uitleg op de factuur</IonToggle>
         </IonItem>
         {melding && <IonItem lines="none"><IonText color="success" className="r360-small">{melding}</IonText></IonItem>}
         <IonItem lines="none">

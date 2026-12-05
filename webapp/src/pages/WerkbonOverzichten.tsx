@@ -255,6 +255,7 @@ function VoorstelRegel({ v, open, wissel }: { v: Factuurvoorstel; open: boolean;
       <tbody>
         <tr><td colSpan={3}>{v.klant ? `${v.klant.naam}${v.klant.klantnummer ? ` · relatie ${v.klant.klantnummer}` : ''}` : 'Geen klant'}
           {' · '}factuurdatum {new Date(v.factuurdatum).toLocaleDateString('nl-NL')} · vervalt {new Date(v.vervaldatum).toLocaleDateString('nl-NL')}</td></tr>
+        {v.uitleg && <tr><td colSpan={3}><em>Uitleg: {v.uitleg}</em></td></tr>}
         {v.regels.map((r, i) => <tr key={i}>
           <td>{r.grootboek ?? '—'}</td>
           <td>{r.omschrijving} <span className="r360-small">({soortNamenFactuur[r.soort] ?? r.soort}, {String(r.aantal).replace('.', ',')} {r.eenheid ?? ''})</span></td>
