@@ -127,7 +127,7 @@ export async function zetContract(t: string, gebouwId: string, actief: boolean, 
   if (error) throw new Error(foutInHetNederlands(error));
 }
 
-export type AanvraagMail = { id: string; onderwerp: string | null; van: string | null; email: string | null; datum: string; reden: 'kenmerk' | 'adres' | 'afzender' | null; tekst: string | null };
+export type AanvraagMail = { id: string; onderwerp: string | null; van: string | null; email: string | null; datum: string; reden: 'kenmerk' | 'adres' | 'afzender' | 'handmatig' | null; tekst: string | null };
 export type Aanvraag = {
   // kind 'mail': binnengekomen mail die niet aan een melding gekoppeld kon worden (0026)
   id: string; received_at: string; kind: AanvraagSoort | 'mail'; subject: string; body: string | null;
@@ -138,7 +138,12 @@ export type Aanvraag = {
   order_via?: 'bon' | 'mail' | null; reference?: string | null; order_files?: { pad: string; naam: string }[];  // migratie 0025
   mails?: AanvraagMail[];  // migratie 0026: mails die de mail-agent aan deze melding koppelde
 };
-export const redenNamen: Record<string, string> = { kenmerk: 'op kenmerk', adres: 'op postcode en huisnummer', afzender: 'op afzender' };
+export const redenNamen: Record<string, string> = { kenmerk: 'op kenmerk', adres: 'op postcode en huisnummer', afzender: 'op afzender', handmatig: 'met de hand' };
+// Losse mail met de hand aan een melding hangen, of weer los maken (aanvraagId null). Migratie 0027.
+export async function mailKoppelen(mailId: string, aanvraagId: string | null) {
+  const { error } = await supabase.rpc('mail_koppelen', { p_mail_id: mailId, p_aanvraag_id: aanvraagId });
+  if (error) throw new Error(foutInHetNederlands(error));
+}
 // De opdrachtbonnen bij een aanvraag (voor op de werkbon).
 export async function opdrachtbonnenVanAanvraag(aanvraagId: string): Promise<{ pad: string; naam: string }[]> {
   const { data, error } = await supabase.storage.from('klant-uploads').list(aanvraagId, { limit: 10 });

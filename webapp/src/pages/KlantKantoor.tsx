@@ -6,8 +6,7 @@ import { useHistory } from 'react-router-dom';
 import { pandVoorAanvraag } from '../aanvraagPand';
 import {
   aanvraagNamen, haalAanvragen, opdrachtbonLink, opdrachtbonnenVanAanvraag, redenNamen, haalContract, haalKlantLink, klantLinkAdres, trekKlantLinkIn, zetAanvraagStatus, zetContract,
-  type Aanvraag, type Contract, type KlantLink,
-} from '../klantpagina';
+  type Aanvraag, type Contract, type KlantLink, mailKoppelen } from '../klantpagina';
 import { whatsappLink, whatsappNummer } from '../werkbon';
 import { haalBonTekening, maakBonTekening } from '../bonTekening';
 import { datum } from '../taal';
@@ -106,11 +105,16 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
   const [lijst, setLijst] = useState<Aanvraag[] | null>(null);
   const [f, setF] = useState<string | null>(null);
   const [pandBezig, setPandBezig] = useState<string | null>(null);
+  const [kiesVoor, setKiesVoor] = useState<string | null>(null);  // losse mail waarvoor je een melding kiest
   const history = useHistory();
-  useEffect(() => {
-    haalAanvragen(t).then(l => { setLijst(l); opAantal?.(l.filter(a => a.status === 'new').length); })
-      .catch(x => { setF(fout(x)); setLijst([]); });
-  }, [t]);
+  const laad = () => haalAanvragen(t).then(l => { setLijst(l); opAantal?.(l.filter(a => a.status === 'new').length); })
+    .catch(x => { setF(fout(x)); setLijst([]); });
+  useEffect(() => { laad(); }, [t]);
+  async function koppel(mailId: string, aanvraagId: string | null) {
+    setF(null);
+    try { await mailKoppelen(mailId, aanvraagId); setKiesVoor(null); await laad(); }
+    catch (x) { setF(fout(x)); }
+  }
   async function zet(a: Aanvraag, status: Aanvraag['status']) {
     try { await zetAanvraagStatus(t, a.id, status); const n = (lijst ?? []).map(x => x.id === a.id ? { ...x, status } : x); setLijst(n); opAantal?.(n.filter(x => x.status === 'new').length); }
     catch (x) { setF(fout(x)); }
@@ -144,8 +148,11 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
   // Weggegooid (ignored) laten we niet meer zien.
   const open = lijst.filter(a => a.status === 'new'), klaar = lijst.filter(a => a.status === 'processed');
 
+  const waarVan = (a: Aanvraag) => a.other_building?.adres ?? (a.building_id ? adres(a.building_id) : '');
+  // Meldingen van de klantpagina waar een losse mail bij kan horen (open eerst, dan afgehandeld).
+  const meldingen = [...open, ...klaar].filter(a => a.kind !== 'mail');
   const kaart = (a: Aanvraag) => {
-    const waar = a.other_building?.adres ?? (a.building_id ? adres(a.building_id) : '');
+    const waar = waarVan(a);
     return (
       <IonList inset key={a.id} className={a.status !== 'new' ? 'r360-aanvraag--klaar' : undefined}>
         <IonItem lines="none">
@@ -164,6 +171,8 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
         {(a.mails ?? []).map(m => <IonItem key={m.id} lines="none"><IonLabel className="ion-text-wrap r360-small">
           ✉️ Opdracht per mail ontvangen{m.reden ? ` (gekoppeld ${redenNamen[m.reden] ?? m.reden})` : ''}: <strong>{m.onderwerp ?? '(geen onderwerp)'}</strong>
           {m.van ? <> · van {m.email ? <a href={`mailto:${m.email}`}>{m.van}</a> : m.van}</> : null} · {datum(m.datum, { day: 'numeric', month: 'short' })}
+          {' · '}<a href="#" onClick={e => { e.preventDefault();
+            if (window.confirm(`Mail "${m.onderwerp ?? ''}" los maken van deze melding? Hij komt dan weer los bij Aanvragen.`)) koppel(m.id, null); }}>los maken</a>
         </IonLabel></IonItem>)}
         {(a.order_via || (a.order_files?.length ?? 0) > 0) && <IonItem lines="none"><IonLabel className="ion-text-wrap r360-small">
           {a.kind === 'mail' ? 'Bijlage' : 'Opdracht'}{a.reference ? <> (kenmerk <strong>{a.reference}</strong>)</> : null}:{' '}
@@ -179,7 +188,19 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
             {a.sender_email && <> · <a href={`mailto:${a.sender_email}`}>{a.sender_email}</a></>}
           </IonLabel>
         </IonItem>
+        {a.kind === 'mail' && kiesVoor === a.id && <IonItem lines="none"><IonLabel className="ion-text-wrap">
+          <p className="r360-small">Bij welke melding hoort deze mail? De bijlagen komen dan bij die melding en in de werkbon.</p>
+          {meldingen.length === 0 && <p className="r360-small">Er zijn geen meldingen van de laatste 30 dagen.</p>}
+          {meldingen.map(b => <IonButton key={b.id} expand="block" fill="outline" size="small" className="r360-koppel-keuze" onClick={() => koppel(a.id, b.id)}>
+            <span className="ion-text-wrap" style={{ textAlign: 'left', width: '100%' }}>
+              <strong>{waarVan(b) || b.subject}</strong><br />
+              {(aanvraagNamen[b.kind as keyof typeof aanvraagNamen] ?? b.subject)}{b.reference ? ` · ${b.reference}` : ''} · {b.sender_name ?? 'onbekend'} · {datum(b.received_at, { day: 'numeric', month: 'short' })}
+            </span>
+          </IonButton>)}
+          <IonButton size="small" fill="clear" onClick={() => setKiesVoor(null)}>Annuleren</IonButton>
+        </IonLabel></IonItem>}
         <IonItem lines="none" className="r360-wb-knoppen">
+          {a.kind === 'mail' && kiesVoor !== a.id && <IonButton size="small" onClick={() => setKiesVoor(a.id)}>Koppelen aan melding</IonButton>}
           {a.status === 'new' ? <>
             {(a.building_id || a.other_building) && <IonButton size="small" disabled={pandBezig === a.id} onClick={() => werkbonMaken(a)}>
               {pandBezig === a.id ? <><IonSpinner name="dots" /> Pand toevoegen…</> : 'Werkbon maken'}</IonButton>}
