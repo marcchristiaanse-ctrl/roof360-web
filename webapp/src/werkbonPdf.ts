@@ -17,6 +17,7 @@ export type WerkbonPdfGegevens = {
   regels: Regel[]; prijs: Prijs | null; fotos: PdfFoto[]; opdrachtgever?: Opdrachtgever | null;
   tekening?: PdfTekening | null;
   klantLink?: string | null;   // klantpagina van dit pand (zonder inloggen)
+  handtekening?: string | null; // link naar de handtekening van de klant (migratie 0028)
 };
 
 const NAVY: [number, number, number] = [1, 33, 66];
@@ -239,6 +240,20 @@ async function tekenBon(doc: JsPdf, g: WerkbonPdfGegevens) {
       tot('Subtotaal', euro(p.subtotal)); tot(`Btw ${getal(p.vat_pct)}%`, euro(p.vat)); tot('Totaal', euro(p.total), true);
       if (p.missing_prices > 0) { doc.setFont('helvetica', 'italic'); doc.setFontSize(8); doc.setTextColor(...GRIJS); doc.text('Regels zonder prijs (—) zijn nog niet meegerekend.', L + B, y, { align: 'right' }); y += 5; }
     }
+  }
+
+  // Afgetekend door de klant
+  if (g.bon.signed_by_name) {
+    const hd = g.handtekening ? await fotoData(g.handtekening) : null;
+    ruimte(hd ? 40 : 16);
+    kopje('Afgetekend');
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(30, 35, 45);
+    doc.text(`${g.bon.signed_by_name}${g.bon.signed_at ? ` · ${datumLang(g.bon.signed_at)}` : ''}`, L, y); y += 3;
+    if (hd) {
+      const h = 22, w = Math.min(70, h * hd.b / hd.h);
+      doc.addImage(hd.data, 'JPEG', L, y, w, h, undefined, 'FAST');
+      y += h + 4;
+    } else y += 3;
   }
 
   // Foto's: twee naast elkaar, met toelichting eronder

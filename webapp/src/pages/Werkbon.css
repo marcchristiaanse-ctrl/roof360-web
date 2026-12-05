@@ -84,3 +84,16 @@
   display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 6px;
   border-radius: 50%; background: #f28a1c; color: #fff; font-size: 12px; font-weight: 700;
 }
+
+/* Regel aanpassen */
+.r360-wb-regelbewerk { background: var(--ion-color-light, #f4f6f9); padding-bottom: 4px; }
+/* Aftekenen */
+.r360-wb-tekenvlak { padding: 0 16px 8px; }
+.r360-wb-tekenvlak canvas {
+  width: 100%; height: 160px; display: block; background: #fff; touch-action: none;
+  border: 1.5px dashed #9aa6b5; border-radius: 10px;
+}
+.r360-wb-handtekening { max-width: 260px; max-height: 110px; border: 1px solid #dde2e8; border-radius: 8px; background: #fff; margin: 4px 0; }
+/* Prijs invullen (kantoor) */
+.r360-wb-prijsin { display: flex; gap: 8px; align-items: center; padding: 0 16px 10px; flex-wrap: wrap; }
+.r360-wb-prijsin ion-input { max-width: 140px; }
