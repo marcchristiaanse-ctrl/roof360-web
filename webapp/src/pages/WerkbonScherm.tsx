@@ -161,6 +161,9 @@ export default function WerkbonScherm() {
                 </IonItem>
               </IonList>
 
+              {t && !['completed', 'invoiced', 'cancelled'].includes(bon.status) &&
+                <Klokken t={t} bon={bon} volgorde={regels.reduce((m, r) => Math.max(m, r.sort_order), -1) + 1}
+                  toegevoegd={r => setRegels(l => [...l, r])} status={s => bewaarVeld({ status: s, completed_at: null })} />}
               {t && <Toewijzing t={t} bon={bon} setBon={setBon} rol={bedrijf?.role} mij={sessie.user.id} />}
               {t && <KantoorGegevens t={t} bon={bon} kantoor={kantoor} bewaar={bewaarOfFout} />}
 
@@ -883,6 +886,99 @@ function Aftekenen({ t, bon, setBon }: { t: string; bon: Werkbon; setBon: (w: We
           <IonButton slot="end" disabled={bezig || !getekend || !naam.trim()} onClick={bewaren}>{bezig ? <IonSpinner name="crescent" /> : 'Aftekenen'}</IonButton>
         </IonItem>
       </>}
+      {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
+    </IonList>
+  </>;
+}
+
+// Klokken: één tik op Start en Stop; de uren komen met van/tot op de bon (dan telt het juiste
+// uurtarief per blok). De lopende klok staat op de telefoon zelf, dus werkt ook zonder bereik.
+type LopendeKlok = { soort: 'labour' | 'travel'; start: string };
+const klokSleutel = (id: string) => `roof360:klok:${id}`;
+function leesKlok(id: string): LopendeKlok | null {
+  try { const v = localStorage.getItem(klokSleutel(id)); return v ? JSON.parse(v) as LopendeKlok : null; } catch { return null; }
+}
+function zetKlok(id: string, k: LopendeKlok | null) {
+  try { if (k) localStorage.setItem(klokSleutel(id), JSON.stringify(k)); else localStorage.removeItem(klokSleutel(id)); } catch { /* privé-venster */ }
+}
+/** Afronden op het dichtstbijzijnde kwartier. */
+function kwartier(d: Date): Date {
+  const n = new Date(d); const m = n.getMinutes() + n.getSeconds() / 60;
+  n.setMinutes(Math.round(m / 15) * 15, 0, 0); return n;
+}
+const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const dagVan = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const duur = (ms: number) => { const m = Math.max(0, Math.floor(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} u ${String(m % 60).padStart(2, '0')} min`; };
+
+function Klokken({ t, bon, volgorde, toegevoegd, status }: {
+  t: string; bon: Werkbon; volgorde: number; toegevoegd: (r: Regel) => void; status: (s: WerkbonStatus) => void;
+}) {
+  const [klok, setKlok] = useState<LopendeKlok | null>(() => leesKlok(bon.id));
+  const [nu, setNu] = useState(Date.now());
+  const [bezig, setBezig] = useState(false);
+  const [fout, setFout] = useState<string | null>(null);
+  const [klaar, setKlaar] = useState<string | null>(null);
+  const [reis, setReis] = useState<ReisInstellingen>({ travel_hours: true, travel_km: true });
+  useEffect(() => { haalReisInstellingen(t).then(setReis); }, [t]);
+  useEffect(() => { setKlok(leesKlok(bon.id)); }, [bon.id]);
+  useEffect(() => { if (!klok) return; const i = window.setInterval(() => setNu(Date.now()), 20_000); return () => window.clearInterval(i); }, [klok]);
+
+  function start(soort: LopendeKlok['soort']) {
+    const k = { soort, start: new Date().toISOString() };
+    zetKlok(bon.id, k); setKlok(k); setNu(Date.now()); setFout(null); setKlaar(null);
+    const s: WerkbonStatus = soort === 'travel' ? 'en_route' : 'on_site';
+    if (bon.status !== s) status(s);
+  }
+  /** Stopt de lopende klok en zet de regel op de bon. Geeft true als het gelukt is. */
+  async function stop(): Promise<boolean> {
+    if (!klok) return true;
+    setBezig(true); setFout(null);
+    try {
+      const b = kwartier(new Date(klok.start));
+      let e = kwartier(new Date());
+      if (e.getTime() <= b.getTime()) e = new Date(b.getTime() + 15 * 60000);  // minstens een kwartier
+      const begin = hhmm(b), eind = hhmm(e);
+      const uren = urenTussen(begin, eind) ?? Math.round((e.getTime() - b.getTime()) / 900000) / 4;
+      const r = await regelToevoegen(t, bon.id, {
+        soort: klok.soort, omschrijving: klok.soort === 'labour' ? 'Uren' : 'Reistijd', aantal: uren, eenheid: 'uur',
+        datum: dagVan(b), volgorde, begin, eind,
+      });
+      toegevoegd(r);
+      zetKlok(bon.id, null); setKlok(null);
+      setKlaar(`${klok.soort === 'labour' ? 'Uren' : 'Reistijd'} ${begin}-${eind} (${getal(uren)} uur) staat op de bon.`);
+      return true;
+    } catch (x) { setFout((x as Error).message); return false; }
+    finally { setBezig(false); }
+  }
+  async function aangekomen() { if (await stop()) start('labour'); }
+  function vergeten() {
+    if (!window.confirm('Klok stoppen zonder uren op de bon te zetten?')) return;
+    zetKlok(bon.id, null); setKlok(null);
+  }
+
+  return <>
+    <div className="r360-section">Klokken</div>
+    <IonList inset>
+      {klok ? <>
+        <IonItem lines="none">
+          <IonLabel className="ion-text-wrap">
+            <h3 className="r360-row-title r360-wb-klok-loopt">● {klok.soort === 'labour' ? 'Aan het werk' : 'Onderweg'} sinds {hhmm(new Date(klok.start))}</h3>
+            <p>{duur(nu - new Date(klok.start).getTime())} · wordt afgerond op het kwartier</p>
+          </IonLabel>
+        </IonItem>
+        <IonItem lines="none">
+          {klok.soort === 'travel' && <IonButton slot="start" disabled={bezig} onClick={aangekomen}>Aangekomen: start werk</IonButton>}
+          <IonButton slot="end" color="danger" disabled={bezig} onClick={stop}>{bezig ? <IonSpinner name="crescent" /> : '■ Stop'}</IonButton>
+        </IonItem>
+        <IonItem lines="none"><IonButton fill="clear" size="small" color="medium" onClick={vergeten}>Klok per ongeluk aangezet</IonButton></IonItem>
+      </> : <>
+        <IonItem lines="none">
+          {reis.travel_hours && <IonButton slot="start" fill="outline" onClick={() => start('travel')}>▶ Start rijden</IonButton>}
+          <IonButton slot="end" onClick={() => start('labour')}>▶ Start werk</IonButton>
+        </IonItem>
+        <IonItem lines="none"><IonLabel className="r360-small ion-text-wrap">Tik op Start als je begint en op Stop als je klaar bent. De uren komen vanzelf op de bon, met het juiste tarief.</IonLabel></IonItem>
+      </>}
+      {klaar && <IonItem lines="none"><IonText color="success" className="r360-small ion-text-wrap">{klaar}</IonText></IonItem>}
       {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
     </IonList>
   </>;
