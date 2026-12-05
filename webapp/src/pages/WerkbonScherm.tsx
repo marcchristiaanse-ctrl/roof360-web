@@ -840,7 +840,7 @@ function Aftekenen({ t, bon, setBon }: { t: string; bon: Werkbon; setBon: (w: We
     const c = doek.current; if (!c || !naam.trim() || !getekend) return;
     setBezig(true); setFout(null);
     try {
-      const blob = await new Promise<Blob>((ok, nee) => c.toBlob(b => b ? ok(b) : nee(new Error('De handtekening kon niet worden gemaakt.')), 'image/png'));
+      const blob = await new Promise<Blob>((ok, nee) => c.toBlob(b => b ? ok(b) : nee(new Error('De handtekening kon niet worden gemaakt.')), 'image/jpeg', 0.9));
       setBon(await werkbonAftekenen(t, bon, naam, blob));
       setNaam('');
     } catch (x) { setFout((x as Error).message); }
@@ -877,6 +877,7 @@ function Aftekenen({ t, bon, setBon }: { t: string; bon: Werkbon; setBon: (w: We
           <canvas ref={doek} aria-label="Handtekening" onPointerDown={neer} onPointerMove={beweeg}
             onPointerUp={() => { pen.current = null; }} onPointerCancel={() => { pen.current = null; }} />
         </div>
+        {getekend && !naam.trim() && <IonItem lines="none"><IonText color="warning" className="r360-small">Vul nog de naam van de klant in (bovenaan).</IonText></IonItem>}
         <IonItem lines="none">
           <IonButton slot="start" fill="clear" size="small" disabled={bezig || !getekend} onClick={wissen}>Wissen</IonButton>
           <IonButton slot="end" disabled={bezig || !getekend || !naam.trim()} onClick={bewaren}>{bezig ? <IonSpinner name="crescent" /> : 'Aftekenen'}</IonButton>
