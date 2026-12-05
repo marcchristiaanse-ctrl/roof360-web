@@ -293,10 +293,10 @@ export async function opdrachtbonnenVanWerkbon(tenantId: string, werkbonId: stri
   return ((data ?? []) as { pad: string; naam: string }[]).map(b => ({ ...b, naam: b.naam.replace(/^\d+-/, '') }));
 }
 
-/** Aftekenen: naam en handtekening van de klant. De handtekening is een PNG in de map van de werkbon. */
+/** Aftekenen: naam en handtekening van de klant. De handtekening is een JPEG (roof-media neemt alleen JPEG aan) in de map van de werkbon. */
 export async function werkbonAftekenen(tenantId: string, w: Werkbon, naam: string, handtekening: Blob): Promise<Werkbon> {
-  const pad = `${tenantId}/werkbon/${w.id}/handtekening-${Date.now()}.png`;
-  const { error } = await supabase.storage.from('roof-media').upload(pad, handtekening, { contentType: 'image/png', upsert: false });
+  const pad = `${tenantId}/werkbon/${w.id}/handtekening-${Date.now()}.jpg`;
+  const { error } = await supabase.storage.from('roof-media').upload(pad, handtekening, { contentType: 'image/jpeg', upsert: false });
   if (error) throw new Error(isNetwerkFout(error) ? 'Geen verbinding. Aftekenen lukt zodra je weer bereik hebt.' : 'De handtekening kon niet worden bewaard.');
   try {
     return await bewaar<Werkbon>(tenantId, 'work_orders', { id: w.id, signed_by_name: naam.trim(), signed_at: new Date().toISOString(), signature_path: pad });
