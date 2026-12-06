@@ -20,6 +20,13 @@ export const soortNamen: Record<OpdrachtgeverSoort, string> = { business: 'Zakel
 export type Contactpersoon = {
   id: string; party_id: string; display_name: string; first_name: string; last_name: string; job_title: string;
   email_address: string; phone_number: string; mobile_phone_number: string; is_primary: boolean; version: number;
+  location_id: string | null;
+};
+/** Vestiging van een opdrachtgever (tabel party_locations, bestond al sinds migratie 0008). */
+export type Vestiging = {
+  id: string; party_id: string; name: string; street: string; house_number: string; house_number_addition: string;
+  postal_code: string; city: string; country_code: string; phone_number: string; invoice_email_address: string;
+  is_archived: boolean; version: number;
 };
 export type BonVanOpdrachtgever = {
   id: string; number: string; title: string; status: WerkbonStatus; created_at: string; building_id: string;
@@ -80,10 +87,26 @@ export async function contactOpslaan(t: string, c: Partial<Contactpersoon> & { p
     id: c.id || nieuweId(), party_id: c.party_id, display_name: c.display_name.trim(), job_title: (c.job_title ?? '').trim(),
     email_address: (c.email_address ?? '').trim(), phone_number: (c.phone_number ?? '').trim(),
     mobile_phone_number: (c.mobile_phone_number ?? '').trim(), is_primary: !!c.is_primary,
+    location_id: c.location_id || null,
   };
   return bewaar<Contactpersoon>(t, 'party_contacts', record, c.id ? c.version : undefined);
 }
 export const contactVerwijderen = (t: string, c: Contactpersoon) => verwijder(t, 'party_contacts', c.id, c.version);
+
+export const haalVestigingen = (t: string, partyId: string) =>
+  lees<Vestiging[]>(supabase.from('party_locations').select('*').eq('tenant_id', t).eq('party_id', partyId)
+    .is('deleted_at', null).order('name'));
+
+export async function vestigingOpslaan(t: string, v: Partial<Vestiging> & { party_id: string; name: string }) {
+  const tekst = (x: string | undefined) => (x ?? '').trim();
+  const record = {
+    id: v.id || nieuweId(), party_id: v.party_id, name: tekst(v.name), street: tekst(v.street), house_number: tekst(v.house_number),
+    house_number_addition: tekst(v.house_number_addition), postal_code: tekst(v.postal_code), city: tekst(v.city),
+    country_code: tekst(v.country_code) || 'NL', phone_number: tekst(v.phone_number), invoice_email_address: tekst(v.invoice_email_address),
+    is_archived: !!v.is_archived,
+  };
+  return bewaar<Vestiging>(t, 'party_locations', record, v.id ? v.version : undefined);
+}
 
 /** Werkbonnen waar deze opdrachtgever op staat (nieuwste eerst). */
 export const haalBonnenVanOpdrachtgever = (t: string, partyId: string) =>

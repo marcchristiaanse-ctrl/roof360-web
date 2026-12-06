@@ -26,6 +26,8 @@ export type Werkbon = {
   planned_start?: string | null; planned_end?: string | null;
   // Migratie 0021: opdrachtgever, gefactureerd, lekplek en vervolgbon.
   client_party_id?: string | null; client_reference?: string | null; invoiced_at?: string | null;
+  // Migratie 0036: vestiging en besteller (contactpersoon) van de opdrachtgever.
+  client_location_id?: string | null; client_contact_id?: string | null;
   leak_x?: number | null; leak_y?: number | null; leak_roof_code?: string | null; follow_up_of_id?: string | null;
   // Migratie 0023: meerdere lekplekken (de eerste staat ook in leak_x/leak_y).
   leak_spots?: LekPunt[] | null;
@@ -76,7 +78,8 @@ export const KANTOOR_NIET_KLAAR = 'Dit staat nog niet klaar in Supabase. Plak ee
 const kantoorNietKlaar = (m: string) =>
   /client_party_id|client_reference|invoiced_at|leak_x|leak_y|leak_roof_code|follow_up_of_id|phase|building_leak_spots/.test(m)
   && /does not exist|not find|schema cache|could not find|unknown|not allowed/i.test(m);
-const fout = (m: string) => new Error(nietKlaar(m) ? NIET_KLAAR : /leak_spots/.test(m) ? LEKKEN_NIET_KLAAR : kantoorNietKlaar(m) ? KANTOOR_NIET_KLAAR
+export const BESTELLER_NIET_KLAAR = 'Vestiging en besteller staan nog niet klaar in Supabase. Plak eerst de SQL van stap 0036.';
+const fout = (m: string) => new Error(/client_location_id|client_contact_id/.test(m) && /does not exist|not find|schema cache|unknown|not allowed/i.test(m) ? BESTELLER_NIET_KLAAR : nietKlaar(m) ? NIET_KLAAR : /leak_spots/.test(m) ? LEKKEN_NIET_KLAAR : kantoorNietKlaar(m) ? KANTOOR_NIET_KLAAR
   : /only the office/.test(m) ? 'Dit kan alleen kantoor wijzigen.' : m);
 /** Fout van opslaan: eerst onze eigen meldingen, anders de algemene vertaling. */
 const fv = (x: Error & { code?: string }) => { const f = fout(x.message); return f.message !== x.message ? f : new Error(vertaal(x)); };

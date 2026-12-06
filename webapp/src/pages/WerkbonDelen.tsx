@@ -1,7 +1,7 @@
 // Onderdelen van het werkbonscherm: lekplek op de daktekening, opdrachtgever en planning (kantoor),
 // vervolgbon en de balk "geen bereik".
 import {
-  IonButton, IonInput, IonItem, IonLabel, IonList, IonNote, IonSearchbar, IonSpinner, IonText,
+  IonButton, IonInput, IonItem, IonLabel, IonList, IonNote, IonSearchbar, IonSelect, IonSelectOption, IonSpinner, IonText,
 } from '@ionic/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useHistory } from 'react-router-dom';
@@ -14,7 +14,7 @@ import {
   statusNamen, vervolgbonMaken, werkbonBewaren, lekPlekken, MAX_LEKKEN, type LekPunt, type Lekplek, type Melding, type Opdrachtgever, type Werkbon,
 } from '../werkbon';
 import { datum } from '../taal';
-import { partijOverzetten, standaardBetaler } from '../opdrachtgevers';
+import { contactNaam, contactOpslaan, haalContactpersonen, haalVestigingen, partijOverzetten, standaardBetaler, type Contactpersoon, type Vestiging } from '../opdrachtgevers';
 
 const fout = (x: unknown) => (x as Error).message;
 const Fout = ({ tekst }: { tekst: string | null }) => tekst
@@ -180,6 +180,38 @@ export function KantoorGegevens({ t, bon, kantoor, bewaar, kort }: {
   useEffect(() => { metCache(`opdrachtgevers:${t}`, () => haalOpdrachtgevers(t)).then(setLijst).catch(() => setLijst([])); }, [t]);
 
   const gekozen = lijst?.find(o => o.id === bon.client_party_id) ?? null;
+  // 0036: vestigingen en contactpersonen (bestellers) van de gekozen opdrachtgever.
+  const [vestigingen, setVestigingen] = useState<Vestiging[]>([]);
+  const [mensen, setMensen] = useState<Contactpersoon[]>([]);
+  const [nieuweBesteller, setNieuweBesteller] = useState<{ naam: string; tel: string; mail: string } | null>(null);
+  useEffect(() => {
+    setVestigingen([]); setMensen([]); setNieuweBesteller(null);
+    if (!kantoor || !bon.client_party_id) return;
+    const id = bon.client_party_id;
+    metCache(`vestigingen:${t}:${id}`, () => haalVestigingen(t, id)).then(setVestigingen).catch(() => {});
+    metCache(`contacten:${t}:${id}`, () => haalContactpersonen(t, id)).then(setMensen).catch(() => {});
+  }, [t, kantoor, bon.client_party_id]);
+  const vestiging = vestigingen.find(v => v.id === bon.client_location_id) ?? null;
+  const besteller = mensen.find(c => c.id === bon.client_contact_id) ?? null;
+  // Mensen van de gekozen vestiging eerst.
+  const mensenLijst = [...mensen].sort((a, b) => Number(b.location_id === bon.client_location_id && !!b.location_id) - Number(a.location_id === bon.client_location_id && !!a.location_id)
+    || Number(b.is_primary) - Number(a.is_primary) || contactNaam(a).localeCompare(contactNaam(b)));
+  function kiesBesteller(id: string) {
+    const c = mensen.find(x => x.id === id);
+    // Werkt de besteller bij een vestiging en is er nog geen vestiging gekozen? Dan die meteen ook.
+    doe({ client_contact_id: id || null, ...(c?.location_id && !bon.client_location_id ? { client_location_id: c.location_id } : {}) });
+  }
+  async function bewaarBesteller() {
+    if (!nieuweBesteller?.naam.trim() || !bon.client_party_id) return;
+    setBezig(true); setF(null);
+    try {
+      const c = await contactOpslaan(t, { party_id: bon.client_party_id, display_name: nieuweBesteller.naam, mobile_phone_number: nieuweBesteller.tel,
+        email_address: nieuweBesteller.mail, location_id: bon.client_location_id ?? null });
+      setMensen(m => [...m, c]); setNieuweBesteller(null);
+      await bewaar({ client_contact_id: c.id });
+    } catch (x) { setF(fout(x)); }
+    finally { setBezig(false); }
+  }
   useEffect(() => { kort?.(gekozen?.company_name ?? null); }, [gekozen?.company_name]);
   const treffers = useMemo(() => {
     const z = zoek.trim().toLowerCase();
@@ -236,7 +268,8 @@ export function KantoorGegevens({ t, bon, kantoor, bewaar, kort }: {
           <IonLabel className="ion-text-wrap">
             <p>Opdrachtgever (wie betaalt)</p>
             {gekozen ? <><h3 className="r360-row-title">{gekozen.company_name}</h3>
-              <p>{[...opdrachtgeverAdres(gekozen), gekozen.invoice_email_address || gekozen.email_address].filter(Boolean).join(' · ')}</p>
+              <p>{[...opdrachtgeverAdres(gekozen), vestiging?.invoice_email_address || gekozen.invoice_email_address || gekozen.email_address].filter(Boolean).join(' · ')}</p>
+              {(vestiging || besteller) && <p>{[vestiging && `Vestiging ${vestiging.name}`, besteller && `besteld door ${contactNaam(besteller)}`].filter(Boolean).join(' · ')}</p>}
               {gekozen.vat_reverse_charge && <p>Btw verlegd</p>}
               {gekozen.notes?.trim() && <p className="r360-wb-afspraak">📌 {gekozen.notes.trim()}</p>}</>
               : <h3>{bon.client_party_id ? 'Laden…' : 'Kies een opdrachtgever'}</h3>}
@@ -272,6 +305,36 @@ export function KantoorGegevens({ t, bon, kantoor, bewaar, kort }: {
           <IonButton slot="end" size="small" fill="clear" onClick={() => setKiezen(false)}>Sluiten</IonButton>
         </IonItem>
       </>}
+      {gekozen && !kiezen && vestigingen.some(v => !v.is_archived || v.id === bon.client_location_id) && <IonItem>
+        <IonSelect label="Vestiging" labelPlacement="stacked" interface="popover" value={bon.client_location_id ?? ''}
+          onIonChange={x => { const v = String(x.detail.value || '') || null; if (v !== (bon.client_location_id ?? null)) doe({ client_location_id: v }); }}>
+          <IonSelectOption value="">Hoofdkantoor / geen vestiging</IonSelectOption>
+          {vestigingen.filter(v => !v.is_archived || v.id === bon.client_location_id).map(v => <IonSelectOption key={v.id} value={v.id}>{v.name}{v.city && v.city !== v.name ? ` (${v.city})` : ''}</IonSelectOption>)}
+        </IonSelect>
+      </IonItem>}
+      {gekozen && !kiezen && !nieuweBesteller && <IonItem>
+        <IonSelect label="Besteld door" labelPlacement="stacked" interface="popover" value={bon.client_contact_id ?? ''} placeholder="Kies wie de klus gaf"
+          onIonChange={x => { const v = String(x.detail.value || ''); if (v === '+') { setNieuweBesteller({ naam: '', tel: '', mail: '' }); return; } if ((v || null) !== (bon.client_contact_id ?? null)) kiesBesteller(v); }}>
+          <IonSelectOption value="">Niet bekend</IonSelectOption>
+          {mensenLijst.map(c => <IonSelectOption key={c.id} value={c.id}>{contactNaam(c)}{c.location_id && vestigingen.find(v => v.id === c.location_id) ? ` · ${vestigingen.find(v => v.id === c.location_id)!.name}` : ''}</IonSelectOption>)}
+          <IonSelectOption value="+">+ Nieuwe contactpersoon</IonSelectOption>
+        </IonSelect>
+      </IonItem>}
+      {nieuweBesteller && <>
+        <IonItem><IonInput label="Naam besteller" labelPlacement="stacked" value={nieuweBesteller.naam} onIonInput={x => setNieuweBesteller({ ...nieuweBesteller, naam: String(x.detail.value ?? '') })} /></IonItem>
+        <div className="r360-wb-rij">
+          <IonItem><IonInput label="Mobiel" labelPlacement="stacked" type="tel" value={nieuweBesteller.tel} onIonInput={x => setNieuweBesteller({ ...nieuweBesteller, tel: String(x.detail.value ?? '') })} /></IonItem>
+          <IonItem><IonInput label="E-mail" labelPlacement="stacked" type="email" value={nieuweBesteller.mail} onIonInput={x => setNieuweBesteller({ ...nieuweBesteller, mail: String(x.detail.value ?? '') })} /></IonItem>
+        </div>
+        <IonItem lines="none">
+          <IonButton slot="start" size="small" disabled={bezig || !nieuweBesteller.naam.trim()} onClick={bewaarBesteller}>{bezig ? <IonSpinner name="crescent" /> : 'Opslaan en kiezen'}</IonButton>
+          <IonButton slot="end" size="small" fill="clear" onClick={() => setNieuweBesteller(null)}>Annuleren</IonButton>
+        </IonItem>
+      </>}
+      {besteller && (besteller.mobile_phone_number || besteller.phone_number || besteller.email_address) && !kiezen && <IonItem lines="none">
+        <IonLabel className="r360-small ion-text-wrap">{[besteller.mobile_phone_number || besteller.phone_number, besteller.email_address].filter(Boolean).join(' · ')}</IonLabel>
+        {(besteller.mobile_phone_number || besteller.phone_number) && <IonButton slot="end" size="small" fill="clear" href={`tel:${besteller.mobile_phone_number || besteller.phone_number}`}>Bel</IonButton>}
+      </IonItem>}
       <IonItem>
         <IonInput label="Referentie of ordernummer van de klant" labelPlacement="stacked" maxlength={100} value={ref}
           onIonInput={x => setRef(String(x.detail.value ?? ''))}

@@ -21,7 +21,7 @@ import { KlantpaginaInstellingen } from './KlantKantoor';
 type Delen = {
   token: string; nummer: string; titel: string; afgerond: boolean; adres: string | null; plaats: string | null;
   uitleg: string | null; referentie: string | null;
-  opdrachtgever: { naam: string; email: string | null } | null;
+  opdrachtgever: { naam: string; email: string | null; besteller?: string | null } | null;
   melder: { naam: string | null; email: string | null; telefoon: string | null } | null;
   afzender: string | null; bedrijf: string;
 };
@@ -102,13 +102,13 @@ export function NaarDeKlant({ t, bon, melding, adres, bedrijf, regels, kantoor, 
   // Kantoor kan de uitleg uitzetten (bericht en PDF); de monteur stuurt hem altijd mee.
   // Kantoor: precies de tekst uit het vak hierboven.
   const dd = d && kantoor && u ? { ...d, uitleg: u.op_mail ? u.tekst : null } : d;
-  // Aanhef past bij wie het krijgt: mail naar de opdrachtgever zonder naam, aan de melder met naam.
-  const naamMail = d?.opdrachtgever?.email ? null : d?.melder?.naam ?? null;
+  // Aanhef past bij wie het krijgt: de besteller of de melder met naam, anders zonder naam (0036).
+  const naamMail = d?.opdrachtgever?.email ? d.opdrachtgever.besteller ?? null : d?.melder?.naam ?? null;
   const tekstMail = dd ? bericht(dd, link, naamMail, metPdf) : '';
   const tekstMelder = dd ? bericht(dd, link, dd.melder?.naam ?? null, metPdf) : '';
   const onderwerp = d ? `Werkbon ${d.nummer}${d.adres ? ` - ${d.adres}` : ''}` : '';
   const mail = d?.opdrachtgever?.email ?? d?.melder?.email ?? null;
-  const mailNaam = d?.opdrachtgever?.email ? d.opdrachtgever.naam : d?.melder?.naam;
+  const mailNaam = d?.opdrachtgever?.email ? (d.opdrachtgever.besteller ? `${d.opdrachtgever.besteller} (${d.opdrachtgever.naam})` : d.opdrachtgever.naam) : d?.melder?.naam;
   const wa = whatsappNummer(d?.melder?.telefoon);
 
   async function zonderPdfDelen() {
@@ -137,6 +137,7 @@ export function NaarDeKlant({ t, bon, melding, adres, bedrijf, regels, kantoor, 
         bon, melding, adres, bedrijf, regels, prijs, uitleg: kort,
         monteur: mensen.find(m => m.user_id === bon.assigned_user_id)?.name ?? null,
         opdrachtgever: opdrachtgevers.find(o => o.id === bon.client_party_id) ?? null,
+        besteller: d.opdrachtgever?.besteller ?? null,
         tekening: await pdfTekening(t, bon),
         klantLink: link,
         fotos: fotos.filter(f => url[f.storage_path]).map(f => ({ url: url[f.storage_path], toelichting: f.caption, fase: f.phase ?? null })),
