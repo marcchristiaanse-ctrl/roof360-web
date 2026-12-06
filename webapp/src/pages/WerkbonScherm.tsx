@@ -229,7 +229,6 @@ export default function WerkbonScherm() {
                     {melding && <p>Melding {melding.number} · {urgentieNamen[melding.urgency]} · {datum(melding.reported_at, { day: 'numeric', month: 'short' })}</p>}
                   </IonLabel>
                 </IonItem>
-                {melding?.description && <IonItem lines="none"><IonText className="r360-small ion-text-wrap">{melding.description}</IonText></IonItem>}
                 {melding && t && <Contact t={t} melding={melding} kantoor={kantoor} gewijzigd={setMelding} />}
                 {melding && !klaar && whatsappNummer(melding.contact_phone) && (
                   <IonItem lines="none">
@@ -1008,21 +1007,24 @@ function StatusStappen({ bon, kies }: { bon: Werkbon; kies: (s: WerkbonStatus) =
   );
 }
 
-// Contactpersoon van de melding. Kantoor kan naam en telefoon aanpassen (bijv. een verkeerd nummer).
+// Melding en contactpersoon. Kantoor kan de tekst, naam en telefoon aanpassen (typfout, verkeerd nummer).
 function Contact({ t, melding, kantoor, gewijzigd }: { t: string; melding: MeldingT; kantoor: boolean; gewijzigd: (m: MeldingT) => void }) {
   const [bewerk, setBewerk] = useState(false);
   const [naam, setNaam] = useState(melding.contact_name ?? '');
   const [tel, setTel] = useState(melding.contact_phone ?? '');
+  const [tekst, setTekst] = useState(melding.description ?? '');
   const [bezig, setBezig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
-  useEffect(() => { if (bewerk) { setNaam(melding.contact_name ?? ''); setTel(melding.contact_phone ?? ''); setFout(null); } }, [bewerk]);
+  useEffect(() => { if (bewerk) { setNaam(melding.contact_name ?? ''); setTel(melding.contact_phone ?? ''); setTekst(melding.description ?? ''); setFout(null); } }, [bewerk]);
   async function bewaren() {
     setBezig(true); setFout(null);
-    try { gewijzigd(await meldingBewaren(t, melding, { contact_name: naam.trim() || null, contact_phone: tel.trim() || null })); setBewerk(false); }
+    if (!tekst.trim()) { setFout('De melding mag niet leeg zijn.'); setBezig(false); return; }
+    try { gewijzigd({ ...melding, ...await meldingBewaren(t, melding, { description: tekst.trim(), contact_name: naam.trim() || null, contact_phone: tel.trim() || null }) }); setBewerk(false); }
     catch (x) { setFout((x as Error).message); }
     finally { setBezig(false); }
   }
   if (bewerk) return <>
+    <IonItem><IonTextarea label="Melding" labelPlacement="stacked" autoGrow rows={2} maxlength={2000} value={tekst} onIonInput={e => setTekst(String(e.detail.value ?? ''))} /></IonItem>
     <div className="r360-wb-rij">
       <IonItem><IonInput label="Contactpersoon" labelPlacement="stacked" value={naam} maxlength={120} onIonInput={e => setNaam(String(e.detail.value ?? ''))} /></IonItem>
       <IonItem><IonInput label="Telefoon" labelPlacement="stacked" type="tel" inputmode="tel" value={tel} maxlength={30} onIonInput={e => setTel(String(e.detail.value ?? ''))} /></IonItem>
@@ -1033,14 +1035,14 @@ function Contact({ t, melding, kantoor, gewijzigd }: { t: string; melding: Meldi
       <IonButton slot="end" size="small" fill="clear" onClick={() => setBewerk(false)}>Annuleren</IonButton>
     </IonItem>
   </>;
-  if (!melding.contact_name && !melding.contact_phone && !kantoor) return null;
-  return (
-    <IonItem lines="none">
+  return <>
+    {melding.description && <IonItem lines="none"><IonText className="r360-small ion-text-wrap">{melding.description}</IonText></IonItem>}
+    {(melding.contact_name || melding.contact_phone || kantoor) && <IonItem lines="none">
       <IonLabel className="r360-small ion-text-wrap">
         {melding.contact_name || melding.contact_phone ? <>Contact: {melding.contact_name}
           {melding.contact_phone && <> · <a href={`tel:${melding.contact_phone}`}>{melding.contact_phone}</a></>}</> : 'Nog geen contactpersoon.'}
       </IonLabel>
       {kantoor && <IonButton slot="end" size="small" fill="clear" onClick={() => setBewerk(true)}>Aanpassen</IonButton>}
-    </IonItem>
-  );
+    </IonItem>}
+  </>;
 }

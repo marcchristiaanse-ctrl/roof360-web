@@ -147,8 +147,8 @@ export async function nieuweWerkbon(tenantId: string, w: {
   } catch (x) { throw fout((x as Error).message); }
 }
 
-/** Contactpersoon en telefoon van de melding aanpassen (bijvoorbeeld een verkeerd nummer). */
-export async function meldingBewaren(tenantId: string, m: Melding, velden: Pick<Partial<Melding>, 'contact_name' | 'contact_phone'>): Promise<Melding> {
+/** Tekst, contactpersoon en telefoon van de melding aanpassen (bijvoorbeeld een typfout of verkeerd nummer). */
+export async function meldingBewaren(tenantId: string, m: Melding, velden: Pick<Partial<Melding>, 'description' | 'contact_name' | 'contact_phone'>): Promise<Melding> {
   const r = await bewaarOfWacht<Melding>(tenantId, 'service_incidents', { id: m.id, ...velden }, fv);
   return r.wacht ? { ...m, ...velden } : r.data;
 }
