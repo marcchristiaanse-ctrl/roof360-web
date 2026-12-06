@@ -1,5 +1,5 @@
 // Korte uitleg voor de klant (migratie 0030), alleen voor kantoor.
-// De database maakt hem zelf uit de werkbon: oorzaak, wat er gedaan is, uren, reistijd, materiaal.
+// De database maakt hem zelf uit de werkbon: oorzaak, oplossing en eventuele vervolgactie (geen uren of materiaal).
 // Kantoor kan de tekst aanpassen en apart aan/uit zetten voor de mail/PDF en voor de factuur.
 // Met "Uitleg naar klant" heb je hem meteen bij de hand als een klant vraagt waarom het zoveel kost.
 import { IonButton, IonItem, IonLabel, IonList, IonSpinner, IonText, IonTextarea, IonToggle } from '@ionic/react';
@@ -56,7 +56,7 @@ export function UitlegKlant({ t, bon, adres, verversSleutel, contact }: {
         <IonItem>
           <IonTextarea label={u.eigen ? 'Korte uitleg (eigen tekst)' : 'Korte uitleg (automatisch)'} labelPlacement="stacked" autoGrow rows={3}
             maxlength={600} value={tekst}
-            placeholder="Vul oorzaak en uitgevoerd werk in, dan verschijnt hier vanzelf een korte uitleg."
+            placeholder="Vul oorzaak en oplossing in, dan verschijnt hier vanzelf een korte uitleg."
             onIonInput={e => { setMelding(null); setTekst(String(e.detail.value ?? '')); }} />
         </IonItem>
         {(gewijzigd || u.eigen) && <IonItem lines="none">
