@@ -2,7 +2,7 @@
 // contactpersonen en de werkbonnen die op deze opdrachtgever staan.
 import {
   IonBackButton, IonButton, IonButtons, IonCheckbox, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList,
-  IonNote, IonPage, IonSearchbar, IonSegment, IonSegmentButton, IonSpinner, IonText, IonTitle, IonToolbar, useIonViewWillEnter,
+  IonNote, IonPage, IonSearchbar, IonSegment, IonSegmentButton, IonSpinner, IonText, IonTextarea, IonTitle, IonToggle, IonToolbar, useIonViewWillEnter,
 } from '@ionic/react';
 import { add } from 'ionicons/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -11,11 +11,13 @@ import { useBedrijf } from '../useBedrijf';
 import {
   adresRegels, contactNaam, contactOpslaan, contactVerwijderen, haalAlleOpdrachtgevers, haalBonnenVanOpdrachtgever,
   haalContactpersonen, haalOpdrachtgever, leegOpdrachtgever, opdrachtgeverArchiveren, opdrachtgeverOpslaan,
+  factuurMist, mogelijkeDubbelen, soortNamen, type OpdrachtgeverSoort, haalGebouwenVanPartij, rolNamen, type PartijGebouw,
   type BonVanOpdrachtgever, type Contactpersoon, type InvulVeld, type OpdrachtgeverVol,
 } from '../opdrachtgevers';
 import { magPrijzenZien, statusNamen, whatsappLink, whatsappNummer } from '../werkbon';
 import { gebouwTitel, haalGebouwen, type GebouwLink } from '../gegevens';
 import { metCache } from '../offline';
+import { zoekOpPostcode } from '../bag';
 import { Melding, NietIngelogd } from './Gebouwen';
 import { datumKort } from './Projecten';
 import { t as vertaalTekst } from '../taal';
@@ -94,7 +96,8 @@ export default function Opdrachtgevers() {
                   <IonItem key={o.id} button detail routerLink={`/opdrachtgevers/${o.id}`}>
                     <IonLabel>
                       <h2 className="r360-row-title">{o.company_name}</h2>
-                      <p>{[o.customer_number && `Klantnr. ${o.customer_number}`, o.city].filter(Boolean).join(' · ') || 'Geen adres'}</p>
+                      <p>{[o.party_kind && o.party_kind !== 'business' ? soortNamen[o.party_kind] : null, o.customer_number && `Klantnr. ${o.customer_number}`, o.city].filter(Boolean).join(' · ') || 'Geen adres'}</p>
+                      {factuurMist(o).length > 0 && <p className="r360-og-mist">Nog niet klaar voor factuur</p>}
                       {(o.invoice_email_address || o.email_address || o.phone_number) &&
                         <p>{o.invoice_email_address || o.email_address || o.phone_number}</p>}
                     </IonLabel>
@@ -114,20 +117,20 @@ export default function Opdrachtgevers() {
 // ---------------- Eén opdrachtgever ----------------
 const veldNamen: { veld: InvulVeld; label: string; type?: 'email' | 'tel'; placeholder?: string; uitleg?: string }[] = [
   { veld: 'company_name', label: 'Naam (bedrijf, VvE of particulier) *' },
-  { veld: 'customer_number', label: 'Klantnummer', placeholder: 'zoals in SnelStart' },
+];
+const factuurVelden: { veld: InvulVeld; label: string; type?: 'email' | 'tel'; placeholder?: string }[] = [
+  { veld: 'customer_number', label: 'Klantnummer', placeholder: 'relatiecode zoals in SnelStart' },
+  { veld: 'invoice_email_address', label: 'E-mail voor facturen', type: 'email', placeholder: 'leeg = zelfde als het gewone e-mailadres' },
   { veld: 'company_registration_number', label: 'KvK-nummer' },
+  { veld: 'vat_number', label: 'Btw-nummer', placeholder: 'bijvoorbeeld NL001234567B01' },
 ];
 const adresVelden: { veld: InvulVeld; label: string; placeholder?: string }[] = [
   { veld: 'street', label: 'Straat' },
-  { veld: 'house_number', label: 'Huisnummer' },
-  { veld: 'house_number_addition', label: 'Toevoeging' },
-  { veld: 'post_office_box_number', label: 'Postbus', placeholder: 'alleen als de post naar een postbus gaat' },
-  { veld: 'postal_code', label: 'Postcode' },
   { veld: 'city', label: 'Plaats' },
+  { veld: 'post_office_box_number', label: 'Postbus', placeholder: 'alleen als de post naar een postbus gaat' },
 ];
 const contactVelden: { veld: InvulVeld; label: string; type: 'email' | 'tel'; placeholder?: string }[] = [
   { veld: 'email_address', label: 'E-mail', type: 'email' },
-  { veld: 'invoice_email_address', label: 'E-mail voor facturen', type: 'email', placeholder: 'leeg = zelfde als e-mail' },
   { veld: 'phone_number', label: 'Telefoon', type: 'tel' },
   { veld: 'mobile_phone_number', label: 'Mobiel', type: 'tel' },
 ];
@@ -147,20 +150,41 @@ export function OpdrachtgeverScherm() {
   const [melding, setMelding] = useState<string | null>(null);
   const [weg, setWeg] = useState(false);
   const [bewerken, setBewerken] = useState(false);
+  const [alle, setAlle] = useState<OpdrachtgeverVol[]>([]);
+  const [adresZoek, setAdresZoek] = useState<string | null>(null);
+  const [koppelingen, setKoppelingen] = useState<PartijGebouw[]>([]);
 
   useEffect(() => {
     if (!t) return;
+    metCache(`opdrachtgevers-alle:${t}`, () => haalAlleOpdrachtgevers(t)).then(setAlle).catch(() => setAlle([]));
     if (nieuw) { const l = leegOpdrachtgever(); setO(l); setConcept(l); return; }
-    haalOpdrachtgever(t, id).then(r => { if (!r) setWeg(true); else { setO(r); setConcept(r); } }).catch(x => setFout(x.message));
+    haalOpdrachtgever(t, id).then(r => { if (!r) setWeg(true); else { const v = { ...leegOpdrachtgever(), ...r }; setO(v); setConcept(v); } }).catch(x => setFout(x.message));
     haalContactpersonen(t, id).then(setContacten).catch(() => setContacten([]));
     haalBonnenVanOpdrachtgever(t, id).then(setBonnen).catch(() => setBonnen([]));
+    haalGebouwenVanPartij(t, id).then(setKoppelingen).catch(() => setKoppelingen([]));
     metCache(`gebouwen:${t}`, () => haalGebouwen(t)).then(l => setGebouwen(Object.fromEntries(l.filter(g => g.building).map(g => [g.building!.id, g])))).catch(() => {});
   }, [t, id]);
 
   const gewijzigd = !!o && (Object.keys(concept) as (keyof OpdrachtgeverVol)[]).some(k => (concept[k] ?? '') !== (o[k] ?? ''));
   const zet = (v: InvulVeld, w: string) => { setConcept(c => ({ ...c, [v]: w })); setMelding(null); };
+  const zetW = <K extends keyof OpdrachtgeverVol>(k: K, w: OpdrachtgeverVol[K]) => { setConcept(c => ({ ...c, [k]: w })); setMelding(null); };
+  const dubbelen = (nieuw || bewerken) ? mogelijkeDubbelen(concept, alle) : [];
+  const gebouwIds = [...new Set([...koppelingen.filter(k => !k.tot).map(k => k.building_id), ...(bonnen ?? []).map(b => b.building_id), ...koppelingen.map(k => k.building_id)])];
+  // Adres invullen met postcode + huisnummer (PDOK, gratis, geen sleutel).
+  async function zoekAdres() {
+    setAdresZoek('bezig');
+    try {
+      const { exact, varianten } = await zoekOpPostcode(concept.postal_code, concept.house_number, concept.house_number_addition);
+      const a = exact ?? (varianten.length === 1 ? varianten[0] : null);
+      if (!a) { setAdresZoek(varianten.length ? 'Kies een toevoeging: ' + varianten.slice(0, 6).map(v => [v.huisletter, v.toevoeging].filter(Boolean).join('') || '(geen)').join(', ') : 'Adres niet gevonden.'); return; }
+      setConcept(c => ({ ...c, street: a.straat ?? c.street, city: a.woonplaats ?? c.city, postal_code: a.postcode ? a.postcode.replace(/^(\d{4})\s*([A-Z]{2})$/, '$1 $2') : c.postal_code,
+        house_number_addition: [a.huisletter, a.toevoeging].filter(Boolean).join('') || c.house_number_addition, country_code: c.country_code || 'NL' }));
+      setAdresZoek(null);
+    } catch (x) { setAdresZoek((x as Error).message); }
+  }
   const foutInvoer = !concept.company_name.trim() ? 'Vul een naam in.'
-    : !emailGoed(concept.email_address) || !emailGoed(concept.invoice_email_address) ? 'Een e-mailadres klopt niet.' : null;
+    : !emailGoed(concept.email_address) || !emailGoed(concept.invoice_email_address) ? 'Een e-mailadres klopt niet.'
+    : concept.payment_days != null && (concept.payment_days < 0 || concept.payment_days > 365) ? 'Betaaltermijn is 0 tot 365 dagen.' : null;
 
   async function opslaan() {
     if (!t || foutInvoer) return;
@@ -168,7 +192,7 @@ export function OpdrachtgeverScherm() {
     try {
       const r = await opdrachtgeverOpslaan(t, concept);
       if (nieuw) { history.replace(`/opdrachtgevers/${r.id}`); return; }
-      setO(r); setConcept(r); setBewerken(false); setMelding('Opgeslagen.');
+      const v = { ...leegOpdrachtgever(), ...r }; setO(v); setConcept(v); setBewerken(false); setMelding('Opgeslagen.');
     } catch (x) { setFout((x as Error).message); }
     finally { setBezig(false); }
   }
@@ -212,12 +236,10 @@ export function OpdrachtgeverScherm() {
                 <IonItem lines="none">
                   <IonLabel className="ion-text-wrap">
                     <h2 className="r360-row-title">{o.company_name}</h2>
+                    {o.party_kind && <p>{soortNamen[o.party_kind]}</p>}
                     {adresRegels(o).map(r => <p key={r}>{r}</p>)}
-                    {o.customer_number && <p>Klantnummer {o.customer_number}</p>}
-                    {o.company_registration_number && <p>KvK {o.company_registration_number}</p>}
                     {[o.phone_number, o.mobile_phone_number].filter(Boolean).map(x => <p key={x}>{x}</p>)}
                     {o.email_address && <p>{o.email_address}</p>}
-                    {o.invoice_email_address && o.invoice_email_address !== o.email_address && <p>Facturen: {o.invoice_email_address}</p>}
                   </IonLabel>
                 </IonItem>
                 {(tel || mail || wa) && <IonItem lines="none" className="r360-wb-knoppen">
@@ -229,16 +251,85 @@ export function OpdrachtgeverScherm() {
                   <IonButton size="small" onClick={() => { setBewerken(true); setMelding(null); }}>Gegevens wijzigen</IonButton>
                 </IonItem>}
               </IonList>
+              {!bewerken && <>
+                <div className="r360-section">Facturatie</div>
+                <IonList inset>
+                  {factuurMist(o).length > 0 && <IonItem lines="none" className="r360-og-waarschuwing"><IonLabel className="ion-text-wrap">
+                    <strong>Nog niet klaar voor factuur.</strong> Mist: {factuurMist(o).join(', ')}.</IonLabel></IonItem>}
+                  <IonItem><IonLabel>Klantnummer</IonLabel><IonNote slot="end">{o.customer_number || '—'}</IonNote></IonItem>
+                  <IonItem><IonLabel className="ion-text-wrap">E-mail voor facturen</IonLabel><IonNote slot="end" className="r360-og-waarde">
+                    {o.invoice_email_address || (o.email_address ? `${o.email_address} (gewone)` : '—')}</IonNote></IonItem>
+                  <IonItem><IonLabel>KvK</IonLabel><IonNote slot="end">{o.company_registration_number || '—'}</IonNote></IonItem>
+                  <IonItem><IonLabel>Btw</IonLabel><IonNote slot="end">{o.vat_reverse_charge ? 'verlegd' : 'normaal'}{o.vat_number ? ` · ${o.vat_number}` : ''}</IonNote></IonItem>
+                  <IonItem><IonLabel>Betaaltermijn</IonLabel><IonNote slot="end">{o.payment_days != null ? `${o.payment_days} dagen` : 'standaard'}</IonNote></IonItem>
+                  <IonItem lines="none"><IonLabel className="ion-text-wrap">Referentie verplicht</IonLabel><IonNote slot="end">{o.reference_required ? 'ja' : 'nee'}</IonNote></IonItem>
+                </IonList>
+                {o.notes?.trim() && <>
+                  <div className="r360-section">Vaste afspraken</div>
+                  <IonList inset><IonItem lines="none"><IonLabel className="ion-text-wrap r360-og-notitie">{o.notes}</IonLabel></IonItem></IonList>
+                </>}
+              </>}
             </>}
 
             {melding && !bewerken && <IonList inset><IonItem lines="none"><IonText color="success" className="r360-small ion-text-wrap">{melding}</IonText></IonItem></IonList>}
             {(nieuw || bewerken) && <>
             <div className="r360-section">Gegevens</div>
-            <IonList inset>{veldNamen.map(invoer)}</IonList>
+            <IonList inset>
+              {veldNamen.map(invoer)}
+              <IonItem lines="none">
+                <IonSegment value={concept.party_kind} onIonChange={e => zetW('party_kind', String(e.detail.value) as OpdrachtgeverSoort)}>
+                  {(Object.keys(soortNamen) as OpdrachtgeverSoort[]).map(k => <IonSegmentButton key={k} value={k}><IonLabel>{soortNamen[k]}</IonLabel></IonSegmentButton>)}
+                </IonSegment>
+              </IonItem>
+            </IonList>
+            {dubbelen.length > 0 && <IonList inset>
+              <IonItem lines="none" className="r360-og-waarschuwing"><IonLabel className="ion-text-wrap"><strong>Bestaat deze al?</strong> Er is al een opdrachtgever die erop lijkt:</IonLabel></IonItem>
+              {dubbelen.map(d => <IonItem key={d.o.id} detail routerLink={`/opdrachtgevers/${d.o.id}`}>
+                <IonLabel className="ion-text-wrap"><h3>{d.o.company_name}{d.o.is_archived ? ' (gearchiveerd)' : ''}</h3><p>{d.waarom}{d.o.city ? ` · ${d.o.city}` : ''}</p></IonLabel>
+              </IonItem>)}
+            </IonList>}
             <div className="r360-section">Adres</div>
-            <IonList inset>{adresVelden.map(invoer)}</IonList>
+            <IonList inset>
+              <div className="r360-wb-rij">
+                {invoer({ veld: 'postal_code', label: 'Postcode' })}
+                {invoer({ veld: 'house_number', label: 'Huisnummer' })}
+                {invoer({ veld: 'house_number_addition', label: 'Toev.' })}
+              </div>
+              <IonItem lines="none">
+                <IonButton size="small" fill="outline" disabled={adresZoek === 'bezig' || !concept.postal_code.trim() || !concept.house_number.trim()} onClick={zoekAdres}>
+                  {adresZoek === 'bezig' ? 'Zoeken…' : 'Straat en plaats invullen'}</IonButton>
+              </IonItem>
+              {adresZoek && adresZoek !== 'bezig' && <IonItem lines="none"><IonText color="warning" className="r360-small ion-text-wrap">{adresZoek}</IonText></IonItem>}
+              {adresVelden.map(invoer)}
+            </IonList>
             <div className="r360-section">Bereikbaar</div>
             <IonList inset>{contactVelden.map(invoer)}</IonList>
+            <div className="r360-section">Facturatie</div>
+            <IonList inset>
+              {factuurVelden.map(invoer)}
+              <IonItem>
+                <IonToggle className="r360-og-toggle" checked={concept.vat_reverse_charge} onIonChange={e => zetW('vat_reverse_charge', e.detail.checked)}>
+                  <span className="ion-text-wrap">Btw verlegd<br /><span className="r360-small">Wij werken als onderaannemer; de opdrachtgever draagt de btw af.</span></span>
+                </IonToggle>
+              </IonItem>
+              <IonItem>
+                <IonInput label="Betaaltermijn (dagen)" labelPlacement="stacked" type="number" inputmode="numeric" min={0} max={365}
+                  placeholder="leeg = standaard termijn" value={concept.payment_days ?? ''}
+                  onIonInput={e => { const v = String(e.detail.value ?? '').trim(); zetW('payment_days', v === '' ? null : Math.round(Number(v))); }} />
+              </IonItem>
+              <IonItem lines="none">
+                <IonToggle className="r360-og-toggle" checked={concept.reference_required} onIonChange={e => zetW('reference_required', e.detail.checked)}>
+                  <span className="ion-text-wrap">Referentie verplicht<br /><span className="r360-small">Hun inkoop- of ordernummer moet op elke factuur.</span></span>
+                </IonToggle>
+              </IonItem>
+            </IonList>
+            <div className="r360-section">Vaste afspraken</div>
+            <IonList inset>
+              <IonItem lines="none">
+                <IonTextarea aria-label="Vaste afspraken" autoGrow rows={2} maxlength={2000} placeholder="Bijvoorbeeld: sleutel bij de beheerder, altijd eerst bellen"
+                  value={concept.notes} onIonInput={e => zet('notes', String(e.detail.value ?? ''))} />
+              </IonItem>
+            </IonList>
 
             {fout && <IonList inset><IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem></IonList>}
             {(nieuw || gewijzigd) && foutInvoer && concept.company_name && <p className="r360-uitleg">{foutInvoer}</p>}
@@ -253,6 +344,25 @@ export function OpdrachtgeverScherm() {
 
             {!nieuw && t && <>
               <Contactpersonen t={t} partyId={o.id} lijst={contacten} setLijst={setContacten} />
+
+              {gebouwIds.length > 0 && <>
+                <div className="r360-section">{gebouwIds.length === 1 ? '1 gebouw' : `${gebouwIds.length} gebouwen`}</div>
+                <IonList inset>
+                  {gebouwIds.map(g => {
+                    const n = (bonnen ?? []).filter(b => b.building_id === g);
+                    const open = n.filter(b => !['completed', 'invoiced', 'cancelled'].includes(b.status)).length;
+                    return <IonItem key={g} button detail routerLink={`/gebouwen/${g}`}>
+                      <IonLabel className="ion-text-wrap">
+                        <h3>{gebouwen[g] ? gebouwTitel(gebouwen[g]) : 'Gebouw'}</h3>
+                        {koppelingen.filter(k => k.building_id === g).map(k => <p key={k.id}>{k.tot
+                          ? `Vroeger ${rolNamen[k.rol].toLowerCase()} (tot ${datumKort(k.tot)})`
+                          : `${rolNamen[k.rol]}${k.betaalt ? ' · betaalt standaard' : ''}`}</p>)}
+                        <p>{n.length === 0 ? 'Nog geen werkbonnen' : n.length === 1 ? '1 werkbon' : `${n.length} werkbonnen`}{open ? ` · ${open} open` : ''}</p>
+                      </IonLabel>
+                    </IonItem>;
+                  })}
+                </IonList>
+              </>}
 
               <div className="r360-section">{bonnen === null ? 'Werkbonnen' : bonnen.length === 1 ? '1 werkbon' : `${bonnen.length} werkbonnen`}</div>
               {bonnen === null ? <div className="r360-midden"><IonSpinner name="crescent" /></div>

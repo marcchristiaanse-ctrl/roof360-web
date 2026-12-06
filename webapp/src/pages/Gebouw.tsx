@@ -24,6 +24,8 @@ import {
   type GebouwLink, type MeetLijn, type Tekening, type TekeningVersie,
 } from '../gegevens';
 import { useBedrijf } from '../useBedrijf';
+import { magPrijzenZien } from '../werkbon';
+import { GebouwOpdrachtgevers } from './GebouwOpdrachtgevers';
 import { haalProjecten, type Project } from '../opslaan';
 import { datumKort } from './Projecten';
 import { Melding, NietIngelogd } from './Gebouwen';
@@ -273,6 +275,8 @@ export default function Gebouw() {
                     </IonItem>
                   )}
                 </IonList>
+
+                {bedrijf && magPrijzenZien(bedrijf.role) && <GebouwOpdrachtgevers t={bedrijf.tenant_id} gebouwId={b.id} />}
 
                 <div className="r360-section">Projecten bij dit gebouw</div>
                 {projecten.length > 0 && (

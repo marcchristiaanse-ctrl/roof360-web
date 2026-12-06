@@ -261,7 +261,9 @@ function VoorstelRegel({ v, open, wissel }: { v: Factuurvoorstel; open: boolean;
           <td>{r.omschrijving} <span className="r360-small">({soortNamenFactuur[r.soort] ?? r.soort}, {String(r.aantal).replace('.', ',')} {r.eenheid ?? ''})</span></td>
           <td className="r360-wb-voorstel__bedrag">{euro(r.bedrag == null ? null : Number(r.bedrag))}</td>
         </tr>)}
-        <tr><td></td><td>Btw {String(v.btw_pct).replace('.', ',')}%</td><td className="r360-wb-voorstel__bedrag">{euro(Number(v.btw))}</td></tr>
+        {v.btw_verlegd
+          ? <tr><td></td><td>Btw verlegd{v.klant?.btw_nummer ? ` (btw-nr. klant ${v.klant.btw_nummer})` : ''}</td><td className="r360-wb-voorstel__bedrag">{euro(0)}</td></tr>
+          : <tr><td></td><td>Btw {String(v.btw_pct).replace('.', ',')}%</td><td className="r360-wb-voorstel__bedrag">{euro(Number(v.btw))}</td></tr>}
         <tr><td></td><td><strong>Totaal</strong></td><td className="r360-wb-voorstel__bedrag"><strong>{euro(Number(v.totaal))}</strong></td></tr>
       </tbody>
     </table>}

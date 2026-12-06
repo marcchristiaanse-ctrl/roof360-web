@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import { zetAanvraagStatus } from '../klantpagina';
 import { gebouwTitel, haalGebouwen, type GebouwLink } from '../gegevens';
-import { haalOpdrachtgever } from '../opdrachtgevers';
+import { haalOpdrachtgever, standaardBetaler } from '../opdrachtgevers';
 import { haalMedewerkers, magToewijzen, nieuweWerkbon, urgentieNamen, werkbonToewijzen, type Medewerker, type Melding as MeldingT } from '../werkbon';
 import { useBedrijf } from '../useBedrijf';
 import { Melding, NietIngelogd } from './Gebouwen';
@@ -30,6 +30,8 @@ export default function WerkbonNieuw() {
   const lekplek = zoekParams.get('lek_x') && Number.isFinite(lekX) && Number.isFinite(lekY)
     ? { x: lekX, y: lekY, dak: zoekParams.get('dak') || null } : null;
   const [opdrachtgever, setOpdrachtgever] = useState<string | null>(null);
+  // Geen opdrachtgever meegegeven: de vaste betaler van het gekozen gebouw (migratie 0035).
+  const [betaler, setBetaler] = useState<{ id: string; naam: string } | null>(null);
   const [gebouwen, setGebouwen] = useState<GebouwLink[] | null>(null);
   const [gebouw, setGebouw] = useState<string | null>(vooraf);
   const [zoek, setZoek] = useState('');
@@ -49,6 +51,16 @@ export default function WerkbonNieuw() {
     if (bedrijf && magToewijzen(bedrijf.role)) haalMedewerkers(bedrijf.tenant_id).then(setMensen).catch(() => setMensen([]));
   }, [bedrijf?.tenant_id]);
 
+  useEffect(() => {
+    setBetaler(null);
+    if (!bedrijf || !gebouw || opdrachtgeverId) return;
+    let actief = true;
+    standaardBetaler(bedrijf.tenant_id, gebouw)
+      .then(id => id ? haalOpdrachtgever(bedrijf.tenant_id, id).then(o => { if (actief && o) setBetaler({ id, naam: o.company_name }); }) : undefined)
+      .catch(() => {});
+    return () => { actief = false; };
+  }, [bedrijf?.tenant_id, gebouw, opdrachtgeverId]);
+
   const gekozen = gebouwen?.find(g => g.building?.id === gebouw);
   const lijst = useMemo(() => {
     const z = zoek.trim().toLowerCase();
@@ -60,7 +72,7 @@ export default function WerkbonNieuw() {
     setBezig(true); setFout(null);
     try {
       const w = await nieuweWerkbon(bedrijf.tenant_id, {
-        gebouwId: gebouw, titel, omschrijving, urgentie, contactNaam: contact, contactTelefoon: telefoon, opdrachtgeverId, lekplek, aanvraagId: aanvraag,
+        gebouwId: gebouw, titel, omschrijving, urgentie, contactNaam: contact, contactTelefoon: telefoon, opdrachtgeverId: opdrachtgeverId ?? betaler?.id ?? null, lekplek, aanvraagId: aanvraag,
       });
       // Monteur kiezen mag mislukken: de werkbon staat er dan al, toewijzen kan ook in de bon zelf.
       if (monteur) await werkbonToewijzen(bedrijf.tenant_id, w.id, monteur).catch(() => {});
@@ -93,6 +105,8 @@ export default function WerkbonNieuw() {
                     <IonLabel><h2 className="r360-row-title">{gebouwTitel(gekozen)}</h2></IonLabel>
                     <IonButton slot="end" fill="clear" onClick={() => setGebouw(null)}>Wijzig</IonButton>
                   </IonItem>
+                  {betaler && <IonItem lines="none"><IonLabel className="ion-text-wrap r360-small">
+                    Opdrachtgever: <strong>{betaler.naam}</strong> (betaalt standaard voor dit gebouw; aan te passen op de werkbon)</IonLabel></IonItem>}
                 </IonList>
               ) : gebouwen === null ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
                 : gebouwen.length === 0 ? <Melding tekst="Je bedrijf heeft nog geen gebouwen. Voeg eerst een gebouw toe bij Opname > Gebouwen." />

@@ -14,6 +14,7 @@ import {
   statusNamen, vervolgbonMaken, werkbonBewaren, lekPlekken, MAX_LEKKEN, type LekPunt, type Lekplek, type Melding, type Opdrachtgever, type Werkbon,
 } from '../werkbon';
 import { datum } from '../taal';
+import { partijOverzetten, standaardBetaler } from '../opdrachtgevers';
 
 const fout = (x: unknown) => (x as Error).message;
 const Fout = ({ tekst }: { tekst: string | null }) => tekst
@@ -186,6 +187,16 @@ export function KantoorGegevens({ t, bon, kantoor, bewaar, kort }: {
   }, [lijst, zoek]);
   const doe = async (v: Partial<Werkbon>) => { setF(null); try { await bewaar(v); } catch (x) { setF(fout(x)); } };
 
+  // Andere opdrachtgever dan de vaste betaler van het gebouw? Vraag of het pand van eigenaar wisselde (0035).
+  async function kiesOpdrachtgever(o: Opdrachtgever) {
+    await doe({ client_party_id: o.id });
+    const vast = await standaardBetaler(t, bon.building_id);
+    if (!vast || vast === o.id) return;
+    const vorige = lijst?.find(x => x.id === vast)?.company_name ?? 'de vaste opdrachtgever';
+    if (!window.confirm(`Is dit pand van eigenaar gewisseld?\n\nOK: ${o.company_name} wordt de nieuwe eigenaar en betaalt voortaan standaard. ${vorige} blijft als historie staan en de klantpagina-link wordt vernieuwd.\n\nAnnuleren: alleen deze werkbon gaat naar ${o.company_name}.`)) return;
+    try { await partijOverzetten(t, bon.building_id, 'owner', o.id, true); }
+    catch (x) { setF(fout(x)); }
+  }
   async function bewaarNieuw() {
     if (!nieuw?.company_name?.trim()) return;
     setBezig(true); setF(null);
@@ -225,7 +236,9 @@ export function KantoorGegevens({ t, bon, kantoor, bewaar, kort }: {
           <IonLabel className="ion-text-wrap">
             <p>Opdrachtgever (wie betaalt)</p>
             {gekozen ? <><h3 className="r360-row-title">{gekozen.company_name}</h3>
-              <p>{[...opdrachtgeverAdres(gekozen), gekozen.invoice_email_address || gekozen.email_address].filter(Boolean).join(' · ')}</p></>
+              <p>{[...opdrachtgeverAdres(gekozen), gekozen.invoice_email_address || gekozen.email_address].filter(Boolean).join(' · ')}</p>
+              {gekozen.vat_reverse_charge && <p>Btw verlegd</p>}
+              {gekozen.notes?.trim() && <p className="r360-wb-afspraak">📌 {gekozen.notes.trim()}</p>}</>
               : <h3>{bon.client_party_id ? 'Laden…' : 'Kies een opdrachtgever'}</h3>}
           </IonLabel>
         </IonItem>
@@ -248,7 +261,7 @@ export function KantoorGegevens({ t, bon, kantoor, bewaar, kort }: {
       </> : <>
         <IonSearchbar placeholder="Zoek opdrachtgever" value={zoek} onIonInput={x => setZoek(String(x.detail.value ?? ''))} />
         {lijst === null ? <IonItem lines="none"><IonSpinner name="crescent" /></IonItem> : treffers.map(o => (
-          <IonItem key={o.id} button detail={false} onClick={() => { doe({ client_party_id: o.id }); setKiezen(false); setZoek(''); }}>
+          <IonItem key={o.id} button detail={false} onClick={() => { kiesOpdrachtgever(o); setKiezen(false); setZoek(''); }}>
             <IonLabel className="ion-text-wrap"><h3>{o.company_name}</h3><p>{[o.city, o.customer_number && `klant ${o.customer_number}`].filter(Boolean).join(' · ')}</p></IonLabel>
           </IonItem>
         ))}
@@ -264,6 +277,10 @@ export function KantoorGegevens({ t, bon, kantoor, bewaar, kort }: {
           onIonInput={x => setRef(String(x.detail.value ?? ''))}
           onIonBlur={() => { const v = ref.trim() || null; if (v !== (bon.client_reference ?? null)) doe({ client_reference: v }); }} />
       </IonItem>
+      {gekozen?.reference_required && !ref.trim() && <IonItem lines="none"><IonText color="warning" className="r360-small ion-text-wrap">
+        {gekozen.company_name} wil altijd een referentie (inkoopnummer) op de factuur. Zonder referentie staat de bon bij "Te factureren" als niet klaar.
+      </IonText></IonItem>}
+      {gekozen && <IonItem lines="none" detail routerLink={`/opdrachtgevers/${gekozen.id}`}><IonLabel className="r360-small">Gegevens van {gekozen.company_name} bekijken</IonLabel></IonItem>}
       <div className="r360-wb-rij">
         <IonItem><IonInput label="Gepland op" labelPlacement="stacked" type="date" value={dag}
           onIonChange={x => { const d = String(x.detail.value ?? ''); setDag(d); bewaarPlanning(d); }} /></IonItem>

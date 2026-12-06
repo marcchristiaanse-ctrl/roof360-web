@@ -11,7 +11,12 @@ export type OpdrachtgeverVol = {
   postal_code: string; city: string; country_code: string;
   email_address: string; invoice_email_address: string; phone_number: string; mobile_phone_number: string;
   is_archived: boolean; version: number; created_at: string; updated_at: string;
+  // migratie 0034: facturatie en afspraken
+  vat_number: string; vat_reverse_charge: boolean; payment_days: number | null; reference_required: boolean;
+  party_kind: OpdrachtgeverSoort; notes: string;
 };
+export type OpdrachtgeverSoort = 'business' | 'vve' | 'private';
+export const soortNamen: Record<OpdrachtgeverSoort, string> = { business: 'Zakelijk', vve: 'VvE', private: 'Particulier' };
 export type Contactpersoon = {
   id: string; party_id: string; display_name: string; first_name: string; last_name: string; job_title: string;
   email_address: string; phone_number: string; mobile_phone_number: string; is_primary: boolean; version: number;
@@ -27,12 +32,14 @@ export const leegOpdrachtgever = (): OpdrachtgeverVol => ({
   house_number_addition: '', post_office_box_number: '', postal_code: '', city: '', country_code: '',
   email_address: '', invoice_email_address: '', phone_number: '', mobile_phone_number: '',
   is_archived: false, version: 0, created_at: '', updated_at: '',
+  vat_number: '', vat_reverse_charge: false, payment_days: null, reference_required: false, party_kind: 'business', notes: '',
 });
 
 /** Velden die de gebruiker invult (de rest zet de server). */
 export const invulVelden = [
   'company_name', 'customer_number', 'company_registration_number', 'street', 'house_number', 'house_number_addition',
   'post_office_box_number', 'postal_code', 'city', 'email_address', 'invoice_email_address', 'phone_number', 'mobile_phone_number',
+  'vat_number', 'notes',
 ] as const;
 export type InvulVeld = typeof invulVelden[number];
 
@@ -54,6 +61,11 @@ export const haalOpdrachtgever = (t: string, id: string) =>
 export async function opdrachtgeverOpslaan(t: string, o: OpdrachtgeverVol): Promise<OpdrachtgeverVol> {
   const record: Record<string, unknown> & { id: string } = { id: o.id || nieuweId() };
   for (const v of invulVelden) record[v] = (o[v] ?? '').trim();
+  record.vat_number = (o.vat_number ?? '').replace(/\s/g, '').toUpperCase();
+  record.vat_reverse_charge = !!o.vat_reverse_charge;
+  record.reference_required = !!o.reference_required;
+  record.payment_days = o.payment_days ?? null;
+  record.party_kind = o.party_kind || 'business';
   return bewaar<OpdrachtgeverVol>(t, 'parties', record, o.id ? o.version : undefined);
 }
 export const opdrachtgeverArchiveren = (t: string, o: OpdrachtgeverVol, archief: boolean) =>
@@ -89,4 +101,70 @@ export function adresRegels(o: Pick<OpdrachtgeverVol, 'street' | 'house_number' 
     : [o.street, [o.house_number, o.house_number_addition].filter(Boolean).join('')].filter(Boolean).join(' ');
   const plaats = [o.postal_code, o.city].filter(Boolean).join('  ');
   return [straat, plaats].filter(Boolean);
+}
+
+/** Wat er nog mist voordat een factuur naar deze opdrachtgever kan (zelfde regels als invoice_proposal). */
+export function factuurMist(o: OpdrachtgeverVol): string[] {
+  const mist: string[] = [];
+  if (!o.customer_number?.trim()) mist.push('klantnummer (relatiecode SnelStart)');
+  if (!(o.invoice_email_address || o.email_address)?.trim()) mist.push('e-mailadres voor facturen');
+  if (o.vat_reverse_charge && !o.vat_number?.trim()) mist.push('btw-nummer (nodig bij btw verlegd)');
+  if (!o.post_office_box_number?.trim() && !(o.street?.trim() && o.city?.trim())) mist.push('adres');
+  return mist;
+}
+
+/** Lijkt deze opdrachtgever op een die er al is? (zelfde naam, KvK-nummer of klantnummer) */
+const kaal = (x: string | null | undefined) => (x ?? '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '')
+  .replace(/^(vve|stichting)|(bv|nv|vof)$/g, '');
+export function mogelijkeDubbelen(o: Pick<OpdrachtgeverVol, 'id' | 'company_name' | 'company_registration_number' | 'customer_number'>,
+  lijst: OpdrachtgeverVol[]): { o: OpdrachtgeverVol; waarom: string }[] {
+  const naam = kaal(o.company_name), kvk = (o.company_registration_number ?? '').replace(/\D/g, ''), nr = (o.customer_number ?? '').trim().toLowerCase();
+  const uit: { o: OpdrachtgeverVol; waarom: string }[] = [];
+  for (const x of lijst) {
+    if (x.id === o.id) continue;
+    const waarom = kvk.length >= 8 && x.company_registration_number?.replace(/\D/g, '') === kvk ? 'zelfde KvK-nummer'
+      : nr && x.customer_number?.trim().toLowerCase() === nr ? 'zelfde klantnummer'
+      : naam.length >= 3 && kaal(x.company_name) === naam ? 'zelfde naam' : null;
+    if (waarom) uit.push({ o: x, waarom });
+  }
+  return uit.slice(0, 5);
+}
+
+// ---------------- Opdrachtgevers per gebouw (migratie 0035) ----------------
+// Het gebouw is leidend: per gebouw meerdere opdrachtgevers met een rol, één betaalt standaard.
+// Overzetten zet een einddatum op de oude (historie blijft) en koppelt de nieuwe; bij een nieuwe
+// eigenaar wordt de klantpagina-link vernieuwd.
+export type GebouwRol = 'owner' | 'manager' | 'vve' | 'tenant';
+export const rolNamen: Record<GebouwRol, string> = { owner: 'Eigenaar', manager: 'Beheerder', vve: 'VvE', tenant: 'Huurder / gebruiker' };
+export type GebouwPartij = {
+  id: string; party_id: string; naam: string; rol: GebouwRol; betaalt: boolean; van: string; tot: string | null;
+  email: string | null; telefoon: string | null;
+};
+export type PartijGebouw = { id: string; building_id: string; rol: GebouwRol; betaalt: boolean; van: string; tot: string | null };
+export const GEBOUW_PARTIJEN_NIET_KLAAR = 'Opdrachtgevers per gebouw staan nog niet klaar in Supabase. Plak eerst de SQL van stap 0035.';
+async function gpRpc<T>(naam: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.rpc(naam, args);
+  if (error) {
+    const m = error.message;
+    if (/does not exist|not find|schema cache|could not find/i.test(m)) throw new Error(GEBOUW_PARTIJEN_NIET_KLAAR);
+    if (/insufficient privileges/.test(m)) throw new Error('Alleen kantoor (eigenaar, beheerder of planner) kan dit.');
+    if (/failed to fetch|network/i.test(m)) throw new Error('Geen verbinding met de server. Controleer je internet.');
+    throw new Error(m);
+  }
+  return data as T;
+}
+export const haalGebouwPartijen = (t: string, gebouwId: string) =>
+  gpRpc<GebouwPartij[]>('building_parties', { p_tenant_id: t, p_building_id: gebouwId });
+export const haalGebouwenVanPartij = (t: string, partyId: string) =>
+  gpRpc<PartijGebouw[]>('party_buildings', { p_tenant_id: t, p_party_id: partyId });
+export const partijKoppelen = (t: string, gebouwId: string, partyId: string, rol: GebouwRol, betaalt: boolean) =>
+  gpRpc<string>('set_building_party', { p_tenant_id: t, p_building_id: gebouwId, p_party_id: partyId, p_role: rol, p_billing: betaalt });
+export const partijOntkoppelen = (t: string, id: string) => gpRpc<void>('end_building_party', { p_tenant_id: t, p_id: id });
+export const partijOverzetten = (t: string, gebouwId: string, rol: GebouwRol, partyId: string, betaalt?: boolean) =>
+  gpRpc<{ id: string; link_ingetrokken: boolean; nieuwe_link: string | null }>('transfer_building_party',
+    { p_tenant_id: t, p_building_id: gebouwId, p_role: rol, p_party_id: partyId, p_billing: betaalt ?? null });
+/** Standaard betaler van een gebouw, voor een nieuwe werkbon. Geen SQL 0035 of geen betaler: null. */
+export async function standaardBetaler(t: string, gebouwId: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc('building_billing_party', { p_tenant_id: t, p_building_id: gebouwId });
+  return error ? null : (data as string | null);
 }
