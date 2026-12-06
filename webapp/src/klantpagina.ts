@@ -7,6 +7,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase, foutInHetNederlands } from './supabase';
 import type { DakDeel } from './gegevens';
+import { verklein } from './details/media';
 
 // Altijd zonder inlog, ook als op dit apparaat iemand van kantoor is ingelogd (dan zou de database
 // denken dat kantoor de aanvraag doet).
@@ -110,6 +111,31 @@ export async function stuurOpdrachtbonnen(meldingId: string, bestanden: File[]):
     if (error) mislukt.push(f.name);
   }
   return mislukt;
+}
+
+// Foto's van de schade bij een lekmelding (eigen pand en ander pand). Zelfde privé map als de
+// opdrachtbon, maar met "foto-" voor de naam, zodat kantoor en monteur ze als foto's zien.
+// De foto wordt op de telefoon verkleind (max 1600 px, JPEG). Samen met opdrachtbonnen max 5 bestanden.
+export const MAX_FOTOS = 5;
+export const isSchadeFoto = (pad: string) => /^foto-/.test(pad.split('/').pop() ?? '');
+export async function stuurSchadeFotos(meldingId: string, fotos: File[]): Promise<number> {
+  let mislukt = 0;
+  for (const [i, f] of fotos.slice(0, MAX_FOTOS).entries()) {
+    let blob: Blob = f, soort = f.type || 'image/jpeg', ext = 'jpg';
+    try { blob = (await verklein(f, 1600, 0.8)).blob; soort = 'image/jpeg'; }
+    catch { ext = soort === 'image/png' ? 'png' : soort === 'image/heic' ? 'heic' : soort === 'image/webp' ? 'webp' : 'jpg'; }
+    const { error } = await zonderInlog.storage.from('klant-uploads')
+      .upload(`${meldingId}/foto-${i + 1}.${ext}`, blob, { contentType: soort, upsert: false });
+    if (error) mislukt++;
+  }
+  return mislukt;
+}
+// Kantoor/monteur: tijdelijke links (10 minuten) voor foto's van de klant.
+export async function klantUploadLinks(paden: string[]): Promise<Record<string, string>> {
+  if (!paden.length) return {};
+  const { data, error } = await supabase.storage.from('klant-uploads').createSignedUrls(paden, 600);
+  if (error) return {};
+  return Object.fromEntries((data ?? []).filter(d => d.signedUrl && d.path).map(d => [d.path!, d.signedUrl as string]));
 }
 
 // ---------------- Kantoor ----------------

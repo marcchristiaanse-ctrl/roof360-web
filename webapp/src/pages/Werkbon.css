@@ -138,3 +138,7 @@
 .r360-wb-voorbeeld { width: 100%; padding: 4px 0; }
 .r360-wb-voorbeeld summary { color: #0a7fb0; font-weight: 600; font-size: 14px; cursor: pointer; }
 .r360-inklap__label { font-size: 15px !important; }
+
+/* Foto's van de schade die de klant meestuurde (aanvraag en werkbon) */
+.r360-klantfotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; margin: 6px 0 2px; }
+.r360-klantfotos img, .r360-klantfotos__leeg { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: var(--ion-color-light, #eef2f6); display: block; }
