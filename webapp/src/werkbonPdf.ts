@@ -253,7 +253,7 @@ async function tekenBon(doc: JsPdf, g: WerkbonPdfGegevens) {
         doc.setFont('helvetica', vet ? 'bold' : 'normal'); doc.setFontSize(vet ? 11 : 9.5); doc.setTextColor(...(vet ? NAVY : [30, 35, 45] as [number, number, number]));
         doc.text(k, L + 135, y, { align: 'right' }); doc.text(w, L + B, y, { align: 'right' }); y += vet ? 6 : 5;
       };
-      tot('Subtotaal', euro(p.subtotal)); tot(`Btw ${getal(p.vat_pct)}%`, euro(p.vat)); tot('Totaal', euro(p.total), true);
+      tot('Subtotaal', euro(p.subtotal)); tot(p.vat_reverse_charge ? 'Btw verlegd' : `Btw ${getal(p.vat_pct)}%`, euro(p.vat)); tot('Totaal', euro(p.total), true);
       if (p.missing_prices > 0) { doc.setFont('helvetica', 'italic'); doc.setFontSize(8); doc.setTextColor(...GRIJS); doc.text('Regels zonder prijs (—) zijn nog niet meegerekend.', L + B, y, { align: 'right' }); y += 5; }
     }
   }

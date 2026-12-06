@@ -12,11 +12,12 @@ export type Boekhouding = {
 export type VoorstelRegel = { soort: string; grootboek: string | null; omschrijving: string; aantal: number; eenheid: string | null; prijs: number | null; bedrag: number | null };
 export type Factuurvoorstel = {
   pakket: string; werkbon: { id: string; nummer: string; titel: string; afgerond: string | null };
-  klant: { id: string; naam: string; klantnummer: string | null; factuur_email: string | null } | null;
+  klant: { id: string; naam: string; klantnummer: string | null; factuur_email: string | null; btw_nummer?: string | null } | null;
   referentie: string | null; factuurdatum: string; vervaldatum: string; omschrijving: string;
   uitleg?: string | null; // korte uitleg voor de klant, alleen als die op de factuur aan staat (migratie 0030)
   regels: VoorstelRegel[]; subtotaal: number; btw_pct: number; btw: number; totaal: number;
   klaar: boolean; ontbreekt: string[];
+  betaaltermijn?: number; btw_verlegd?: boolean; btw_tekst?: string | null;  // migratie 0034
 };
 
 export const BOEKHOUDING_NIET_KLAAR = 'Dit staat nog niet klaar in Supabase. Plak eerst de SQL van stap 0029 (SnelStart voorbereiden).';
@@ -63,11 +64,11 @@ const datumNl = (iso: string) => { const [j, m, d] = iso.slice(0, 10).split('-')
  *  precies wat onze server naar SnelStart stuurt. */
 export function snelstartCsv(lijst: Factuurvoorstel[]): string {
   const kop = ['Werkbon', 'Klantnummer (relatiecode)', 'Klant', 'Factuur-e-mail', 'Factuurdatum', 'Vervaldatum', 'Omschrijving factuur',
-    'Referentie', 'Uitleg voor klant', 'Grootboek', 'Soort', 'Omschrijving regel', 'Aantal', 'Eenheid', 'Prijs ex btw', 'Bedrag ex btw', 'Btw %'];
+    'Referentie', 'Uitleg voor klant', 'Grootboek', 'Soort', 'Omschrijving regel', 'Aantal', 'Eenheid', 'Prijs ex btw', 'Bedrag ex btw', 'Btw %', 'Btw verlegd', 'Btw-nummer klant'];
   const rijen = lijst.flatMap(v => v.regels.map(r => [
     v.werkbon.nummer, v.klant?.klantnummer ?? '', v.klant?.naam ?? '', v.klant?.factuur_email ?? '', datumNl(v.factuurdatum), datumNl(v.vervaldatum),
     v.omschrijving, v.referentie ?? '', v.uitleg ?? '', r.grootboek ?? '', soortNamenFactuur[r.soort] ?? r.soort, r.omschrijving, nl(r.aantal), r.eenheid ?? '',
-    nl(r.prijs), nl(r.bedrag), nl(v.btw_pct),
+    nl(r.prijs), nl(r.bedrag), nl(v.btw_pct), v.btw_verlegd ? 'ja' : 'nee', v.klant?.btw_nummer ?? '',
   ]));
   return '﻿' + [kop, ...rijen].map(r => r.map(x => veld(String(x))).join(';')).join('\r\n');
 }

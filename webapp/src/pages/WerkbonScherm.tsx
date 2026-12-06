@@ -714,7 +714,7 @@ function PrijsBlok({ t, werkbonId, sleutel, kort }: { t: string; werkbonId: stri
             <IonLabel>Subtotaal{!open ? ' (tik voor de regels)' : ''}</IonLabel>
             <IonNote slot="end">{euro(Number(prijs.subtotal))}</IonNote>
           </IonItem>
-          <IonItem><IonLabel>Btw {getal(Number(prijs.vat_pct))}%</IonLabel><IonNote slot="end">{euro(Number(prijs.vat))}</IonNote></IonItem>
+          <IonItem><IonLabel>{prijs.vat_reverse_charge ? 'Btw verlegd (opdrachtgever)' : `Btw ${getal(Number(prijs.vat_pct))}%`}</IonLabel><IonNote slot="end">{euro(Number(prijs.vat))}</IonNote></IonItem>
           <IonItem lines="none"><IonLabel><strong>Totaal</strong></IonLabel><IonNote slot="end"><strong>{euro(Number(prijs.total))}</strong></IonNote></IonItem>
           {prijs.missing_prices > 0 && (
             <IonItem lines="none"><IonText color="warning" className="r360-small ion-text-wrap">

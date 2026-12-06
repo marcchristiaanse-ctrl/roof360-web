@@ -198,10 +198,11 @@ export type Opdrachtgever = {
   id: string; company_name: string; customer_number: string; street: string; house_number: string;
   house_number_addition: string; postal_code: string; city: string; email_address: string;
   invoice_email_address: string; phone_number: string;
+  reference_required?: boolean; notes?: string; vat_reverse_charge?: boolean;  // migratie 0034
 };
 export const haalOpdrachtgevers = (tenantId: string) =>
   lees<Opdrachtgever[]>(supabase.from('parties')
-    .select('id, company_name, customer_number, street, house_number, house_number_addition, postal_code, city, email_address, invoice_email_address, phone_number')
+    .select('*')  // ook velden van 0034 als die er zijn
     .eq('tenant_id', tenantId).is('deleted_at', null).eq('is_archived', false).order('company_name').limit(2000));
 export async function opdrachtgeverBewaren(tenantId: string, o: Partial<Opdrachtgever> & { company_name: string }) {
   try { return await bewaar<Opdrachtgever>(tenantId, 'parties', { id: o.id ?? nieuweId(), ...o }); }
@@ -542,7 +543,7 @@ export function urenTussen(begin: string, eind: string): number | null {
   return Math.round(((b - a + 1440) % 1440) / 60 * 100) / 100;
 }
 export type PrijsRegel = { id: string | null; line_type: RegelSoort | 'callout'; description: string; quantity: number; unit: string | null; block?: Blok | null; unit_price: number | null; amount: number | null };
-export type Prijs = { lines: PrijsRegel[]; subtotal: number; vat_pct: number; vat: number; total: number; missing_prices: number };
+export type Prijs = { lines: PrijsRegel[]; subtotal: number; vat_pct: number; vat: number; total: number; missing_prices: number; vat_reverse_charge?: boolean };
 export const PRIJZEN_NIET_KLAAR = 'Prijzen staan nog niet klaar in Supabase. Plak eerst de SQL van de prijzen-stap.';
 async function prijsRpc<T>(naam: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.rpc(naam, args);
