@@ -19,7 +19,7 @@ import {
   euro, magPrijzenZien, werkbonPrijs, type Prijs, blokNamen, urenTussen,
   haalReisInstellingen, type ReisInstellingen, haalTelefoon, werkbonBericht, werkbonFotoToelichting,
   haalVeelgebruikt, werkbonFotoFase, werkbonFotoVervangen, faseNamen, lokaleFotos, type FotoFase,
-  werkbonVerwijderen, regelWijzigen, regelPrijsZetten, werkbonAftekenen, aftekeningWeg,
+  werkbonVerwijderen, meldingBewaren, regelWijzigen, regelPrijsZetten, werkbonAftekenen, aftekeningWeg,
 } from '../werkbon';
 import { metCache } from '../offline';
 import { OpdrachtbonBlok } from './KlantKantoor';
@@ -70,7 +70,8 @@ export default function WerkbonScherm() {
   useEffect(() => { if (t) laad(); }, [id, t]);
   // Kantoorblok vanzelf open als er nog geen monteur is (of hij heeft geweigerd).
   useEffect(() => {
-    if (bon) setKantoorOpen(!bon.assigned_user_id || bon.assignment_status === 'declined');
+    if (bon) setKantoorOpen(!bon.assigned_user_id || bon.assignment_status === 'declined'
+      || (bon.assigned_user_id === sessie?.user.id && bon.assignment_status === 'pending'));
   }, [bon?.id]);
 
   // Voor de onderdelen: geeft de fout door, zodat ze hem zelf kunnen tonen.
@@ -229,13 +230,7 @@ export default function WerkbonScherm() {
                   </IonLabel>
                 </IonItem>
                 {melding?.description && <IonItem lines="none"><IonText className="r360-small ion-text-wrap">{melding.description}</IonText></IonItem>}
-                {(melding?.contact_name || melding?.contact_phone) && (
-                  <IonItem lines="none">
-                    <IonLabel className="r360-small">Contact: {melding.contact_name}
-                      {melding.contact_phone && <> · <a href={`tel:${melding.contact_phone}`}>{melding.contact_phone}</a></>}
-                    </IonLabel>
-                  </IonItem>
-                )}
+                {melding && t && <Contact t={t} melding={melding} kantoor={kantoor} gewijzigd={setMelding} />}
                 {melding && !klaar && whatsappNummer(melding.contact_phone) && (
                   <IonItem lines="none">
                     <IonButton size="small" fill="outline" target="_blank" rel="noopener"
@@ -1010,5 +1005,42 @@ function StatusStappen({ bon, kies }: { bon: Werkbon; kies: (s: WerkbonStatus) =
         </button>
       ))}
     </div>
+  );
+}
+
+// Contactpersoon van de melding. Kantoor kan naam en telefoon aanpassen (bijv. een verkeerd nummer).
+function Contact({ t, melding, kantoor, gewijzigd }: { t: string; melding: MeldingT; kantoor: boolean; gewijzigd: (m: MeldingT) => void }) {
+  const [bewerk, setBewerk] = useState(false);
+  const [naam, setNaam] = useState(melding.contact_name ?? '');
+  const [tel, setTel] = useState(melding.contact_phone ?? '');
+  const [bezig, setBezig] = useState(false);
+  const [fout, setFout] = useState<string | null>(null);
+  useEffect(() => { if (bewerk) { setNaam(melding.contact_name ?? ''); setTel(melding.contact_phone ?? ''); setFout(null); } }, [bewerk]);
+  async function bewaren() {
+    setBezig(true); setFout(null);
+    try { gewijzigd(await meldingBewaren(t, melding, { contact_name: naam.trim() || null, contact_phone: tel.trim() || null })); setBewerk(false); }
+    catch (x) { setFout((x as Error).message); }
+    finally { setBezig(false); }
+  }
+  if (bewerk) return <>
+    <div className="r360-wb-rij">
+      <IonItem><IonInput label="Contactpersoon" labelPlacement="stacked" value={naam} maxlength={120} onIonInput={e => setNaam(String(e.detail.value ?? ''))} /></IonItem>
+      <IonItem><IonInput label="Telefoon" labelPlacement="stacked" type="tel" inputmode="tel" value={tel} maxlength={30} onIonInput={e => setTel(String(e.detail.value ?? ''))} /></IonItem>
+    </div>
+    {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
+    <IonItem lines="none">
+      <IonButton slot="start" size="small" disabled={bezig} onClick={bewaren}>{bezig ? <IonSpinner name="crescent" /> : 'Bewaren'}</IonButton>
+      <IonButton slot="end" size="small" fill="clear" onClick={() => setBewerk(false)}>Annuleren</IonButton>
+    </IonItem>
+  </>;
+  if (!melding.contact_name && !melding.contact_phone && !kantoor) return null;
+  return (
+    <IonItem lines="none">
+      <IonLabel className="r360-small ion-text-wrap">
+        {melding.contact_name || melding.contact_phone ? <>Contact: {melding.contact_name}
+          {melding.contact_phone && <> · <a href={`tel:${melding.contact_phone}`}>{melding.contact_phone}</a></>}</> : 'Nog geen contactpersoon.'}
+      </IonLabel>
+      {kantoor && <IonButton slot="end" size="small" fill="clear" onClick={() => setBewerk(true)}>Aanpassen</IonButton>}
+    </IonItem>
   );
 }
