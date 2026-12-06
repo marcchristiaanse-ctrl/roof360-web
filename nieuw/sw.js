@@ -64,7 +64,9 @@ self.addEventListener('push', e => {
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const doel = new URL(e.notification.data?.url || '', self.registration.scope).href;
+  // ?van=melding: de app opent dan deze pagina en niet het startscherm (zie main.tsx).
+  const u = new URL(e.notification.data?.url || '', self.registration.scope); u.searchParams.set('van', 'melding');
+  const doel = u.href;
   e.waitUntil((async () => {
     const vensters = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const v of vensters) {
