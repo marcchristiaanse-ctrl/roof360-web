@@ -5,10 +5,9 @@ import { IonContent, IonPage } from '@ionic/react';
 import { useHistory } from 'react-router-dom';
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { HomeTile } from '../components/HomeTile';
-import { HomeCard } from '../components/HomeCard';
 import {
-  IconBuilding, IconBuildings, IconCalculator, IconCalendarClock, IconCamera, IconClipboardCheck,
-  IconFolder, IconLock, IconPersonCircle, IconPlusSquare, IconResume, IconRuler, IconWrench,
+  IconBuilding, IconBuildings, IconCalculator, IconClipboardCheck,
+  IconFolder, IconLock, IconPersonCircle, IconPlusSquare, IconRuler, IconWrench,
 } from '../components/icons';
 import { locale, t } from '../taal';
 import {
@@ -29,9 +28,7 @@ const SERVICE = ['owner', 'admin', 'planner', 'inspector', 'service', 'worker'];
 const onderdeelRollen: Record<OnderdeelCode, string[]> = { measure: OPNAME, service: SERVICE, maintenance: KANTOOR, quote: KANTOOR };
 const mag = (rollen: string[] | undefined, rol: string | undefined) => !rol || !rollen || rollen.includes(rol);
 
-// Voorbeeld zolang er nog geen inlog en gegevens zijn. Later komt dit uit Supabase.
-const laatsteWerk = { titel: 'Voorbeeldstraat 1 · DV-01', regel: t('home.resume.exampleLine') };
-const agendaVandaag = t('home.agenda.empty');
+// Snelle foto's, agenda en 'verder waar je was' (voorbeeldgegevens) zijn verborgen tot ze echt gebouwd zijn (testfase 6-12).
 
 export const onderdeelIcoon: Record<OnderdeelCode, ReactNode> = {
   measure: <IconRuler />, service: <IconWrench />, maintenance: <IconClipboardCheck />, quote: <IconCalculator />,
@@ -41,7 +38,6 @@ const opnameTegels = [
   { title: t('home.tile.newProject.title'), subtitle: t('home.tile.newProject.subtitle'), icon: <IconPlusSquare />, href: '/nieuw-project', rollen: OPNAME },
   { title: t('home.tile.projects.title'), subtitle: t('home.tile.projects.subtitle'), icon: <IconFolder />, href: '/projecten', rollen: OPNAME },
   { title: t('home.tile.buildings.title'), subtitle: t('home.tile.buildings.subtitle'), icon: <IconBuilding />, href: '/gebouwen', rollen: OPNAME },
-  { title: t('home.tile.quickPhotos.title'), subtitle: t('home.tile.quickPhotos.subtitle'), icon: <IconCamera />, href: '/snelle-fotos', rollen: OPNAME },
 ];
 
 const serviceTegels = [
@@ -53,6 +49,7 @@ const serviceTegels = [
 
 const algemeneTegels = [
   { title: t('home.tile.clients.title'), subtitle: t('home.tile.clients.subtitle'), icon: <IconBuildings />, href: '/opdrachtgevers', rollen: KANTOOR },
+  { title: 'Meldingen', subtitle: 'Problemen en ideeën van gebruikers', icon: <IconClipboardCheck />, href: '/meldingen-gebruikers', rollen: BEHEER },
   { title: t('home.tile.team.title'), subtitle: t('home.tile.team.subtitle'), icon: <IconPersonCircle />, href: '/medewerkers', rollen: BEHEER },
   { title: t('home.tile.account.title'), subtitle: t('home.tile.account.subtitle'), icon: <IconPersonCircle />, href: '/account' },
 ];
@@ -143,9 +140,6 @@ export default function Home() {
           </section>
 
           {gekozen === 'measure' && zichtbaar('measure') && <>
-            <HomeCard icon={<IconResume />} caption={t('home.resume.caption')}
-              title={laatsteWerk.titel} lines={[laatsteWerk.regel]} href="/projecten" />
-            <HomeCard icon={<IconCalendarClock />} title={t('home.agenda.title')} lines={[agendaVandaag]} href="/agenda" />
             <nav className="r360-home__grid" aria-label={t('module.measure.name')}>
               {tegels(opnameTegels).map(({ rollen: _, ...x }) => <HomeTile key={x.href} {...x} />)}
             </nav>
