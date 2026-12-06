@@ -14,7 +14,7 @@ export type PdfTekening = { delen: DakDeel[]; lekken: { x: number; y: number; da
 export type PdfFoto = { url: string; toelichting: string; fase?: FotoFase | null };
 export type WerkbonPdfGegevens = {
   bon: Werkbon; melding: Melding | null; adres: string; bedrijf: string; monteur: string | null;
-  regels: Regel[]; prijs: Prijs | null; fotos: PdfFoto[]; opdrachtgever?: Opdrachtgever | null;
+  regels: Regel[]; prijs: Prijs | null; fotos: PdfFoto[]; opdrachtgever?: Opdrachtgever | null; besteller?: string | null;
   tekening?: PdfTekening | null;
   klantLink?: string | null;   // klantpagina van dit pand (zonder inloggen)
   handtekening?: string | null; // link naar de handtekening van de klant (migratie 0028)
@@ -119,6 +119,7 @@ async function tekenBon(doc: JsPdf, g: WerkbonPdfGegevens) {
   // Gegevens in twee kolommen
   const gegevens: [string, string][] = [
     ...(g.opdrachtgever ? [['Opdrachtgever', [g.opdrachtgever.company_name, ...opdrachtgeverAdres(g.opdrachtgever)].join('\n')] as [string, string]] : []),
+    ...(g.besteller ? [['Besteld door', g.besteller] as [string, string]] : []),
     ...(g.bon.client_reference ? [['Uw referentie', g.bon.client_reference] as [string, string]] : []),
     ['Adres', g.adres], ['Onderwerp', g.bon.title],
     ...(g.melding ? [['Melding', `${g.melding.number} van ${datumLang(g.melding.reported_at)}`] as [string, string]] : []),
