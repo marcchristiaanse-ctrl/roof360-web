@@ -47,7 +47,7 @@ export async function links(paden: string[]): Promise<Record<string, string>> {
 }
 
 // Foto verkleinen tot JPEG (de stand uit de camera wordt meegenomen).
-async function verklein(bestand: Blob, maxZijde: number, kwaliteit: number): Promise<{ blob: Blob; b: number; h: number }> {
+export async function verklein(bestand: Blob, maxZijde: number, kwaliteit: number): Promise<{ blob: Blob; b: number; h: number }> {
   const beeld = await createImageBitmap(bestand, { imageOrientation: 'from-image' } as ImageBitmapOptions);
   const s = Math.min(1, maxZijde / Math.max(beeld.width, beeld.height));
   const b = Math.max(1, Math.round(beeld.width * s)), h = Math.max(1, Math.round(beeld.height * s));

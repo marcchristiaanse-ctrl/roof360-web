@@ -6,12 +6,25 @@ import { useHistory } from 'react-router-dom';
 import { pandVoorAanvraag } from '../aanvraagPand';
 import {
   aanvraagNamen, haalAanvragen, opdrachtbonLink, opdrachtbonnenVanAanvraag, redenNamen, haalContract, haalKlantLink, klantLinkAdres, trekKlantLinkIn, zetAanvraagStatus, zetContract,
-  type Aanvraag, type Contract, type KlantLink, mailKoppelen } from '../klantpagina';
+  type Aanvraag, type Contract, type KlantLink, mailKoppelen, isSchadeFoto, klantUploadLinks } from '../klantpagina';
 import { opdrachtbonnenVanWerkbon } from '../werkbon';
 import { haalBonTekening, maakBonTekening } from '../bonTekening';
 import { datum } from '../taal';
 
 const fout = (x: unknown) => (x as Error).message;
+
+/** Foto's van de schade die de klant bij een lekmelding meestuurde (klein, tik = groot openen). */
+export function KlantFotos({ paden }: { paden: string[] }) {
+  const [links, setLinks] = useState<Record<string, string>>({});
+  const sleutel = paden.join('|');
+  useEffect(() => { klantUploadLinks(paden).then(setLinks).catch(() => setLinks({})); }, [sleutel]);
+  if (!paden.length) return null;
+  return <div className="r360-klantfotos">
+    {paden.map((p, i) => links[p]
+      ? <a key={p} href={links[p]} target="_blank" rel="noreferrer"><img src={links[p]} alt={`Foto ${i + 1} van de klant`} loading="lazy" /></a>
+      : <span key={p} className="r360-klantfotos__leeg" />)}
+  </div>;
+}
 
 /** In "Naar de klant" (kantoor, ingeklapt): de klantpagina-link van dit pand en het onderhoudscontract.
  *  Versturen gaat via de knoppen van "Naar de klant"; hier alleen beheren. */
@@ -161,10 +174,14 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
           {' · '}<a href="#" onClick={e => { e.preventDefault();
             if (window.confirm(`Mail "${m.onderwerp ?? ''}" los maken van deze melding? Hij komt dan weer los bij Aanvragen.`)) koppel(m.id, null); }}>los maken</a>
         </IonLabel></IonItem>)}
-        {(a.order_via || (a.order_files?.length ?? 0) > 0) && <IonItem lines="none"><IonLabel className="ion-text-wrap r360-small">
+        {(a.order_files ?? []).some(b => isSchadeFoto(b.pad)) && <IonItem lines="none"><IonLabel className="ion-text-wrap r360-small">
+          Foto's van de klant:
+          <KlantFotos paden={a.order_files!.filter(b => isSchadeFoto(b.pad)).map(b => b.pad)} />
+        </IonLabel></IonItem>}
+        {(a.order_via || bonnenVan(a).length > 0) && <IonItem lines="none"><IonLabel className="ion-text-wrap r360-small">
           {a.kind === 'mail' ? 'Bijlage' : 'Opdracht'}{a.reference ? <> (kenmerk <strong>{a.reference}</strong>)</> : null}:{' '}
-          {(a.order_files?.length ?? 0) > 0
-            ? a.order_files!.map((b, i) => <span key={b.pad}>{i > 0 ? ', ' : ''}<a href="#" onClick={e => { e.preventDefault(); openBon(b.pad); }}>📄 {b.naam.replace(/^\d+-/, '')}</a></span>)
+          {bonnenVan(a).length > 0
+            ? bonnenVan(a).map((b, i) => <span key={b.pad}>{i > 0 ? ', ' : ''}<a href="#" onClick={e => { e.preventDefault(); openBon(b.pad); }}>📄 {b.naam.replace(/^\d+-/, '')}</a></span>)
             : a.order_via === 'mail' ? <strong>{(a.mails?.length ?? 0) > 0 ? 'per mail ontvangen (zonder bijlage)' : 'klant stuurt de opdracht per mail (nog niet ontvangen)'}</strong>
             : <strong>opdrachtbon ontbreekt (upload mislukt)</strong>}
         </IonLabel></IonItem>}
@@ -208,6 +225,8 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
   </>;
 }
 
+const bonnenVan = (a: Aanvraag) => (a.order_files ?? []).filter(b => !isSchadeFoto(b.pad));
+
 /** Op de werkbon (kantoor): de opdrachtbon die de klant bij de aanvraag meestuurde. */
 export function OpdrachtbonBlok({ t, aanvraagId, werkbonId }: { t: string; aanvraagId: string; werkbonId?: string }) {
   const [bonnen, setBonnen] = useState<{ pad: string; naam: string }[]>([]);
@@ -221,18 +240,23 @@ export function OpdrachtbonBlok({ t, aanvraagId, werkbonId }: { t: string; aanvr
       .then(b => setBonnen(b.map(x => ({ ...x, naam: x.naam.replace(/^\d+-/, '') })))).catch(() => setBonnen([]));
   }, [t, aanvraagId, werkbonId]);
   if (!bonnen.length) return null;
+  const fotos = bonnen.filter(b => isSchadeFoto(b.pad)), papier = bonnen.filter(b => !isSchadeFoto(b.pad));
   async function open(pad: string) {
     const w = window.open('', '_blank');
     try { const url = await opdrachtbonLink(pad); if (w) w.location.href = url; else window.location.href = url; }
     catch (x) { w?.close(); setF(fout(x)); }
   }
   return <>
-    <div className="r360-section">Opdrachtbon van de klant</div>
-    <IonList inset>
-      {bonnen.map(b => <IonItem key={b.pad} button detail={false} onClick={() => open(b.pad)}>
+    {fotos.length > 0 && <>
+      <div className="r360-section">Foto's van de klant</div>
+      <IonList inset><IonItem lines="none"><IonLabel><KlantFotos paden={fotos.map(b => b.pad)} /></IonLabel></IonItem></IonList>
+    </>}
+    {papier.length > 0 && <div className="r360-section">Opdrachtbon van de klant</div>}
+    {(papier.length > 0 || f) && <IonList inset>
+      {papier.map(b => <IonItem key={b.pad} button detail={false} onClick={() => open(b.pad)}>
         <IonLabel className="ion-text-wrap">📄 {b.naam}</IonLabel><IonNote slot="end">Openen</IonNote>
       </IonItem>)}
       {f && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{f}</IonText></IonItem>}
-    </IonList>
+    </IonList>}
   </>;
 }

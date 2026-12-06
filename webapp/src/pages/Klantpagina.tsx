@@ -8,7 +8,7 @@ import { haalPanden, volledigAdres, zoekAdressen, type BagAdres } from '../bag';
 import { tekeningUitPand } from '../bagTekening';
 import { herkenDak } from '../dakherkenning';
 import type { DakDeel } from '../gegevens';
-import { aanvraagNamen, bonProbleem, haalKlantPand, kenmerk, klantFotoLinks, MAX_BONNEN, stuurAanvraag, stuurOpdrachtbonnen, type AanvraagSoort, type KlantHistorie, type KlantPand } from '../klantpagina';
+import { aanvraagNamen, bonProbleem, haalKlantPand, kenmerk, klantFotoLinks, MAX_BONNEN, MAX_FOTOS, stuurAanvraag, stuurOpdrachtbonnen, stuurSchadeFotos, type AanvraagSoort, type KlantHistorie, type KlantPand } from '../klantpagina';
 import './Klantpagina.css';
 
 const dag = (iso: string) => new Date(iso).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -23,7 +23,7 @@ function statusVoorKlant(h: KlantHistorie): { tekst: string; soort: 'klaar' | 'b
 
 // Na versturen: bedankt, en bij "per mail" het adres en wat er in het onderwerp moet.
 type Bedankt = { tekst: string; mail?: { adres: string | null; onderwerp: string; reden?: string } };
-type Verstuurd = { id: string; opdracht: 'bon' | 'mail' | null; mislukt: string[]; adres: string };
+type Verstuurd = { id: string; opdracht: 'bon' | 'mail' | null; mislukt: string[]; fotosMislukt: number; adres: string };
 
 type Keuze = { soort: AanvraagSoort; anderPand?: { adres: string; bag_pand?: string | null; lat?: number | null; lon?: number | null }; delen?: DakDeel[] };
 
@@ -184,7 +184,7 @@ export default function Klantpagina() {
             if (v.opdracht === 'mail') setVerstuurd({ tekst, mail: { adres: pand.opdracht_email ?? null, onderwerp } });
             else if (v.mislukt.length) setVerstuurd({ tekst, mail: { adres: pand.opdracht_email ?? null, onderwerp,
               reden: `Let op: de opdrachtbon (${v.mislukt.join(', ')}) kon niet worden meegestuurd.` } });
-            else setVerstuurd({ tekst });
+            else setVerstuurd({ tekst: v.fotosMislukt ? `${tekst} Let op: ${v.fotosMislukt === 1 ? 'één foto kon' : `${v.fotosMislukt} foto's konden`} niet worden meegestuurd.` : tekst });
             inhoud.current?.scrollToTop(300);  // bedankt (en bij "per mail" het adres) staat bovenaan
           }} />}
       </IonContent>
@@ -301,8 +301,22 @@ function Formulier({ code, keuze, pand, sluit, klaar }: { code: string; keuze: K
     const nieuw = [...bonnen, ...Array.from(lijst ?? [])];
     const fout = nieuw.map(bonProbleem).find(Boolean);
     if (fout) { setF(fout); return; }
-    if (nieuw.length > MAX_BONNEN) { setF(`Maximaal ${MAX_BONNEN} bestanden.`); return; }
+    if (nieuw.length + fotos.length > MAX_BONNEN) { setF(`Maximaal ${MAX_BONNEN} bestanden samen (opdrachtbon en foto's).`); return; }
     setBonnen(nieuw); setOpdracht('bon'); setF(null);
+  }
+  // Lekkage: foto's van de schade (los van de opdrachtbon). Samen met opdrachtbonnen max 5 bestanden.
+  const [fotos, setFotos] = useState<File[]>([]);
+  const voorbeelden = useMemo(() => fotos.map(x => URL.createObjectURL(x)), [fotos]);
+  useEffect(() => () => voorbeelden.forEach(u => URL.revokeObjectURL(u)), [voorbeelden]);
+  const ruimte = MAX_FOTOS - (opdrachtNodig && opdracht === 'bon' ? bonnen.length : 0);
+  function kiesFotos(lijst: FileList | null) {
+    const nieuw = Array.from(lijst ?? []);
+    if (nieuw.some(x => !x.type.startsWith('image/'))) { setF('Kies alleen foto\'s.'); return; }
+    if (nieuw.some(x => x.size > 25 * 1024 * 1024)) { setF('Een foto is te groot (max 25 MB).'); return; }
+    const samen = [...fotos, ...nieuw];
+    if (samen.length > ruimte) setF(`Maximaal ${MAX_FOTOS} bestanden samen${opdrachtNodig && bonnen.length ? ' (met de opdrachtbon erbij)' : ''}.`);
+    else setF(null);
+    setFotos(samen.slice(0, Math.max(0, ruimte)));
   }
   const vraag = lek ? 'Wat ziet u? (bijvoorbeeld water in de hal, een vochtplek op het plafond)'
     : klus ? 'Wat moet er gerepareerd of gedaan worden?'
@@ -320,7 +334,8 @@ function Formulier({ code, keuze, pand, sluit, klaar }: { code: string; keuze: K
       const via = opdrachtNodig ? opdracht : null;
       const id = await stuurAanvraag(code, { soort: keuze.soort, bericht, naam, telefoon, email, anderPand: keuze.anderPand ?? null, plek, opdracht: via });
       const mislukt = via === 'bon' ? await stuurOpdrachtbonnen(id, bonnen) : [];
-      klaar({ id, opdracht: via, mislukt, adres: keuze.anderPand?.adres ?? [pand.adres.straat, pand.adres.plaats].filter(Boolean).join(', ') });
+      const fotosMislukt = lek && fotos.length ? await stuurSchadeFotos(id, fotos.slice(0, ruimte)) : 0;
+      klaar({ id, opdracht: via, mislukt, fotosMislukt, adres: keuze.anderPand?.adres ?? [pand.adres.straat, pand.adres.plaats].filter(Boolean).join(', ') });
     }
     catch (x) { setF((x as Error).message); }
     finally { setBezig(false); }
@@ -360,7 +375,7 @@ function Formulier({ code, keuze, pand, sluit, klaar }: { code: string; keuze: K
                 <span>📄 {b.name}</span>
                 <button type="button" className="r360-klant__link" onClick={() => setBonnen(bonnen.filter((_, j) => j !== i))}>Weghalen</button>
               </div>)}
-              {bonnen.length < MAX_BONNEN && <label className="r360-klant__kies-bestand">
+              {bonnen.length + fotos.length < MAX_BONNEN && <label className="r360-klant__kies-bestand">
                 {bonnen.length ? 'Nog een bestand toevoegen' : 'Bestand kiezen of foto maken'}
                 <input type="file" accept="application/pdf,image/jpeg,image/png,image/heic,image/webp" multiple hidden
                   onChange={e => { kiesBonnen(e.target.files); e.target.value = ''; }} />
@@ -377,6 +392,19 @@ function Formulier({ code, keuze, pand, sluit, klaar }: { code: string; keuze: K
         </>}
         <label className="r360-klant__label" htmlFor="f-bericht">{vraag}{klus ? ' *' : ''}</label>
         <textarea id="f-bericht" className="r360-klant__invoer" rows={3} maxLength={2000} value={bericht} onChange={e => setBericht(e.target.value)} />
+        {lek && <>
+          <p className="r360-klant__label">Foto's van de schade <span className="r360-klant__klein">(mag, hoeft niet)</span></p>
+          {fotos.length > 0 && <div className="r360-klant__fotos r360-klant__fotos--klein">
+            {fotos.map((x, i) => <div key={i} className="r360-klant__foto">
+              <img src={voorbeelden[i]} alt={`Foto ${i + 1}`} />
+              <button type="button" className="r360-klant__link" onClick={() => { setFotos(fotos.filter((_, j) => j !== i)); setF(null); }}>Weghalen</button>
+            </div>)}
+          </div>}
+          {fotos.length < ruimte && <label className="r360-klant__kies-bestand">
+            📷 {fotos.length ? 'Nog een foto toevoegen' : 'Foto maken of kiezen'}
+            <input type="file" accept="image/*" multiple hidden onChange={e => { kiesFotos(e.target.files); e.target.value = ''; }} />
+          </label>}
+        </>}
         <label className="r360-klant__label" htmlFor="f-naam">Uw naam</label>
         <input id="f-naam" className="r360-klant__invoer" autoComplete="name" value={naam} onChange={e => setNaam(e.target.value)} />
         <label className="r360-klant__label" htmlFor="f-tel">Telefoon</label>
@@ -384,7 +412,7 @@ function Formulier({ code, keuze, pand, sluit, klaar }: { code: string; keuze: K
         <label className="r360-klant__label" htmlFor="f-mail">E-mail</label>
         <input id="f-mail" className="r360-klant__invoer" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} />
         {f && <p className="r360-klant__fout">{f}</p>}
-        <button type="button" className="r360-klant__verstuur" disabled={bezig} onClick={stuur}>{bezig ? (opdracht === 'bon' && opdrachtNodig ? 'Versturen en opdrachtbon uploaden…' : 'Versturen…') : 'Versturen'}</button>
+        <button type="button" className="r360-klant__verstuur" disabled={bezig} onClick={stuur}>{bezig ? ((opdracht === 'bon' && opdrachtNodig) || fotos.length ? 'Versturen en bestanden uploaden…' : 'Versturen…') : 'Versturen'}</button>
       </div>
     </div>
   );
