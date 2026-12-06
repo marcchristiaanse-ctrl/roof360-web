@@ -6,7 +6,7 @@ import {
 } from '@ionic/react';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { foutInHetNederlands, supabase, type Lidmaatschap } from '../supabase';
+import { foutInHetNederlands, supabase, wachtwoordHerstelBezig, wachtwoordHerstelKlaar, type Lidmaatschap } from '../supabase';
 import { pushUitzetten } from '../pushmeldingen';
 import { Meldingen } from './Meldingen';
 import { mijnUitnodigingen, rolNamen, uitnodigingAccepteren, type MijnUitnodiging } from '../medewerkers';
@@ -19,11 +19,15 @@ export default function Account() {
   const [lidmaatschappen, setLidmaatschappen] = useState<Lidmaatschap[]>([]);
   const [bezig, setBezig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
+  const [herstel, setHerstel] = useState(wachtwoordHerstelBezig());
 
   // Luisteren of je in- of uitlogt (ook bij opnieuw openen van de app).
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSessie(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_gebeurtenis, nieuweSessie) => setSessie(nieuweSessie));
+    const { data } = supabase.auth.onAuthStateChange((gebeurtenis, nieuweSessie) => {
+      setSessie(nieuweSessie);
+      if (gebeurtenis === 'PASSWORD_RECOVERY') setHerstel(true);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -59,6 +63,7 @@ export default function Account() {
       </IonHeader>
       <IonContent fullscreen className="r360-form">
         <div className="r360-form__body">
+          {sessie && herstel && <NieuwWachtwoord klaar={() => { wachtwoordHerstelKlaar(); setHerstel(false); }} />}
           {sessie ? (
             <>
               <div className="r360-section">{t('account.loggedInAs')}</div>
@@ -108,7 +113,46 @@ export default function Account() {
   );
 }
 
+// Na de link uit de mail "Wachtwoord vergeten": nieuw wachtwoord kiezen.
+function NieuwWachtwoord({ klaar }: { klaar: () => void }) {
+  const [w1, setW1] = useState('');
+  const [w2, setW2] = useState('');
+  const [bezig, setBezig] = useState(false);
+  const [fout, setFout] = useState<string | null>(null);
+  const [gelukt, setGelukt] = useState(false);
+  async function bewaar(e: FormEvent) {
+    e.preventDefault();
+    if (w1.length < 8) { setFout('Kies een wachtwoord van minstens 8 tekens.'); return; }
+    if (w1 !== w2) { setFout('De twee wachtwoorden zijn niet hetzelfde.'); return; }
+    setBezig(true); setFout(null);
+    const { error } = await supabase.auth.updateUser({ password: w1 });
+    setBezig(false);
+    if (error) setFout(/different from the old|same password/i.test(error.message) ? 'Kies een ander wachtwoord dan je oude.' : foutInHetNederlands(error));
+    else setGelukt(true);
+  }
+  if (gelukt) return <>
+    <div className="r360-section">Nieuw wachtwoord</div>
+    <IonList inset><IonItem lines="none"><IonLabel className="ion-text-wrap">Je nieuwe wachtwoord is bewaard. Je bent ingelogd.</IonLabel></IonItem></IonList>
+    <div className="r360-form__actions"><IonButton expand="block" onClick={klaar}>Verder</IonButton></div>
+  </>;
+  return (
+    <form onSubmit={bewaar}>
+      <div className="r360-section">Kies een nieuw wachtwoord</div>
+      <IonList inset>
+        <IonItem><IonInput type="password" autocomplete="new-password" placeholder="Nieuw wachtwoord (minstens 8 tekens)" value={w1} onIonInput={e => setW1(String(e.detail.value ?? ''))} /></IonItem>
+        <IonItem><IonInput type="password" autocomplete="new-password" placeholder="Nog een keer hetzelfde wachtwoord" value={w2} onIonInput={e => setW2(String(e.detail.value ?? ''))} /></IonItem>
+        {fout && <IonItem><IonText color="danger" className="r360-small">{fout}</IonText></IonItem>}
+      </IonList>
+      <div className="r360-form__actions">
+        <IonButton type="submit" expand="block" disabled={!w1 || !w2 || bezig}>{bezig ? <IonSpinner name="crescent" /> : 'Wachtwoord bewaren'}</IonButton>
+        <IonButton expand="block" fill="clear" onClick={klaar}>Niet nu</IonButton>
+      </div>
+    </form>
+  );
+}
+
 function Inloggen() {
+  const [vergeten, setVergeten] = useState<'vraag' | 'verstuurd' | null>(null);
   const [nieuw, setNieuw] = useState(false);
   const [klaar, setKlaar] = useState(false);
   const [email, setEmail] = useState('');
@@ -116,6 +160,17 @@ function Inloggen() {
   const [wachtwoord, setWachtwoord] = useState('');
   const [bezig, setBezig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
+
+  async function stuurHerstel(e: FormEvent) {
+    e.preventDefault();
+    const adres = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adres)) { setFout('Vul je e-mailadres in.'); return; }
+    setFout(null); setBezig(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(adres, { redirectTo: `${window.location.origin}${import.meta.env.BASE_URL}account` });
+    setBezig(false);
+    if (error) setFout(foutInHetNederlands(error));
+    else setVergeten('verstuurd');
+  }
 
   async function inloggen(e: FormEvent) {
     e.preventDefault();
@@ -137,6 +192,35 @@ function Inloggen() {
     if (error) setFout(foutInHetNederlands(error));
   }
 
+  if (vergeten === 'verstuurd') return (
+    <>
+      <div className="r360-section">Wachtwoord vergeten</div>
+      <IonList inset><IonItem lines="none"><IonLabel className="ion-text-wrap">
+        Als er een account is met {email.trim().toLowerCase()}, krijg je binnen een paar minuten een mail. Klik op de link in die mail
+        en kies een nieuw wachtwoord. Geen mail? Kijk ook bij ongewenste mail.
+      </IonLabel></IonItem></IonList>
+      <div className="r360-form__actions">
+        <IonButton expand="block" fill="outline" onClick={() => { setVergeten(null); setWachtwoord(''); }}>Naar inloggen</IonButton>
+      </div>
+    </>
+  );
+  if (vergeten === 'vraag') return (
+    <form onSubmit={stuurHerstel}>
+      <div className="r360-section">Wachtwoord vergeten</div>
+      <IonList inset>
+        <IonItem>
+          <IonInput type="email" inputmode="email" autocomplete="username" autocapitalize="off"
+            placeholder={t('account.email')} value={email} onIonInput={e => setEmail(String(e.detail.value ?? ''))} />
+        </IonItem>
+        {fout && <IonItem><IonText color="danger" className="r360-small">{fout}</IonText></IonItem>}
+      </IonList>
+      <div className="r360-form__actions">
+        <IonButton type="submit" expand="block" disabled={!email || bezig}>{bezig ? <IonSpinner name="crescent" /> : 'Stuur mij een link'}</IonButton>
+        <IonButton expand="block" fill="clear" onClick={() => { setVergeten(null); setFout(null); }}>Terug naar inloggen</IonButton>
+      </div>
+      <p className="r360-uitleg">Je krijgt een mail met een link. Daarmee kies je een nieuw wachtwoord.</p>
+    </form>
+  );
   if (klaar) return (
     <>
       <div className="r360-section">Account aangemaakt</div>
@@ -171,6 +255,7 @@ function Inloggen() {
         <IonButton type="submit" expand="block" disabled={!email || !wachtwoord || bezig}>
           {bezig ? <IonSpinner name="crescent" /> : nieuw ? 'Account aanmaken' : t('account.login')}
         </IonButton>
+        {!nieuw && <IonButton expand="block" fill="clear" size="small" onClick={() => { setVergeten('vraag'); setFout(null); }}>Wachtwoord vergeten?</IonButton>}
         <IonButton expand="block" fill="clear" onClick={() => { setNieuw(!nieuw); setFout(null); }}>
           {nieuw ? 'Ik heb al een account' : 'Nog geen account? Account aanmaken'}
         </IonButton>

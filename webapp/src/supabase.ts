@@ -15,6 +15,14 @@ export const SUPABASE_ANON_KEY =
 // (zie offline.ts) in plaats van eerst 7 seconden te wachten.
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { db: { retry: false } });
 
+// Wachtwoord vergeten: de link uit de mail komt terug met type=recovery. Dat onthouden we even, zodat
+// het accountscherm meteen om een nieuw wachtwoord vraagt (ook als Supabase de link al verwerkt heeft).
+const HERSTEL = 'roof360:wachtwoord-herstel';
+try { if (/type=recovery/.test(window.location.hash)) sessionStorage.setItem(HERSTEL, '1'); } catch { /* geen opslag */ }
+supabase.auth.onAuthStateChange(g => { if (g === 'PASSWORD_RECOVERY') { try { sessionStorage.setItem(HERSTEL, '1'); } catch { /* */ } } });
+export const wachtwoordHerstelBezig = () => { try { return sessionStorage.getItem(HERSTEL) === '1'; } catch { return false; } };
+export const wachtwoordHerstelKlaar = () => { try { sessionStorage.removeItem(HERSTEL); } catch { /* */ } };
+
 // Lidmaatschap, zoals de iOS-app het ophaalt met de functie my_memberships.
 export type Lidmaatschap = {
   membership_id: string;

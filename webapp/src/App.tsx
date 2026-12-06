@@ -28,6 +28,7 @@ import Tarieven from './pages/Tarieven';
 import Medewerkers from './pages/Medewerkers';
 import Klantpagina from './pages/Klantpagina';
 import Opdrachtgevers, { OpdrachtgeverScherm } from './pages/Opdrachtgevers';
+import MeldingenGebruikers, { MeldKnop } from './pages/Melden';
 import { t } from './taal';
 
 // Altijd iPhone-stijl, ook op Android en Windows, zodat het overal hetzelfde voelt.
@@ -64,6 +65,7 @@ export default function App() {
           <Route exact path="/klant/:code" component={Klantpagina} />
           <Route exact path="/opdrachtgevers" component={Opdrachtgevers} />
           <Route exact path="/opdrachtgevers/:id" component={OpdrachtgeverScherm} />
+          <Route exact path="/meldingen-gebruikers" component={MeldingenGebruikers} />
           <Route exact path="/gebouwen" component={Gebouwen} />
           <Route exact path="/gebouwen/:id" component={Gebouw} />
           <Route exact path="/gebouwen/:id/aanpassen" component={TekeningBewerken} />
@@ -80,6 +82,7 @@ export default function App() {
             <Route key={s.pad} exact path={s.pad} render={() => <Binnenkort titel={s.titel} />} />
           ))}
         </IonRouterOutlet>
+        <MeldKnop />
       </Router>
     </IonApp>
   );

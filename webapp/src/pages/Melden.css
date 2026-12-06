@@ -1,0 +1,29 @@
+/* Knop "Melden": klein lipje rechts op het scherm, zodat hij nergens een knop afdekt. */
+.r360-meldknop {
+  position: fixed; right: 0; bottom: 28%; z-index: 30;
+  writing-mode: vertical-rl; transform: rotate(180deg);
+  padding: 12px 6px; border: 0; border-radius: 0 10px 10px 0;
+  background: rgba(10, 26, 46, 0.78); color: #fff;
+  font: 600 12px var(--r360-font); letter-spacing: 0.04em;
+  box-shadow: 0 2px 8px var(--r360-shadow);
+}
+.r360-meldknop:active { background: var(--r360-navy); }
+@media print { .r360-meldknop { display: none; } }
+
+.r360-meld__soort { margin: 16px 16px 0; width: auto; }
+.r360-meld__fout { margin: 0 20px; }
+.r360-meld__kop { margin: 18px 20px 6px; font-size: 13px; font-weight: 600; text-transform: uppercase; color: var(--r360-secondary); }
+.r360-meld__kaart {
+  margin: 8px 16px; padding: 12px 14px; border-radius: 12px; background: #fff;
+  border: 1px solid var(--r360-card-border); box-shadow: 0 1px 4px var(--r360-shadow);
+}
+.r360-meld__kaart.is-af { opacity: 0.65; }
+.r360-meld__regel1 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.r360-meld__label { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.r360-meld__label--problem { background: #FFE5E2; color: #B3261E; }
+.r360-meld__label--idea { background: #E2F6FF; color: #00658A; }
+.r360-meld__wie { font-size: 13px; color: var(--r360-secondary); }
+.r360-meld__tekst { margin: 8px 0; white-space: pre-wrap; font-size: 15px; color: var(--r360-navy); }
+.r360-meld__foto { max-width: 100%; max-height: 260px; border-radius: 8px; display: block; margin: 6px 0; }
+.r360-meld__pagina, .r360-meld__info { margin: 4px 0; font-size: 12px; color: var(--r360-secondary); word-break: break-all; }
+.r360-meld__knoppen { display: flex; gap: 6px; margin-top: 6px; }
