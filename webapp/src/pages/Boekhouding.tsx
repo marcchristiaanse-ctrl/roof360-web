@@ -47,7 +47,7 @@ export function BoekhoudingBlok({ t }: { t: string }) {
             onIonInput={e => { setMelding(null); setB({ ...b, payment_days: Number(String(e.detail.value ?? '').replace(/\D/g, '')) || 0 }); }} />
         </IonItem>
         <IonItem lines="none">
-          <IonLabel className="r360-small ion-text-wrap">Korte uitleg voor de klant (oorzaak, wat er gedaan is, uren en materiaal). Dit is de standaard; per werkbon kun je het anders zetten.</IonLabel>
+          <IonLabel className="r360-small ion-text-wrap">Korte uitleg voor de klant (oorzaak, oplossing en eventuele vervolgactie). Dit is de standaard; per werkbon kun je het anders zetten.</IonLabel>
         </IonItem>
         <IonItem>
           <IonToggle checked={b.note_on_mail ?? true} onIonChange={e => { setMelding(null); setB({ ...b, note_on_mail: e.detail.checked }); }}>Uitleg in de mail en PDF</IonToggle>

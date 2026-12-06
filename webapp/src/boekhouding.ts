@@ -39,7 +39,7 @@ export const boekhoudingBewaren = (t: string, b: Partial<Boekhouding>) => rpc<vo
 export const haalFactuurvoorstel = (t: string, werkbonId: string) => rpc<Factuurvoorstel>('invoice_proposal', { p_tenant_id: t, p_work_order_id: werkbonId });
 
 // Korte uitleg voor de klant (migratie 0030). De database maakt hem zelf uit de werkbon
-// (oorzaak, wat er gedaan is, uren, reistijd, materiaal); kantoor kan hem aanpassen.
+// (oorzaak, oplossing en eventuele vervolgactie); kantoor kan hem aanpassen.
 // Twee schakelaars: in de mail/PDF en op de factuur. null = standaard van het bedrijf.
 export type Uitleg = {
   tekst: string | null; automatisch: string | null; eigen: boolean;

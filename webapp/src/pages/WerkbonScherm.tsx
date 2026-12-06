@@ -225,7 +225,7 @@ export default function WerkbonScherm() {
                 </div>
               )}
               {t && kantoor && <UitlegKlant t={t} bon={bon} adres={gebouw ? gebouwTitel(gebouw) : ''}
-                verversSleutel={`${regels.length}|${regels.reduce((s, r) => s + Number(r.quantity), 0)}|${bon.cause ?? ''}|${bon.findings ?? ''}|${bon.solution ?? ''}|${bon.work_performed ?? ''}`}
+                verversSleutel={`${bon.cause ?? ''}|${bon.findings ?? ''}|${bon.solution ?? ''}|${bon.work_performed ?? ''}|${bon.follow_up_needed ? 1 : 0}|${bon.follow_up_note ?? ''}`}
                 contact={{ naam: melding?.contact_name, telefoon: melding?.contact_phone }} />}
               {t && <Klantversie t={t} bon={bon} melding={melding} adres={gebouw ? gebouwTitel(gebouw) : ''}
                 bedrijf={bedrijf?.tenant_name ?? ''} regels={regels} kantoor={kantoor} />}
