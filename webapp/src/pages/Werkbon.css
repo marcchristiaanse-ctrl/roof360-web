@@ -108,3 +108,33 @@
 .r360-wb-treffer { color: var(--ion-color-medium, #6b7280); font-style: italic; white-space: normal; }
 .r360-wb-bericht { white-space: pre-wrap; font-family: inherit; font-size: 14px; margin: 6px 0; line-height: 1.45; }
 .r360-wb-deelknoppen { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 8px; }
+/* Inklappen (kantoorblok, afgeronde bon) */
+.r360-inklap {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: calc(100% - 32px); max-width: 640px;
+  margin: 18px 16px 0; padding: 12px 16px; border: 0; border-radius: 12px; background: #fff; color: inherit; text-align: left; font: inherit; cursor: pointer;
+}
+.r360-inklap__tekst { display: flex; flex-direction: column; min-width: 0; }
+.r360-inklap__titel { font-weight: 700; color: var(--r360-navy); font-size: 15px; }
+.r360-inklap__kort { font-size: 13px; color: rgba(60, 60, 67, 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r360-inklap__pijl { font-size: 22px; color: #9aa6b5; transform: rotate(90deg); transition: transform .15s; flex: none; }
+.r360-inklap.is-open .r360-inklap__pijl, .r360-inklap__pijl.is-open { transform: rotate(-90deg); }
+.r360-inklap__label { color: #0a7fb0; font-weight: 600; }
+/* Status als stappen */
+.r360-stappen { display: flex; gap: 4px; width: 100%; padding: 6px 0; align-items: center; flex-wrap: wrap; }
+.r360-stap {
+  flex: 1; min-width: 64px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px;
+  border: 0; background: none; color: #6b7280; font: inherit; font-size: 12px; cursor: pointer; border-radius: 10px;
+}
+.r360-stap__bol {
+  width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px;
+  background: #eef2f7; color: #6b7280; border: 1.5px solid #d5dce5;
+}
+.r360-stap.is-gedaan .r360-stap__bol { background: rgba(22, 163, 74, 0.12); color: #15803d; border-color: transparent; }
+.r360-stap.is-nu { color: var(--r360-navy); font-weight: 700; }
+.r360-stap.is-nu .r360-stap__bol { background: var(--r360-navy); color: #fff; border-color: var(--r360-navy); }
+.r360-wb-samenvatting span { display: block; margin-top: 4px; }
+.r360-wb-tekenvlak { position: relative; }
+.r360-wb-tekenvlak__hint { position: absolute; inset: 0 16px 8px; display: grid; place-items: center; color: #9aa6b5; font-size: 14px; pointer-events: none; }
+.r360-wb-voorbeeld { width: 100%; padding: 4px 0; }
+.r360-wb-voorbeeld summary { color: #0a7fb0; font-weight: 600; font-size: 14px; cursor: pointer; }
+.r360-inklap__label { font-size: 15px !important; }

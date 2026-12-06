@@ -160,8 +160,10 @@ export const planTekst = (b: Pick<Werkbon, 'planned_start' | 'planned_end'>) => 
   return `${dag} ${tijd(s)}${b.planned_end ? `-${tijd(new Date(b.planned_end))}` : ''}`;
 };
 
-export function KantoorGegevens({ t, bon, kantoor, bewaar }: {
+export function KantoorGegevens({ t, bon, kantoor, bewaar, kort }: {
   t: string; bon: Werkbon; kantoor: boolean; bewaar: (v: Partial<Werkbon>) => Promise<void>;
+  /** Geeft de naam van de opdrachtgever door, voor de samenvatting van het ingeklapte kantoorblok. */
+  kort?: (naam: string | null) => void;
 }) {
   const [lijst, setLijst] = useState<Opdrachtgever[] | null>(null);
   const [kiezen, setKiezen] = useState(false);
@@ -177,6 +179,7 @@ export function KantoorGegevens({ t, bon, kantoor, bewaar }: {
   useEffect(() => { metCache(`opdrachtgevers:${t}`, () => haalOpdrachtgevers(t)).then(setLijst).catch(() => setLijst([])); }, [t]);
 
   const gekozen = lijst?.find(o => o.id === bon.client_party_id) ?? null;
+  useEffect(() => { kort?.(gekozen?.company_name ?? null); }, [gekozen?.company_name]);
   const treffers = useMemo(() => {
     const z = zoek.trim().toLowerCase();
     return (lijst ?? []).filter(o => !z || [o.company_name, o.city, o.customer_number].some(x => x?.toLowerCase().includes(z))).slice(0, 25);
@@ -215,7 +218,7 @@ export function KantoorGegevens({ t, bon, kantoor, bewaar }: {
   }
 
   return <>
-    <div className="r360-section">Opdrachtgever en planning (kantoor)</div>
+    <div className="r360-section">Opdrachtgever en planning</div>
     <IonList inset>
       {!kiezen ? (
         <IonItem button detail onClick={() => setKiezen(true)}>
@@ -270,17 +273,6 @@ export function KantoorGegevens({ t, bon, kantoor, bewaar }: {
           onIonChange={x => { const v = String(x.detail.value ?? ''); setTot(v); bewaarPlanning(dag, van, v); }} /></IonItem>
       </div>
       {dag && <IonItem lines="none"><IonButton size="small" fill="clear" color="medium" onClick={() => { setDag(''); setVan(''); setTot(''); doe({ planned_start: null, planned_end: null }); }}>Planning weghalen</IonButton></IonItem>}
-      {(bon.status === 'completed' || bon.status === 'invoiced') && (
-        <IonItem lines="none">
-          <IonLabel className="ion-text-wrap r360-small">
-            {bon.status === 'invoiced' ? `Gefactureerd${bon.invoiced_at ? ` op ${datum(bon.invoiced_at, { day: 'numeric', month: 'long' })}` : ''}.` : 'Afgerond, nog niet gefactureerd.'}
-          </IonLabel>
-          <IonButton slot="end" size="small" fill={bon.status === 'invoiced' ? 'clear' : 'solid'}
-            onClick={() => doe({ status: bon.status === 'invoiced' ? 'completed' : 'invoiced' })}>
-            {bon.status === 'invoiced' ? 'Terugzetten' : 'Gefactureerd'}
-          </IonButton>
-        </IonItem>
-      )}
       <Fout tekst={f} />
     </IonList>
   </>;
@@ -309,7 +301,7 @@ export function Vervolg({ t, bon, melding }: { t: string; bon: Werkbon; melding:
   }
   if (!vorige && volgende.length === 0 && !bon.follow_up_needed) return null;
   return (
-    <IonList inset>
+    <>
       {vorige && <IonItem routerLink={`/werkbonnen/${vorige.id}`} detail>
         <IonLabel className="ion-text-wrap"><p>Vervolg op</p><h3>{vorige.number} {vorige.title}</h3></IonLabel>
       </IonItem>}
@@ -321,11 +313,30 @@ export function Vervolg({ t, bon, melding }: { t: string; bon: Werkbon; melding:
       ))}
       {bon.follow_up_needed && volgende.length === 0 && (
         <IonItem lines="none">
-          <IonLabel className="ion-text-wrap r360-small">Maak meteen een nieuwe werkbon voor het vervolg, op hetzelfde adres en met dezelfde contactpersoon.</IonLabel>
-          <IonButton slot="end" disabled={bezig} onClick={maak}>{bezig ? <IonSpinner name="crescent" /> : 'Vervolgbon maken'}</IonButton>
+          <IonButton slot="end" size="small" fill="outline" disabled={bezig} onClick={maak}>{bezig ? <IonSpinner name="crescent" /> : 'Vervolgbon maken'}</IonButton>
         </IonItem>
       )}
       <Fout tekst={f} />
-    </IonList>
+    </>
   );
+}
+
+// ---------------------------------------------------------------------
+// Inklappen: een kop met een korte samenvatting; tik om te openen.
+// Met 'altijd' blijft de inhoud bestaan als hij dicht is (alleen verborgen), zodat
+// de onderdelen hun samenvatting kunnen blijven doorgeven.
+// ---------------------------------------------------------------------
+export function Inklap({ titel, samenvatting, open, zet, altijd, children }: {
+  titel: string; samenvatting?: React.ReactNode; open: boolean; zet: (v: boolean) => void; altijd?: boolean; children: React.ReactNode;
+}) {
+  return <>
+    <button type="button" className={`r360-inklap${open ? ' is-open' : ''}`} aria-expanded={open} onClick={() => zet(!open)}>
+      <span className="r360-inklap__tekst">
+        <span className="r360-inklap__titel">{titel}</span>
+        {!open && samenvatting && <span className="r360-inklap__kort">{samenvatting}</span>}
+      </span>
+      <span className="r360-inklap__pijl" aria-hidden>›</span>
+    </button>
+    {altijd ? <div hidden={!open}>{children}</div> : open && children}
+  </>;
 }

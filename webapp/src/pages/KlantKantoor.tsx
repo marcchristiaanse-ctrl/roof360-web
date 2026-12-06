@@ -7,17 +7,17 @@ import { pandVoorAanvraag } from '../aanvraagPand';
 import {
   aanvraagNamen, haalAanvragen, opdrachtbonLink, opdrachtbonnenVanAanvraag, redenNamen, haalContract, haalKlantLink, klantLinkAdres, trekKlantLinkIn, zetAanvraagStatus, zetContract,
   type Aanvraag, type Contract, type KlantLink, mailKoppelen } from '../klantpagina';
-import { opdrachtbonnenVanWerkbon, whatsappLink, whatsappNummer } from '../werkbon';
+import { opdrachtbonnenVanWerkbon } from '../werkbon';
 import { haalBonTekening, maakBonTekening } from '../bonTekening';
 import { datum } from '../taal';
 
 const fout = (x: unknown) => (x as Error).message;
 
-/** Op de werkbon (kantoor): klantpagina-link van dit pand en het onderhoudscontract. */
-export function KlantpaginaBlok({ t, gebouwId, adres, bedrijf, contact, ligging }: {
-  t: string; gebouwId: string; adres: string; bedrijf: string;
+/** In "Naar de klant" (kantoor, ingeklapt): de klantpagina-link van dit pand en het onderhoudscontract.
+ *  Versturen gaat via de knoppen van "Naar de klant"; hier alleen beheren. */
+export function KlantpaginaInstellingen({ t, gebouwId, ligging, sleutel }: {
+  t: string; gebouwId: string; sleutel?: string;
   ligging?: { latitude?: number | null; longitude?: number | null } | null;
-  contact: { naam?: string | null; telefoon?: string | null; email?: string | null };
 }) {
   const [link, setLink] = useState<KlantLink | null | undefined>(undefined);
   const [contract, setContract] = useState<Contract | null>(null);
@@ -27,43 +27,34 @@ export function KlantpaginaBlok({ t, gebouwId, adres, bedrijf, contact, ligging 
 
   useEffect(() => {
     haalKlantLink(t, gebouwId, false).then(setLink).catch(x => { setLink(null); setF(fout(x)); });
-    haalContract(t, gebouwId).then(setContract).catch(() => setContract(null));
-  }, [t, gebouwId]);
+  }, [t, gebouwId, sleutel]);
+  useEffect(() => { haalContract(t, gebouwId).then(setContract).catch(() => setContract(null)); }, [t, gebouwId]);
 
   async function doe(actie: () => Promise<void>) {
     setBezig(true); setF(null);
     try { await actie(); } catch (x) { setF(fout(x)); } finally { setBezig(false); }
   }
   const adresLink = link ? klantLinkAdres(link.token) : '';
-  const tekst = `Beste ${contact.naam || 'klant'}, via deze link ziet u uw dak${adres ? ` (${adres})` : ''}, wat wij hebben gedaan, en kunt u eenvoudig iets aanvragen: ${adresLink}\n\nMet vriendelijke groet,\n${bedrijf}`;
-  const wa = whatsappNummer(contact.telefoon ?? null);
 
   return <>
-    <div className="r360-section">Klantpagina</div>
-    <IonList inset>
-      <IonItem lines="none">
-        <IonLabel className="ion-text-wrap r360-small">
-          De klant ziet zonder inloggen zijn dak, de lekplekken en wat er gedaan is, en kan iets aanvragen. Geen prijzen, geen namen van monteurs.
-          De link staat ook in de werkbon-PDF.
-        </IonLabel>
-      </IonItem>
       {link === undefined ? <IonItem lines="none"><IonSpinner name="crescent" /></IonItem>
         : !link ? (
           <IonItem lines="none">
-            <IonButton slot="start" size="small" disabled={bezig}
+            <IonLabel className="ion-text-wrap r360-small">Dit pand heeft nog geen klantpagina.</IonLabel>
+            <IonButton slot="end" size="small" disabled={bezig}
               onClick={() => doe(async () => {
                 // Eerst zorgen dat het dak een tekening heeft (dakherkenning, anders BAG), dan pas de link.
                 if (!(await haalBonTekening(t, gebouwId).catch(() => null))) {
                   await maakBonTekening(t, { id: gebouwId, ...ligging }, true).catch(() => null);
                 }
-                setLink(await haalKlantLink(t, gebouwId, true, contact));
+                setLink(await haalKlantLink(t, gebouwId, true));
               })}>{bezig ? 'Dak tekenen…' : 'Link maken'}</IonButton>
           </IonItem>
         ) : <>
           <IonItem lines="none">
             <IonLabel className="ion-text-wrap r360-small">
-              {link.open_count === 0 ? 'Nog niet geopend door de klant.'
-                : `${link.open_count}× geopend, laatst op ${datum(link.last_opened_at!, { day: 'numeric', month: 'short' })}.`}
+              {link.open_count === 0 ? 'Klantpagina nog niet geopend door de klant.'
+                : `Klantpagina ${link.open_count}× geopend, laatst op ${datum(link.last_opened_at!, { day: 'numeric', month: 'short' })}.`}
             </IonLabel>
           </IonItem>
           <IonItem lines="none" className="r360-wb-knoppen">
@@ -72,9 +63,6 @@ export function KlantpaginaBlok({ t, gebouwId, adres, bedrijf, contact, ligging 
               catch { window.prompt('Kopieer de link', adresLink); }
             }}>{gekopieerd ? 'Gekopieerd' : 'Kopieer link'}</IonButton>
             <IonButton size="small" fill="outline" href={adresLink} target="_blank" rel="noopener">Bekijken</IonButton>
-            {wa && <IonButton size="small" fill="outline" href={whatsappLink(wa, tekst)} target="_blank" rel="noopener">WhatsApp</IonButton>}
-            {contact.email && <IonButton size="small" fill="outline"
-              href={`mailto:${contact.email}?subject=${encodeURIComponent(`Uw dak${adres ? `: ${adres}` : ''}`)}&body=${encodeURIComponent(tekst)}`}>Mail</IonButton>}
             <IonButton size="small" fill="clear" color="danger" disabled={bezig}
               onClick={() => { if (window.confirm('Link intrekken? De klant kan de pagina dan niet meer openen. Je kunt daarna een nieuwe maken.')) doe(async () => { await trekKlantLinkIn(t, gebouwId); setLink(null); }); }}>
               Intrekken
@@ -96,7 +84,6 @@ export function KlantpaginaBlok({ t, gebouwId, adres, bedrijf, contact, ligging 
         </IonItem>}
       </>}
       {f && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{f}</IonText></IonItem>}
-    </IonList>
   </>;
 }
 

@@ -18,19 +18,14 @@ import {
   werkbonToewijzen, type Medewerker, ontvangstBericht, whatsappLink, whatsappNummer,
   euro, magPrijzenZien, werkbonPrijs, type Prijs, blokNamen, urenTussen,
   haalReisInstellingen, type ReisInstellingen, haalTelefoon, werkbonBericht, werkbonFotoToelichting,
-  haalVeelgebruikt, werkbonFotoFase, werkbonFotoVervangen, faseNamen, lokaleFotos, haalOpdrachtgevers, type FotoFase,
+  haalVeelgebruikt, werkbonFotoFase, werkbonFotoVervangen, faseNamen, lokaleFotos, type FotoFase,
   werkbonVerwijderen, regelWijzigen, regelPrijsZetten, werkbonAftekenen, aftekeningWeg,
 } from '../werkbon';
-import { deelOfBewaar, maakWerkbonPdf } from '../werkbonPdf';
 import { metCache } from '../offline';
-import { KlantpaginaBlok, OpdrachtbonBlok } from './KlantKantoor';
-import { haalKlantLink, klantLinkAdres } from '../klantpagina';
-import { pdfTekening } from '../bonTekening';
-import { UitlegKlant } from './UitlegKlant';
-import { DelenOpdrachtgever } from './DelenOpdrachtgever';
-import { haalUitleg, uitlegBericht } from '../boekhouding';
+import { OpdrachtbonBlok } from './KlantKantoor';
+import { NaarDeKlant } from './NaarDeKlant';
 import { FotoBewerken } from '../components/FotoBewerken';
-import { KantoorGegevens, Lekplekken, OfflineBalk, Vervolg } from './WerkbonDelen';
+import { Inklap, KantoorGegevens, Lekplekken, OfflineBalk, Vervolg } from './WerkbonDelen';
 import { leesGetal } from '../components/GetalInvoer';
 import { useBedrijf } from '../useBedrijf';
 import { Melding, NietIngelogd } from './Gebouwen';
@@ -54,6 +49,12 @@ export default function WerkbonScherm() {
   const [fout, setFout] = useState<string | null>(null);
   const [bewerkRegel, setBewerkRegel] = useState<string | null>(null);
   const [statusSleutel, setStatusSleutel] = useState(0);
+  const [details, setDetails] = useState(false);          // afgeronde bon: uren, foto's en oplossing open?
+  const [bevindingen, setBevindingen] = useState(false);  // extra veld Bevindingen open?
+  const [kantoorOpen, setKantoorOpen] = useState(false);
+  const [monteurNaam, setMonteurNaam] = useState<string | null>(null);
+  const [opdrachtgeverNaam, setOpdrachtgeverNaam] = useState<string | null>(null);
+  const [totaalPrijs, setTotaalPrijs] = useState<number | null>(null);
   const bonNu = useRef<Werkbon | null | undefined>(bon);
   bonNu.current = bon;
 
@@ -67,6 +68,10 @@ export default function WerkbonScherm() {
     } catch (x) { setFout((x as Error).message); setBon(null); }
   }
   useEffect(() => { if (t) laad(); }, [id, t]);
+  // Kantoorblok vanzelf open als er nog geen monteur is (of hij heeft geweigerd).
+  useEffect(() => {
+    if (bon) setKantoorOpen(!bon.assigned_user_id || bon.assignment_status === 'declined');
+  }, [bon?.id]);
 
   // Voor de onderdelen: geeft de fout door, zodat ze hem zelf kunnen tonen.
   async function bewaarOfFout(velden: Partial<Werkbon>) {
@@ -106,6 +111,98 @@ export default function WerkbonScherm() {
 
   const totaal = (s: RegelSoort) => regels.filter(r => r.line_type === s).reduce((n, r) => n + Number(r.quantity), 0);
 
+  // Status kiezen via de stappen. Terug van afgerond vraagt eerst even.
+  function kiesStatus(s: WerkbonStatus) {
+    const b = bonNu.current;
+    if (!b || s === b.status) return;
+    if (s === 'completed') { afronden(); return; }
+    if (['completed', 'invoiced'].includes(b.status) && !window.confirm('Werkbon weer openzetten?')) return;
+    bewaarVeld({ status: s, completed_at: s === 'invoiced' ? b.completed_at : null });
+  }
+
+  const klaar = !!bon && ['completed', 'invoiced', 'cancelled'].includes(bon.status);
+  const open = !!bon && !klaar;
+  // Monteur: het toewijzingsblok alleen als hij iets moet doen (accepteren of nog weigeren).
+  const toewijzingVraag = !!bon && !!sessie && bon.assigned_user_id === sessie.user.id
+    && (bon.assignment_status === 'pending' || (bon.assignment_status === 'accepted' && ['draft', 'planned'].includes(bon.status)));
+  const adres = gebouw ? gebouwTitel(gebouw) : '';
+
+  const werk = bon && t ? <>
+    <div className="r360-section">Uren, reistijd en materiaal</div>
+    <IonList inset>
+      {regels.length === 0 && <IonItem><IonLabel className="r360-small">Nog niets toegevoegd.</IonLabel></IonItem>}
+      {regels.map(r => (
+        <RegelRij key={r.id} t={t} r={r} open={bewerkRegel === r.id} openen={v => setBewerkRegel(v ? r.id : null)}
+          gewijzigd={n => setRegels(l => l.map(x => x.id === n.id ? n : x))}
+          weg={async () => {
+            if (!window.confirm(`"${r.description}" weghalen?`)) return;
+            try { await regelVerwijderen(t, r); setRegels(l => l.filter(x => x.id !== r.id)); } catch (x) { setFout((x as Error).message); }
+          }} />
+      ))}
+      {(totaal('labour') > 0 || totaal('travel') > 0) && (
+        <IonItem lines="none">
+          <IonLabel className="r360-small">
+            Totaal: {getal(totaal('labour'))} uur werk{totaal('travel') > 0 ? `, ${getal(totaal('travel'))} uur reistijd` : ''}
+          </IonLabel>
+        </IonItem>
+      )}
+    </IonList>
+    {sessie && <NieuweRegel t={t} mij={sessie.user.id} werkbonId={bon.id} volgorde={regels.reduce((m, r) => Math.max(m, r.sort_order), -1) + 1}
+      toegevoegd={r => setRegels(l => [...l, r])} />}
+
+    <WerkbonFotos t={t} werkbonId={bon.id} />
+    <Lekplekken t={t} bon={bon} bewaar={bewaarOfFout} rol={bedrijf?.role} gebouw={gebouw?.building} />
+
+    <div className="r360-section">Oplossing</div>
+    <IonList inset>
+      <Tekstveld label="Oorzaak" waarde={bon.cause} bewaar={v => bewaarVeld({ cause: v })} />
+      <Tekstveld label="Oplossing / uitgevoerd werk" waarde={bon.solution} bewaar={v => bewaarVeld({ solution: v })} />
+      {bevindingen || bon.findings
+        ? <Tekstveld label="Bevindingen (extra)" waarde={bon.findings} bewaar={v => bewaarVeld({ findings: v })} />
+        : <IonItem lines="none"><IonButton fill="clear" size="small" onClick={() => setBevindingen(true)}>+ Bevindingen toevoegen</IonButton></IonItem>}
+      <IonItem>
+        <IonLabel className="r360-small">Herstel</IonLabel>
+        <IonSegment value={bon.repair_type ?? ''} onIonChange={e => bewaarVeld({ repair_type: (e.detail.value || null) as Werkbon['repair_type'] })}>
+          <IonSegmentButton value="temporary"><IonLabel>Tijdelijk</IonLabel></IonSegmentButton>
+          <IonSegmentButton value="permanent"><IonLabel>Definitief</IonLabel></IonSegmentButton>
+        </IonSegment>
+      </IonItem>
+      <IonItem lines={bon.follow_up_needed ? 'none' : undefined}>
+        <IonToggle checked={bon.follow_up_needed} onIonChange={e => bewaarVeld({ follow_up_needed: e.detail.checked })}>Vervolg nodig</IonToggle>
+      </IonItem>
+      {bon.follow_up_needed && <Tekstveld label="Wat moet er nog gebeuren?" waarde={bon.follow_up_note} bewaar={v => bewaarVeld({ follow_up_note: v })} />}
+      <Vervolg t={t} bon={bon} melding={melding} />
+    </IonList>
+
+    <Aftekenen t={t} bon={bon} setBon={n => { setBon(n); bonNu.current = n; }} />
+  </> : null;
+
+  const naarKlant = bon && t && bon.status !== 'cancelled' ? <NaarDeKlant t={t} bon={bon} melding={melding} adres={adres}
+    bedrijf={bedrijf?.tenant_name ?? ''} regels={regels} kantoor={kantoor} ligging={gebouw?.building}
+    verversSleutel={`${bon.cause ?? ''}|${bon.findings ?? ''}|${bon.solution ?? ''}|${bon.work_performed ?? ''}|${bon.follow_up_needed ? 1 : 0}|${bon.follow_up_note ?? ''}|${bon.status}`} /> : null;
+
+  // Kantoor: monteur, opdrachtgever/planning, prijs en status onder één kop. Ingeklapt zie je het belangrijkste.
+  const kantoorBlok = bon && t && sessie ? (
+    <Inklap titel="Kantoor" open={kantoorOpen} zet={setKantoorOpen} altijd
+      samenvatting={[monteurNaam ?? 'nog geen monteur', opdrachtgeverNaam, totaalPrijs != null ? euro(totaalPrijs) : null].filter(Boolean).join(' · ')}>
+      <Toewijzing t={t} bon={bon} setBon={setBon} rol={bedrijf?.role} mij={sessie.user.id} kort={setMonteurNaam} />
+      <KantoorGegevens t={t} bon={bon} kantoor bewaar={bewaarOfFout} kort={setOpdrachtgeverNaam} />
+      <PrijsBlok t={t} werkbonId={bon.id} sleutel={regels.map(r => r.id + r.version).join()} kort={setTotaalPrijs} />
+      <div className="r360-section">Status (kantoor)</div>
+      <IonList inset>
+        <IonItem lines="none">
+          <IonSelect key={statusSleutel} label="Status" value={bon.status} interface="action-sheet" onIonChange={e => kiesStatus(e.detail.value as WerkbonStatus)}>
+            {(['draft', 'planned', 'en_route', 'on_site', 'completed', 'invoiced', 'cancelled'] as const).map(s =>
+              <IonSelectOption key={s} value={s}>{statusNamen[s]}</IonSelectOption>)}
+          </IonSelect>
+        </IonItem>
+        {bon.status !== 'invoiced' && <IonItem lines="none">
+          <IonButton fill="clear" color="danger" size="small" onClick={weggooien}>Werkbon weggooien</IonButton>
+        </IonItem>}
+      </IonList>
+    </Inklap>
+  ) : null;
+
   return (
     <IonPage>
       <IonHeader translucent>
@@ -139,7 +236,7 @@ export default function WerkbonScherm() {
                     </IonLabel>
                   </IonItem>
                 )}
-                {melding && whatsappNummer(melding.contact_phone) && (
+                {melding && !klaar && whatsappNummer(melding.contact_phone) && (
                   <IonItem lines="none">
                     <IonButton size="small" fill="outline" target="_blank" rel="noopener"
                       href={whatsappLink(whatsappNummer(melding.contact_phone)!,
@@ -148,95 +245,51 @@ export default function WerkbonScherm() {
                     </IonButton>
                   </IonItem>
                 )}
-                <IonItem>
-                  <IonSelect key={statusSleutel} label="Status" value={bon.status} interface="action-sheet" disabled={!kantoor && ['cancelled', 'invoiced'].includes(bon.status)}
-                    onIonChange={e => {
-                      const s = e.detail.value as WerkbonStatus;
-                      if (s === bon.status) return;
-                      if (s === 'completed') { afronden(); return; }
-                      bewaarVeld({ status: s, completed_at: s === 'invoiced' ? bon.completed_at : null });
-                    }}>
-                    {(['planned', 'en_route', 'on_site', 'completed',
-                      ...(kantoor || bon.status === 'invoiced' ? ['invoiced' as const] : []),
-                      ...(kantoor || bon.status === 'cancelled' ? ['cancelled' as const] : [])] as const).map(s =>
-                      <IonSelectOption key={s} value={s}>{statusNamen[s]}</IonSelectOption>)}
-                  </IonSelect>
-                </IonItem>
               </IonList>
+              {/* Wat de monteur vóór het werk nodig heeft: de opdrachtbon en de planning. */}
+              {t && melding?.intake_message_id && <OpdrachtbonBlok t={t} aanvraagId={melding.intake_message_id} werkbonId={bon.id} />}
+              {t && !kantoor && <KantoorGegevens t={t} bon={bon} kantoor={false} bewaar={bewaarOfFout} />}
+              {t && !kantoor && (toewijzingVraag || magToewijzen(bedrijf?.role)) && <Toewijzing t={t} bon={bon} setBon={setBon} rol={bedrijf?.role} mij={sessie.user.id} />}
 
-              {t && !['completed', 'invoiced', 'cancelled'].includes(bon.status) &&
-                <Klokken t={t} bon={bon} volgorde={regels.reduce((m, r) => Math.max(m, r.sort_order), -1) + 1}
+              {/* Status als stappen, met de klok erbij zolang de bon open is. */}
+              <div className="r360-section">Status</div>
+              <IonList inset>
+                <IonItem lines="none">
+                  <StatusStappen bon={bon} kies={kiesStatus} />
+                </IonItem>
+                {t && open && <Klokken t={t} bon={bon} volgorde={regels.reduce((m, r) => Math.max(m, r.sort_order), -1) + 1}
                   toegevoegd={r => setRegels(l => [...l, r])} status={s => bewaarVeld({ status: s, completed_at: null })} />}
-              {t && <Toewijzing t={t} bon={bon} setBon={setBon} rol={bedrijf?.role} mij={sessie.user.id} />}
-              {t && <KantoorGegevens t={t} bon={bon} kantoor={kantoor} bewaar={bewaarOfFout} />}
+                {klaar && <IonItem lines="none">
+                  <IonLabel className="ion-text-wrap r360-small r360-wb-samenvatting">
+                    {[bon.completed_at ? `Afgerond op ${datum(bon.completed_at, { day: 'numeric', month: 'long' })}` : null,
+                      totaal('labour') > 0 ? `${getal(totaal('labour'))} uur werk` : null,
+                      bon.signed_by_name ? `afgetekend door ${bon.signed_by_name}` : null].filter(Boolean).join(' · ')}
+                    {(bon.cause || bon.findings) && <span><b>Oorzaak:</b> {bon.cause || bon.findings}</span>}
+                    {(bon.solution || bon.work_performed) && <span><b>Oplossing:</b> {bon.solution || bon.work_performed}</span>}
+                    {bon.follow_up_needed && <span><b>Vervolg:</b> {bon.follow_up_note || 'nodig'}</span>}
+                  </IonLabel>
+                </IonItem>}
+              </IonList>
 
               {fout && <IonList inset><IonItem><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem></IonList>}
 
-              <div className="r360-section">Uren, reistijd en materiaal</div>
-              <IonList inset>
-                {regels.length === 0 && <IonItem><IonLabel className="r360-small">Nog niets toegevoegd.</IonLabel></IonItem>}
-                {regels.map(r => t && (
-                  <RegelRij key={r.id} t={t} r={r} open={bewerkRegel === r.id} openen={v => setBewerkRegel(v ? r.id : null)}
-                    gewijzigd={n => setRegels(l => l.map(x => x.id === n.id ? n : x))}
-                    weg={async () => {
-                      if (!window.confirm(`"${r.description}" weghalen?`)) return;
-                      try { await regelVerwijderen(t, r); setRegels(l => l.filter(x => x.id !== r.id)); } catch (x) { setFout((x as Error).message); }
-                    }} />
-                ))}
-                {regels.length > 0 && <IonItem lines="none"><IonLabel className="r360-small">Tik op een regel om hem aan te passen.</IonLabel></IonItem>}
-                {(totaal('labour') > 0 || totaal('travel') > 0) && (
-                  <IonItem lines="none">
-                    <IonLabel className="r360-small">
-                      Totaal: {getal(totaal('labour'))} uur werk{totaal('travel') > 0 ? `, ${getal(totaal('travel'))} uur reistijd` : ''}
-                    </IonLabel>
-                  </IonItem>
+              {/* Afgerond: eerst naar de klant, de rest ingeklapt. */}
+              {klaar && t && bon.status !== 'cancelled' && naarKlant}
+              {klaar && t && kantoor && kantoorBlok}
+
+              {klaar ? <Inklap key={bon.status} titel="Uren, foto's en oplossing" open={details} zet={setDetails}
+                samenvatting={[`${regels.length} ${regels.length === 1 ? 'regel' : 'regels'}`, bon.signed_by_name ? 'afgetekend' : null].filter(Boolean).join(' · ')}>
+                {werk}
+              </Inklap> : <>
+                {t && kantoor && kantoorBlok}
+                {werk}
+                {!['completed', 'invoiced', 'cancelled'].includes(bon.status) && (
+                  <div className="r360-form__actions">
+                    <IonButton expand="block" onClick={afronden}>Werkbon afronden</IonButton>
+                  </div>
                 )}
-              </IonList>
-              {t && <NieuweRegel t={t} mij={sessie.user.id} werkbonId={bon.id} volgorde={regels.reduce((m, r) => Math.max(m, r.sort_order), -1) + 1}
-                toegevoegd={r => setRegels([...regels, r])} />}
-
-              {t && magPrijzenZien(bedrijf?.role) && <PrijsBlok t={t} werkbonId={bon.id} sleutel={regels.map(r => r.id + r.version).join()} />}
-
-              <WerkbonFotos t={t!} werkbonId={bon.id} />
-              {t && <Lekplekken t={t} bon={bon} bewaar={bewaarOfFout} rol={bedrijf?.role} gebouw={gebouw?.building} />}
-
-              <div className="r360-section">Oplossing</div>
-              <IonList inset>
-                <Tekstveld label="Bevindingen" waarde={bon.findings} bewaar={v => bewaarVeld({ findings: v })} />
-                <Tekstveld label="Oorzaak" waarde={bon.cause} bewaar={v => bewaarVeld({ cause: v })} />
-                <Tekstveld label="Oplossing / uitgevoerd werk" waarde={bon.solution} bewaar={v => bewaarVeld({ solution: v })} />
-                <IonItem lines="none"><IonLabel className="r360-small">Soort herstel</IonLabel></IonItem>
-                <IonItem>
-                  <IonSegment value={bon.repair_type ?? ''} onIonChange={e => bewaarVeld({ repair_type: (e.detail.value || null) as Werkbon['repair_type'] })}>
-                    <IonSegmentButton value="temporary"><IonLabel>Tijdelijk</IonLabel></IonSegmentButton>
-                    <IonSegmentButton value="permanent"><IonLabel>Definitief</IonLabel></IonSegmentButton>
-                  </IonSegment>
-                </IonItem>
-                <IonItem>
-                  <IonToggle checked={bon.follow_up_needed} onIonChange={e => bewaarVeld({ follow_up_needed: e.detail.checked })}>Vervolg nodig</IonToggle>
-                </IonItem>
-                {bon.follow_up_needed && <Tekstveld label="Wat moet er nog gebeuren?" waarde={bon.follow_up_note} bewaar={v => bewaarVeld({ follow_up_note: v })} />}
-              </IonList>
-              {t && <Vervolg t={t} bon={bon} melding={melding} />}
-
-              {t && <Aftekenen t={t} bon={bon} setBon={n => { setBon(n); bonNu.current = n; }} />}
-              {!['completed', 'invoiced', 'cancelled'].includes(bon.status) && (
-                <div className="r360-form__actions">
-                  <IonButton expand="block" onClick={afronden}>Werkbon afronden</IonButton>
-                </div>
-              )}
-              {t && kantoor && <UitlegKlant t={t} bon={bon} adres={gebouw ? gebouwTitel(gebouw) : ''}
-                verversSleutel={`${bon.cause ?? ''}|${bon.findings ?? ''}|${bon.solution ?? ''}|${bon.work_performed ?? ''}|${bon.follow_up_needed ? 1 : 0}|${bon.follow_up_note ?? ''}`}
-                contact={{ naam: melding?.contact_name, telefoon: melding?.contact_phone }} />}
-              {t && <Klantversie t={t} bon={bon} melding={melding} adres={gebouw ? gebouwTitel(gebouw) : ''}
-                bedrijf={bedrijf?.tenant_name ?? ''} regels={regels} kantoor={kantoor} />}
-              {t && bon.status !== 'cancelled' && <DelenOpdrachtgever t={t} bon={bon} />}
-              {t && melding?.intake_message_id && <OpdrachtbonBlok t={t} aanvraagId={melding.intake_message_id} werkbonId={bon.id} />}
-              {t && kantoor && <KlantpaginaBlok t={t} gebouwId={bon.building_id} adres={gebouw ? gebouwTitel(gebouw) : ''}
-                bedrijf={bedrijf?.tenant_name ?? ''} contact={{ naam: melding?.contact_name, telefoon: melding?.contact_phone }} ligging={gebouw?.building} />}
-              {t && kantoor && bon.status !== 'invoiced' && <div className="r360-form__actions">
-                <IonButton expand="block" fill="clear" color="danger" onClick={weggooien}>Werkbon weggooien</IonButton>
-              </div>}
+                {t && naarKlant}
+              </>}
             </>}
         </div>
       </IonContent>
@@ -404,7 +457,7 @@ function NieuweRegel({ t, mij, werkbonId, volgorde, toegevoegd }: {
           </IonItem>
           <IonItem lines="none">
             <IonLabel className="r360-small ion-text-wrap">
-              {tijdUren ? `= ${getal(tijdUren)} uur${eind <= begin ? ' (tot de volgende dag)' : ''}` : 'Van/tot invullen: dan telt het juiste uurtarief (avond, weekend, feestdag).'}
+              {tijdUren ? `= ${getal(tijdUren)} uur${eind <= begin ? ' (tot de volgende dag)' : ''}` : 'Met van/tot telt het juiste tarief.'}
             </IonLabel>
           </IonItem>
         </div>
@@ -534,65 +587,10 @@ function FotoToelichting({ waarde, bewaar }: { waarde: string; bewaar: (v: strin
   );
 }
 
-// Klantversie: de werkbon als PDF, met of zonder bedragen (bedragen alleen voor kantoor).
-function Klantversie({ t, bon, melding, adres, bedrijf, regels, kantoor }: {
-  t: string; bon: Werkbon; melding: MeldingT | null; adres: string; bedrijf: string; regels: Regel[]; kantoor: boolean;
-}) {
-  const [metPrijzen, setMetPrijzen] = useState(kantoor);
-  const [bezig, setBezig] = useState(false);
-  const [klaar, setKlaar] = useState<string | null>(null);
-  const [fout, setFout] = useState<string | null>(null);
-  async function maak() {
-    setBezig(true); setFout(null); setKlaar(null);
-    try {
-      const [fotos, prijs, mensen, opdrachtgevers, uitleg] = await Promise.all([
-        haalWerkbonFotos(bon.id),
-        kantoor && metPrijzen ? werkbonPrijs(t, bon.id) : Promise.resolve(null),
-        bon.assigned_user_id ? haalMedewerkers(t).catch(() => [] as Medewerker[]) : Promise.resolve([] as Medewerker[]),
-        kantoor && bon.client_party_id ? haalOpdrachtgevers(t).catch(() => []) : Promise.resolve([]),
-        // Korte uitleg (migratie 0030), alleen als kantoor hem voor de mail aan heeft staan.
-        kantoor ? haalUitleg(t, bon.id).catch(() => null) : Promise.resolve(null),
-      ]);
-      const kort = uitleg?.op_mail && uitleg.tekst ? uitleg.tekst : null;
-      const u = { ...(await links(fotos.map(f => f.storage_path)).catch(() => ({}))), ...(await lokaleFotos(bon.id)) } as Record<string, string>;
-      const pdf = await maakWerkbonPdf({
-        bon, melding, adres, bedrijf, regels, prijs, uitleg: kort,
-        monteur: mensen.find(m => m.user_id === bon.assigned_user_id)?.name ?? null,
-        opdrachtgever: opdrachtgevers.find(o => o.id === bon.client_party_id) ?? null,
-        tekening: await pdfTekening(t, bon),
-        // Kantoor: link naar de klantpagina van dit pand (wordt gemaakt als die er nog niet is).
-        klantLink: kantoor ? await haalKlantLink(t, bon.building_id, true, { naam: melding?.contact_name, telefoon: melding?.contact_phone })
-          .then(l => l ? klantLinkAdres(l.token) : null).catch(() => null) : null,
-        fotos: fotos.filter(f => u[f.storage_path]).map(f => ({ url: u[f.storage_path], toelichting: f.caption, fase: f.phase ?? null })),
-        handtekening: bon.signature_path ? (await links([bon.signature_path]).catch(() => ({} as Record<string, string>)))[bon.signature_path] ?? null : null,
-      });
-      const r = await deelOfBewaar(pdf, kort ? uitlegBericht(bon.number, adres, kort) : `Werkbon ${bon.number}${adres ? ` - ${adres}` : ''}`);
-      setKlaar(r === 'gedeeld' ? 'Gedeeld.' : r === 'bewaard' ? 'De PDF staat in je downloads.' : null);
-    } catch (x) { setFout((x as Error).message); }
-    finally { setBezig(false); }
-  }
-  return <>
-    <div className="r360-section">Klantversie</div>
-    <IonList inset>
-      {kantoor && <IonItem>
-        <IonToggle checked={metPrijzen} onIonChange={e => setMetPrijzen(e.detail.checked)}>Kosten tonen (prijzen, btw en totaal)</IonToggle>
-      </IonItem>}
-      <IonItem lines="none">
-        <IonLabel className="ion-text-wrap r360-small">Een nette PDF met adres, melding, bevindingen, uren, materiaal en foto's met toelichting, om als bevestiging naar de opdrachtgever te sturen.{kantoor ? ' Staat de uitleg voor de klant aan voor de mail, dan staat die bovenaan als "In het kort" en in de tekst van je bericht.' : ''} Op de telefoon kies je daarna zelf: mail, WhatsApp of bewaren.</IonLabel>
-      </IonItem>
-      <IonItem lines="none">
-        {klaar && <IonLabel className="r360-small">{klaar}</IonLabel>}
-        <IonButton slot="end" disabled={bezig} onClick={maak}>{bezig ? <IonSpinner name="crescent" /> : 'PDF delen'}</IonButton>
-      </IonItem>
-      {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
-    </IonList>
-  </>;
-}
-
 // Wie doet de klus. De planner kiest een medewerker; die accepteert of weigert (met reden),
 // zodat de planner bij weigeren iemand anders kan kiezen.
-function Toewijzing({ t, bon, setBon, rol, mij }: {
-  t: string; bon: Werkbon; setBon: (w: Werkbon) => void; rol?: string; mij: string;
+function Toewijzing({ t, bon, setBon, rol, mij, kort }: {
+  t: string; bon: Werkbon; setBon: (w: Werkbon) => void; rol?: string; mij: string; kort?: (naam: string | null) => void;
 }) {
   const [mensen, setMensen] = useState<Medewerker[] | null>(null);
   const [fout, setFout] = useState<string | null>(null);
@@ -611,6 +609,7 @@ function Toewijzing({ t, bon, setBon, rol, mij }: {
   const status = bon.assignment_status ?? 'none';
   const wie = bon.assigned_user_id ? (mensen?.find(m => m.user_id === bon.assigned_user_id)?.name ?? 'Medewerker') : null;
   const ikBen = bon.assigned_user_id === mij;
+  useEffect(() => { kort?.(wie && status !== 'declined' ? wie : null); }, [wie, status]);
   const open = !['completed', 'invoiced', 'cancelled'].includes(bon.status);
   const magWeigeren = ikBen && open && ['draft', 'planned'].includes(bon.status) && ['pending', 'accepted'].includes(status);
 
@@ -677,7 +676,7 @@ function Toewijzing({ t, bon, setBon, rol, mij }: {
 
 // Wat kost deze werkbon (alleen kantoor). De database rekent; hier alleen tonen.
 // Regels zonder prijs (Overig, materiaal buiten de lijst, km) kun je hier een prijs geven.
-function PrijsBlok({ t, werkbonId, sleutel }: { t: string; werkbonId: string; sleutel: string }) {
+function PrijsBlok({ t, werkbonId, sleutel, kort }: { t: string; werkbonId: string; sleutel: string; kort?: (totaal: number | null) => void }) {
   const [prijs, setPrijs] = useState<Prijs | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -685,7 +684,7 @@ function PrijsBlok({ t, werkbonId, sleutel }: { t: string; werkbonId: string; sl
   const [invoer, setInvoer] = useState('');
   const [bezig, setBezig] = useState(false);
   const [teller, setTeller] = useState(0);
-  useEffect(() => { werkbonPrijs(t, werkbonId).then(p => { setPrijs(p); setFout(null); if (p.missing_prices > 0) setOpen(true); }).catch(e => setFout(e.message)); }, [t, werkbonId, sleutel, teller]);
+  useEffect(() => { werkbonPrijs(t, werkbonId).then(p => { setPrijs(p); setFout(null); kort?.(Number(p.total)); if (p.missing_prices > 0) setOpen(true); }).catch(e => setFout(e.message)); }, [t, werkbonId, sleutel, teller]);
   // Uren en reistijd in uren volgen het uurtarief; de rest mag een eigen prijs krijgen.
   const magPrijs = (l: Prijs['lines'][number]) => !!l.id && (l.line_type === 'material' || l.line_type === 'other' || (l.line_type === 'travel' && (l.unit ?? '').toLowerCase() === 'km'));
   async function zet(id: string, waarde: number | null) {
@@ -695,7 +694,7 @@ function PrijsBlok({ t, werkbonId, sleutel }: { t: string; werkbonId: string; sl
     finally { setBezig(false); }
   }
   return <>
-    <div className="r360-section">Prijs (alleen kantoor, ex btw)</div>
+    <div className="r360-section">Prijs (ex btw)</div>
     <IonList inset>
       {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
       {!prijs ? (!fout && <IonItem lines="none"><IonSpinner name="crescent" /></IonItem>)
@@ -885,8 +884,8 @@ function Aftekenen({ t, bon, setBon }: { t: string; bon: Werkbon; setBon: (w: We
           <IonInput label="Naam van de klant" labelPlacement="stacked" placeholder="Voor- en achternaam" value={naam}
             maxlength={120} onIonInput={e => setNaam(String(e.detail.value ?? ''))} />
         </IonItem>
-        <IonItem lines="none"><IonLabel className="r360-small">Laat de klant hieronder tekenen met een vinger.</IonLabel></IonItem>
         <div className="r360-wb-tekenvlak">
+          {!getekend && <span className="r360-wb-tekenvlak__hint">Klant tekent hier met een vinger</span>}
           <canvas ref={doek} aria-label="Handtekening" onPointerDown={neer} onPointerMove={beweeg}
             onPointerUp={() => { pen.current = null; }} onPointerCancel={() => { pen.current = null; }} />
         </div>
@@ -967,8 +966,6 @@ function Klokken({ t, bon, volgorde, toegevoegd, status }: {
   }
 
   return <>
-    <div className="r360-section">Klokken</div>
-    <IonList inset>
       {klok ? <>
         <IonItem lines="none">
           <IonLabel className="ion-text-wrap">
@@ -986,10 +983,32 @@ function Klokken({ t, bon, volgorde, toegevoegd, status }: {
           {reis.travel_hours && <IonButton slot="start" fill="outline" onClick={() => start('travel')}>▶ Start rijden</IonButton>}
           <IonButton slot="end" onClick={() => start('labour')}>▶ Start werk</IonButton>
         </IonItem>
-        <IonItem lines="none"><IonLabel className="r360-small ion-text-wrap">Tik op Start als je begint en op Stop als je klaar bent. De uren komen vanzelf op de bon, met het juiste tarief.</IonLabel></IonItem>
       </>}
       {klaar && <IonItem lines="none"><IonText color="success" className="r360-small ion-text-wrap">{klaar}</IonText></IonItem>}
       {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
-    </IonList>
   </>;
+}
+
+// Status als stappen. De monteur tikt een stap aan; afgerond loopt via de afrond-check.
+// Gefactureerd en geannuleerd zet alleen kantoor (in het kantoorblok).
+const STAPPEN: { s: WerkbonStatus; naam: string }[] = [
+  { s: 'planned', naam: 'Gepland' }, { s: 'en_route', naam: 'Onderweg' }, { s: 'on_site', naam: 'Op locatie' }, { s: 'completed', naam: 'Afgerond' },
+];
+function StatusStappen({ bon, kies }: { bon: Werkbon; kies: (s: WerkbonStatus) => void }) {
+  if (bon.status === 'cancelled' || bon.status === 'invoiced')
+    return <div className="r360-stappen"><span className={`r360-wb-status is-${bon.status}`}>{statusNamen[bon.status]}</span>
+      {bon.status === 'invoiced' && bon.invoiced_at && <span className="r360-small"> op {datum(bon.invoiced_at, { day: 'numeric', month: 'long' })}</span>}</div>;
+  const nu = STAPPEN.findIndex(x => x.s === bon.status);   // concept = -1: nog niets
+  return (
+    <div className="r360-stappen" role="group" aria-label="Status">
+      {STAPPEN.map((x, i) => (
+        <button key={x.s} type="button"
+          className={`r360-stap${i < nu ? ' is-gedaan' : ''}${i === nu ? ' is-nu' : ''}`}
+          aria-current={i === nu ? 'step' : undefined} onClick={() => kies(x.s)}>
+          <span className="r360-stap__bol">{i < nu ? '✓' : i + 1}</span>
+          <span className="r360-stap__naam">{x.naam}</span>
+        </button>
+      ))}
+    </div>
+  );
 }
