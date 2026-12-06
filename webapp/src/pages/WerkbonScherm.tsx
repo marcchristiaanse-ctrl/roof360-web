@@ -27,6 +27,7 @@ import { KlantpaginaBlok, OpdrachtbonBlok } from './KlantKantoor';
 import { haalKlantLink, klantLinkAdres } from '../klantpagina';
 import { pdfTekening } from '../bonTekening';
 import { UitlegKlant } from './UitlegKlant';
+import { DelenOpdrachtgever } from './DelenOpdrachtgever';
 import { haalUitleg, uitlegBericht } from '../boekhouding';
 import { FotoBewerken } from '../components/FotoBewerken';
 import { KantoorGegevens, Lekplekken, OfflineBalk, Vervolg } from './WerkbonDelen';
@@ -229,6 +230,7 @@ export default function WerkbonScherm() {
                 contact={{ naam: melding?.contact_name, telefoon: melding?.contact_phone }} />}
               {t && <Klantversie t={t} bon={bon} melding={melding} adres={gebouw ? gebouwTitel(gebouw) : ''}
                 bedrijf={bedrijf?.tenant_name ?? ''} regels={regels} kantoor={kantoor} />}
+              {t && bon.status !== 'cancelled' && <DelenOpdrachtgever t={t} bon={bon} />}
               {t && melding?.intake_message_id && <OpdrachtbonBlok t={t} aanvraagId={melding.intake_message_id} werkbonId={bon.id} />}
               {t && kantoor && <KlantpaginaBlok t={t} gebouwId={bon.building_id} adres={gebouw ? gebouwTitel(gebouw) : ''}
                 bedrijf={bedrijf?.tenant_name ?? ''} contact={{ naam: melding?.contact_name, telefoon: melding?.contact_phone }} ligging={gebouw?.building} />}

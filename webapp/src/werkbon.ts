@@ -314,13 +314,48 @@ export async function aftekeningWeg(tenantId: string, w: Werkbon): Promise<Werkb
 }
 
 /** Zoeken in álle werkbonnen op de server (ook ouder dan de laatste 300): nummer, titel of een gebouw. */
+// Velden van een werkbon waarin gezocht wordt (naast het adres).
+export const ZOEKVELDEN = ['number', 'title', 'client_reference', 'findings', 'cause', 'solution', 'work_performed', 'follow_up_note'] as const;
+const VELDNAAM: Record<string, string> = { findings: 'Bevindingen', cause: 'Oorzaak', solution: 'Oplossing', work_performed: 'Uitgevoerd', follow_up_note: 'Vervolg', client_reference: 'Referentie' };
+
+/** Zoekwoorden: kleine letters, zonder tekens die de zoekvraag breken. "naad dakrand" = beide woorden. */
+export function zoekWoorden(vraag: string): string[] {
+  return vraag.toLowerCase().replace(/[%,()*\\"]/g, ' ').split(/\s+/).filter(w => w.length >= 2);
+}
+
+/** Past de bon bij alle zoekwoorden? Elk woord mag in een ander veld staan (of in het adres). */
+export function bonPast(b: Werkbon, woorden: string[], adres = ''): boolean {
+  if (!woorden.length) return true;
+  const tekst = [...ZOEKVELDEN.map(v => (b as Record<string, unknown>)[v]), adres].filter(x => typeof x === 'string').join(' \n ').toLowerCase();
+  return woorden.every(w => tekst.includes(w));
+}
+
+/** Waarom deze bon gevonden is, als het niet in nummer, titel of adres zit: "Oorzaak: ... naad ...". */
+export function zoekTreffer(b: Werkbon, woorden: string[], adres = ''): string | null {
+  if (!woorden.length) return null;
+  const zichtbaar = `${b.number} ${b.title} ${adres}`.toLowerCase();
+  if (woorden.every(w => zichtbaar.includes(w))) return null;
+  for (const v of ['cause', 'solution', 'findings', 'work_performed', 'follow_up_note', 'client_reference']) {
+    const t = (b as Record<string, unknown>)[v];
+    if (typeof t !== 'string') continue;
+    const i = woorden.map(w => t.toLowerCase().indexOf(w)).find(n => n >= 0);
+    if (i === undefined) continue;
+    const begin = Math.max(0, i - 30);
+    return `${VELDNAAM[v]}: ${begin > 0 ? '…' : ''}${t.slice(begin, begin + 90).trim()}${begin + 90 < t.length ? '…' : ''}`;
+  }
+  return null;
+}
+
+/** Zoeken op de server, ook in oudere bonnen: op het langste woord in alle velden (of het adres),
+ *  daarna houdt bonPast alleen de bonnen over waar alle woorden in staan. */
 export async function zoekWerkbonnen(tenantId: string, vraag: string, gebouwIds: string[]): Promise<Werkbon[]> {
-  const z = vraag.trim().replace(/[%,()*]/g, ' ').trim();
-  if (z.length < 2) return [];
-  const delen = [`number.ilike.*${z}*`, `title.ilike.*${z}*`];
+  const woorden = zoekWoorden(vraag);
+  if (!woorden.length) return [];
+  const z = [...woorden].sort((a, b) => b.length - a.length)[0];
+  const delen = ZOEKVELDEN.map(v => `${v}.ilike.*${z}*`);
   if (gebouwIds.length) delen.push(`building_id.in.(${gebouwIds.slice(0, 80).join(',')})`);
   return lees<Werkbon[]>(supabase.from('work_orders').select('*').eq('tenant_id', tenantId).is('deleted_at', null)
-    .or(delen.join(',')).order('created_at', { ascending: false }).limit(100));
+    .or(delen.join(',')).order('created_at', { ascending: false }).limit(200));
 }
 
 // ---------------- Materiaal zoeken ----------------
