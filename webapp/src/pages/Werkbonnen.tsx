@@ -6,7 +6,7 @@ import {
 import { add } from 'ionicons/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { gebouwTitel, haalGebouwen, type GebouwLink } from '../gegevens';
-import { haalMedewerkers, haalWerkbonnen, zoekWerkbonnen, magPrijzenZien, statusNamen, toewijzingNamen, type Werkbon } from '../werkbon';
+import { bonPast, haalMedewerkers, haalWerkbonnen, zoekTreffer, zoekWerkbonnen, zoekWoorden, magPrijzenZien, statusNamen, toewijzingNamen, type Werkbon } from '../werkbon';
 import { metCache } from '../offline';
 import { OfflineBalk, planTekst } from './WerkbonDelen';
 import { Planning, TeFactureren } from './WerkbonOverzichten';
@@ -57,7 +57,9 @@ export default function Werkbonnen() {
     const z = zoek.trim().toLowerCase();
     if (!bedrijf || z.length < 2) { setOuder([]); return; }
     const klok = window.setTimeout(() => {
-      const ids = Object.values(gebouwen).filter(g => gebouwTitel(g).toLowerCase().includes(z)).map(g => g.building!.id);
+      // Gebouwen waarvan het adres een van de woorden bevat; de rest filtert bonPast.
+      const w = zoekWoorden(z);
+      const ids = Object.values(gebouwen).filter(g => w.some(x => gebouwTitel(g).toLowerCase().includes(x))).map(g => g.building!.id);
       zoekWerkbonnen(bedrijf.tenant_id, z, ids).then(setOuder).catch(() => setOuder([]));
     }, 350);
     return () => window.clearTimeout(klok);
@@ -66,7 +68,8 @@ export default function Werkbonnen() {
     const z = zoek.trim().toLowerCase();
     const bekend = new Set((bonnen ?? []).map(b => b.id));
     const alle = [...(bonnen ?? []), ...(z ? ouder.filter(b => !bekend.has(b.id)) : [])];
-    return alle.filter(b => filter !== 'mij' || b.assigned_user_id === mij).filter(b => !z || [b.number, b.title, adres(b.building_id)].some(x => x?.toLowerCase().includes(z)));
+    const woorden = zoekWoorden(z);
+    return alle.filter(b => filter !== 'mij' || b.assigned_user_id === mij).filter(b => bonPast(b, woorden, adres(b.building_id)));
   }, [bonnen, ouder, zoek, gebouwen, filter, mij]);
   const voorMij = (bonnen ?? []).filter(b => b.assigned_user_id === mij && b.assignment_status === 'pending').length;
   const teFactureren = (bonnen ?? []).filter(b => b.status === 'completed').length;
@@ -82,7 +85,7 @@ export default function Werkbonnen() {
           </IonButtons>}
         </IonToolbar>
         {bonnen && bonnen.length > 0 && <IonToolbar>
-          <IonSearchbar placeholder="Zoek op nummer, titel of adres" value={zoek} onIonInput={e => setZoek(String(e.detail.value ?? ''))} />
+          <IonSearchbar placeholder="Zoek op nummer, adres, oorzaak, oplossing…" value={zoek} onIonInput={e => setZoek(String(e.detail.value ?? ''))} />
         </IonToolbar>}
       </IonHeader>
       <IonContent fullscreen className="r360-form">
@@ -118,6 +121,7 @@ export default function Werkbonnen() {
                       <IonLabel>
                         <h2 className="r360-row-title">{b.title}</h2>
                         <p>{b.number} · {adres(b.building_id)}</p>
+                        {(() => { const t = zoekTreffer(b, zoekWoorden(zoek), adres(b.building_id)); return t ? <p className="r360-wb-treffer">{t}</p> : null; })()}
                         {b.planned_start && <p>Gepland: {planTekst(b)}</p>}
                         <p><span className={`r360-wb-status is-${b.status}`}>{statusNamen[b.status]}</span>
                           {b.assigned_user_id && <> · {b.assigned_user_id === mij ? 'Jij' : (namen[b.assigned_user_id] ?? 'Medewerker')}{' '}

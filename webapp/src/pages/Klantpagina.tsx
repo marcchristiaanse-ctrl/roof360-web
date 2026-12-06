@@ -8,7 +8,7 @@ import { haalPanden, volledigAdres, zoekAdressen, type BagAdres } from '../bag';
 import { tekeningUitPand } from '../bagTekening';
 import { herkenDak } from '../dakherkenning';
 import type { DakDeel } from '../gegevens';
-import { aanvraagNamen, bonProbleem, haalKlantPand, kenmerk, MAX_BONNEN, stuurAanvraag, stuurOpdrachtbonnen, type AanvraagSoort, type KlantHistorie, type KlantPand } from '../klantpagina';
+import { aanvraagNamen, bonProbleem, haalKlantPand, kenmerk, klantFotoLinks, MAX_BONNEN, stuurAanvraag, stuurOpdrachtbonnen, type AanvraagSoort, type KlantHistorie, type KlantPand } from '../klantpagina';
 import './Klantpagina.css';
 
 const dag = (iso: string) => new Date(iso).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -27,6 +27,8 @@ type Verstuurd = { id: string; opdracht: 'bon' | 'mail' | null; mislukt: string[
 
 type Keuze = { soort: AanvraagSoort; anderPand?: { adres: string; bag_pand?: string | null; lat?: number | null; lon?: number | null }; delen?: DakDeel[] };
 
+const fasenKlant = { before: 'Voor', during: 'Tijdens', after: 'Na' } as const;
+
 export default function Klantpagina() {
   const { code } = useParams<{ code: string }>();
   const [pand, setPand] = useState<KlantPand | null | undefined>(undefined);
@@ -41,6 +43,13 @@ export default function Klantpagina() {
     haalKlantPand(code).then(p => { setPand(p); document.title = `Uw dak · ${p.bedrijf}`; })
       .catch(x => { setFout((x as Error).message); setPand(null); });
   }, [code]);
+
+  // Foto's van afgeronde bonnen (migratie 0032): tijdelijke links ophalen.
+  const [fotoLinks, setFotoLinks] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const paden = (pand?.historie ?? []).flatMap(h => (h.fotos ?? []).flatMap(f => [f.pad, ...(f.klein ? [f.klein] : [])]));
+    if (paden.length) klantFotoLinks(paden).then(setFotoLinks).catch(() => setFotoLinks({}));
+  }, [pand]);
 
   const stippen: Stip[] = useMemo(() => {
     const met = (pand?.historie ?? []).filter(h => h.x != null && h.y != null);
@@ -125,6 +134,14 @@ export default function Klantpagina() {
                       </div>
                       <div className="r360-klant__titel">{h.titel}{h.x != null ? <span className="r360-klant__nr"> · {(h.plekken?.length ?? 1) > 1 ? `${h.plekken!.length} stippen` : 'stip'} {kort(h.nummer)}</span> : null}</div>
                       {h.wat && <p>{h.wat}</p>}
+                      {(h.fotos ?? []).some(f => fotoLinks[f.klein ?? f.pad]) && <div className="r360-klant__fotos">
+                        {(h.fotos ?? []).filter(f => fotoLinks[f.klein ?? f.pad]).map(f => (
+                          <a key={f.pad} href={fotoLinks[f.pad] ?? fotoLinks[f.klein ?? f.pad]} target="_blank" rel="noreferrer" className="r360-klant__foto">
+                            <img src={fotoLinks[f.klein ?? f.pad]} alt={f.toelichting ?? 'Foto van het werk'} loading="lazy" />
+                            {(f.fase || f.toelichting) && <span>{[f.fase ? fasenKlant[f.fase] : '', f.toelichting].filter(Boolean).join(': ')}</span>}
+                          </a>
+                        ))}
+                      </div>}
                       {h.herstel === 'temporary' && <p className="r360-klant__klein">Tijdelijk hersteld; we komen terug voor de definitieve oplossing.</p>}
                     </li>
                   );

@@ -19,7 +19,18 @@ export type KlantHistorie = {
   nummer: string; titel: string; status: string; datum: string; klaar: string | null;
   wat: string | null; herstel: 'temporary' | 'permanent' | null; x: number | null; y: number | null; dak: string | null;
   plekken?: { x: number; y: number; dak?: string | null }[] | null;  // migratie 0023: alle lekplekken van de bon
+  fotos?: KlantFoto[];  // migratie 0032: foto's van een afgeronde bon (max 12)
 };
+export type KlantFoto = { pad: string; klein: string | null; toelichting: string | null; fase: 'before' | 'during' | 'after' | null };
+
+/** Tijdelijke links (1 uur) naar de foto's op de klantpagina. Werkt alleen zolang de klantlink geldig is. */
+export async function klantFotoLinks(paden: string[]): Promise<Record<string, string>> {
+  const uniek = [...new Set(paden)].slice(0, 200);
+  if (!uniek.length) return {};
+  const { data, error } = await zonderInlog.storage.from('roof-media').createSignedUrls(uniek, 3600);
+  if (error) return {};
+  return Object.fromEntries((data ?? []).filter(d => d.signedUrl && d.path).map(d => [d.path!, d.signedUrl as string]));
+}
 export type KlantPand = {
   bedrijf: string;
   opdracht_email?: string | null;  // migratie 0025: waar klanten een opdracht heen mailen
