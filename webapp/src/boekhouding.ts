@@ -51,11 +51,6 @@ export const uitlegBewaren = (t: string, werkbonId: string, w: UitlegWijziging) 
   rpc<Uitleg>('set_work_order_customer_note', { p_tenant_id: t, p_work_order_id: werkbonId, p_note: w });
 
 /** Tekst om naar de klant te sturen als die vraagt wat er gedaan is. */
-export function uitlegBericht(nummer: string, adres: string, tekst: string, klantLink?: string | null) {
-  return [`Werkbon ${nummer}${adres ? ` - ${adres}` : ''}`, '', tekst,
-    ...(klantLink ? ['', `Foto's en details van uw dak: ${klantLink}`] : [])].join('\n');
-}
-
 export const soortNamenFactuur: Record<string, string> = {
   labour: 'Arbeid', travel: 'Reizen', material: 'Materiaal', other: 'Overig', callout: 'Voorrijkosten',
 };
