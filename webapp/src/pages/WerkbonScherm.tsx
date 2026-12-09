@@ -313,6 +313,7 @@ function NieuweRegel({ t, mij, werkbonId, volgorde, toegevoegd }: {
   useEffect(() => { metCache(`veelgebruikt:${t}:${mij}`, () => haalVeelgebruikt(mij, 8, t)).then(setVaak).catch(() => setVaak([])); }, [t, mij, vaakSleutel]);
   const [soort, setSoort] = useState<RegelSoort>('labour');
   const [aantal, setAantal] = useState('');
+  const [personen, setPersonen] = useState(() => leesPersonen(werkbonId));
   const [eenheid, setEenheid] = useState('uur');
   const [omschrijving, setOmschrijving] = useState('');
   const [dag, setDag] = useState(vandaag());
@@ -354,7 +355,10 @@ function NieuweRegel({ t, mij, werkbonId, volgorde, toegevoegd }: {
 
   const metTijd = soort === 'labour' || (soort === 'travel' && eenheid === 'uur');
   const tijdUren = metTijd && begin && eind ? urenTussen(begin, eind) : null;
-  const n = tijdUren ?? leesGetal(aantal);
+  // Uren en reistijd: per persoon ingevuld (of van/tot), keer het aantal man.
+  const perPersoon = tijdUren ?? leesGetal(aantal);
+  const man = metTijd ? personen : 1;
+  const n = perPersoon === null ? null : (metTijd ? perPersoon * man : perPersoon);
   const beschrijving = soort === 'labour' ? (omschrijving.trim() || 'Uren')
     : soort === 'travel' ? (omschrijving.trim() || 'Reistijd')
     : soort === 'material' ? (artikel?.name ?? zoek.trim())
@@ -368,7 +372,7 @@ function NieuweRegel({ t, mij, werkbonId, volgorde, toegevoegd }: {
       const r = await regelToevoegen(t, werkbonId, {
         soort, omschrijving: beschrijving, aantal: n!, eenheid,
         datum: soort === 'labour' || soort === 'travel' ? dag : null, artikel, volgorde,
-        begin: tijdUren ? begin : null, eind: tijdUren ? eind : null,
+        begin: tijdUren ? begin : null, eind: tijdUren ? eind : null, personen: man,
       });
       toegevoegd(r);
       if (soort === 'material' && artikel) setVaakSleutel(k => k + 1);
@@ -424,7 +428,7 @@ function NieuweRegel({ t, mij, werkbonId, volgorde, toegevoegd }: {
       )}
       <div className="r360-wb-rij">
         <IonItem>
-          <IonInput label={soort === 'labour' || soort === 'travel' ? 'Aantal' : 'Hoeveelheid'} labelPlacement="stacked" inputmode={soort === 'material' ? 'text' : 'decimal'}
+          <IonInput label={metTijd ? 'Uren per persoon' : soort === 'travel' ? 'Aantal' : 'Hoeveelheid'} labelPlacement="stacked" inputmode={soort === 'material' ? 'text' : 'decimal'}
             placeholder={soort === 'material' ? 'bijv. 1/4' : '0'} value={tijdUren != null ? String(tijdUren).replace('.', ',') : aantal} readonly={tijdUren != null} onIonInput={e => setAantal(String(e.detail.value ?? ''))} />
         </IonItem>
         <IonItem>
@@ -456,6 +460,12 @@ function NieuweRegel({ t, mij, werkbonId, volgorde, toegevoegd }: {
           </IonItem>
         </div>
       )}
+      {metTijd && <>
+        <IonItem lines="none"><PersonenKeuze waarde={personen} kies={setPersonen} /></IonItem>
+        {perPersoon !== null && perPersoon > 0 && man > 1 && (
+          <IonItem lines="none"><IonLabel className="r360-small"><b>{getal(perPersoon)} uur × {man} man = {getal(perPersoon * man)} uur</b> op de bon</IonLabel></IonItem>
+        )}
+      </>}
       {soort === 'material' && (
         <div className="r360-wb-snel" aria-label="Snel kiezen">
           {['1/4', '1/2', '3/4', '1', '2', '5'].map(w => (
@@ -736,17 +746,19 @@ function RegelRij({ t, r, open, openen, gewijzigd, weg }: {
   const [dag, setDag] = useState(r.work_date ?? '');
   const [begin, setBegin] = useState(r.start_time?.slice(0, 5) ?? '');
   const [eind, setEind] = useState(r.end_time?.slice(0, 5) ?? '');
+  const [personen, setPersonen] = useState(r.persons ?? 1);
   const [bezig, setBezig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
   useEffect(() => {
     if (!open) return;
     setOms(r.description); setAantal(String(r.quantity).replace('.', ',')); setEenheid(r.unit ?? '');
-    setDag(r.work_date ?? ''); setBegin(r.start_time?.slice(0, 5) ?? ''); setEind(r.end_time?.slice(0, 5) ?? ''); setFout(null);
+    setDag(r.work_date ?? ''); setBegin(r.start_time?.slice(0, 5) ?? ''); setEind(r.end_time?.slice(0, 5) ?? ''); setPersonen(r.persons ?? 1); setFout(null);
   }, [open]);
   const metTijd = !!(r.start_time && r.end_time);
   const metDag = r.line_type === 'labour' || r.line_type === 'travel';
   const tijdUren = metTijd && begin && eind ? urenTussen(begin, eind) : null;
-  const n = metTijd ? tijdUren : leesGetal(aantal);
+  // Met van/tot: tijd × aantal man. Zonder tijden is het aantal het totaal.
+  const n = metTijd ? (tijdUren === null ? null : tijdUren * personen) : leesGetal(aantal);
   const klaar = n !== null && n > 0 && oms.trim().length > 0;
 
   async function bewaren() {
@@ -756,6 +768,7 @@ function RegelRij({ t, r, open, openen, gewijzigd, weg }: {
       const velden: Partial<Regel> = { description: oms.trim(), quantity: n!, unit: r.line_type === 'labour' ? r.unit : (eenheid.trim() || null) };
       if (metDag) velden.work_date = dag || null;
       if (metTijd) { velden.start_time = begin; velden.end_time = eind; }
+      if (metDag && personen !== (r.persons ?? 1)) velden.persons = personen;
       gewijzigd(await regelWijzigen(t, r, velden));
       openen(false);
     } catch (x) { setFout((x as Error).message); }
@@ -768,7 +781,7 @@ function RegelRij({ t, r, open, openen, gewijzigd, weg }: {
         <h3 className="r360-row-title">{r.description}</h3>
         <p>{soortNaam(r.line_type)}{r.article_code ? ` · ${r.article_code}` : ''}{r.work_date ? ` · ${datum(r.work_date, { day: 'numeric', month: 'short' })}` : ''}{r.start_time && r.end_time ? ` · ${r.start_time.slice(0, 5)}-${r.end_time.slice(0, 5)}` : ''}</p>
       </IonLabel>
-      <IonNote slot="end" className="r360-wb-aantal">{getal(Number(r.quantity))} {r.unit ?? ''}</IonNote>
+      <IonNote slot="end" className="r360-wb-aantal">{getal(Number(r.quantity))} {r.unit ?? ''}{(r.persons ?? 1) > 1 ? ` (${manTekst(r.persons!)})` : ''}</IonNote>
       <IonButton slot="end" fill="clear" color="danger" size="small" aria-label="Regel verwijderen"
         onClick={e => { e.stopPropagation(); weg(); }}>✕</IonButton>
     </IonItem>
@@ -786,7 +799,8 @@ function RegelRij({ t, r, open, openen, gewijzigd, weg }: {
         </>}
         {metDag && <IonItem><IonInput label="Datum" labelPlacement="stacked" type="date" value={dag} onIonInput={e => setDag(String(e.detail.value ?? ''))} /></IonItem>}
       </div>
-      {metTijd && tijdUren != null && <IonItem lines="none"><IonLabel className="r360-small">= {getal(tijdUren)} uur</IonLabel></IonItem>}
+      {metDag && metTijd && <IonItem lines="none"><PersonenKeuze waarde={personen} kies={setPersonen} /></IonItem>}
+      {metTijd && tijdUren != null && <IonItem lines="none"><IonLabel className="r360-small">= {getal(tijdUren)} uur{personen > 1 ? ` × ${personen} man = ${getal(tijdUren * personen)} uur` : ''}</IonLabel></IonItem>}
       {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
       <IonItem lines="full">
         <IonButton slot="start" disabled={!klaar || bezig} onClick={bewaren}>{bezig ? <IonSpinner name="crescent" /> : 'Bewaren'}</IonButton>
@@ -904,6 +918,28 @@ function leesKlok(id: string): LopendeKlok | null {
 function zetKlok(id: string, k: LopendeKlok | null) {
   try { if (k) localStorage.setItem(klokSleutel(id), JSON.stringify(k)); else localStorage.removeItem(klokSleutel(id)); } catch { /* privé-venster */ }
 }
+// Met hoeveel man wordt er gewerkt? Uren en reistijd tellen keer dit aantal (2 man 8-12 = 8 uur).
+const personenSleutel = (id: string) => `roof360:personen:${id}`;
+function leesPersonen(id: string): number {
+  try { const n = Number(localStorage.getItem(personenSleutel(id))); return n >= 1 && n <= 20 ? n : 1; } catch { return 1; }
+}
+function zetPersonen(id: string, n: number) {
+  try { if (n > 1) localStorage.setItem(personenSleutel(id), String(n)); else localStorage.removeItem(personenSleutel(id)); } catch { /* privé-venster */ }
+}
+const manTekst = (n: number) => (n > 1 ? `${n} man` : '1 man');
+function PersonenKeuze({ waarde, kies }: { waarde: number; kies: (n: number) => void }) {
+  return (
+    <div className="r360-wb-personen" role="group" aria-label="Met hoeveel man">
+      <span className="r360-small">Met hoeveel man?</span>
+      {[1, 2, 3, 4].map(n => (
+        <IonButton key={n} size="small" fill={waarde === n ? 'solid' : 'outline'} onClick={() => kies(n)}>{n}</IonButton>
+      ))}
+      {waarde > 4 && <IonButton size="small" fill="solid">{waarde}</IonButton>}
+      <IonButton size="small" fill="clear" onClick={() => kies(Math.min(20, waarde + 1))} aria-label="Eén persoon meer">+</IonButton>
+    </div>
+  );
+}
+
 // Pauze: alleen een geheugensteun op de telefoon (sinds wanneer). De uren van voor de pauze staan al op de bon.
 const pauzeSleutel = (id: string) => `roof360:pauze:${id}`;
 function leesPauze(id: string): string | null {
@@ -926,13 +962,15 @@ function Klokken({ t, bon, regels, volgorde, toegevoegd, status }: {
 }) {
   const [klok, setKlok] = useState<LopendeKlok | null>(() => leesKlok(bon.id));
   const [pauze, setPauze] = useState<string | null>(() => leesPauze(bon.id));
+  const [personen, setPersonenState] = useState(() => leesPersonen(bon.id));
+  const setPersonen = (n: number) => { zetPersonen(bon.id, n); setPersonenState(n); };
   const [nu, setNu] = useState(Date.now());
   const [bezig, setBezig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
   const [klaar, setKlaar] = useState<string | null>(null);
   const [reis, setReis] = useState<ReisInstellingen>({ travel_hours: true, travel_km: true });
   useEffect(() => { haalReisInstellingen(t).then(setReis); }, [t]);
-  useEffect(() => { setKlok(leesKlok(bon.id)); setPauze(leesPauze(bon.id)); }, [bon.id]);
+  useEffect(() => { setKlok(leesKlok(bon.id)); setPauze(leesPauze(bon.id)); setPersonenState(leesPersonen(bon.id)); }, [bon.id]);
   useEffect(() => { if (!klok && !pauze) return; const i = window.setInterval(() => setNu(Date.now()), 20_000); return () => window.clearInterval(i); }, [klok, pauze]);
 
   function start(soort: LopendeKlok['soort']) {
@@ -951,14 +989,15 @@ function Klokken({ t, bon, regels, volgorde, toegevoegd, status }: {
       let e = kwartier(new Date());
       if (e.getTime() <= b.getTime()) e = new Date(b.getTime() + 15 * 60000);  // minstens een kwartier
       const begin = hhmm(b), eind = hhmm(e);
-      const uren = urenTussen(begin, eind) ?? Math.round((e.getTime() - b.getTime()) / 900000) / 4;
+      const tijd = urenTussen(begin, eind) ?? Math.round((e.getTime() - b.getTime()) / 900000) / 4;
+      const uren = tijd * personen;
       const r = await regelToevoegen(t, bon.id, {
         soort: klok.soort, omschrijving: klok.soort === 'labour' ? 'Uren' : 'Reistijd', aantal: uren, eenheid: 'uur',
-        datum: dagVan(b), volgorde, begin, eind,
+        datum: dagVan(b), volgorde, begin, eind, personen,
       });
       toegevoegd(r);
       zetKlok(bon.id, null); setKlok(null);
-      setKlaar(`${klok.soort === 'labour' ? 'Uren' : 'Reistijd'} ${begin}-${eind} (${getal(uren)} uur) staat op de bon.`);
+      setKlaar(`${klok.soort === 'labour' ? 'Uren' : 'Reistijd'} ${begin}-${eind} (${personen > 1 ? `${getal(tijd)} uur × ${personen} man = ` : ''}${getal(uren)} uur) staat op de bon.`);
       return true;
     } catch (x) { setFout((x as Error).message); return false; }
     finally { setBezig(false); }
@@ -983,11 +1022,12 @@ function Klokken({ t, bon, regels, volgorde, toegevoegd, status }: {
   }
 
   return <>
+      <IonItem lines="none"><PersonenKeuze waarde={personen} kies={setPersonen} /></IonItem>
       {klok ? <>
         <IonItem lines="none">
           <IonLabel className="ion-text-wrap">
             <h3 className="r360-row-title r360-wb-klok-loopt">● {klok.soort === 'labour' ? 'Aan het werk' : 'Onderweg'} sinds {hhmm(new Date(klok.start))}</h3>
-            <p>{duur(nu - new Date(klok.start).getTime())} · wordt afgerond op het kwartier</p>
+            <p>{duur(nu - new Date(klok.start).getTime())}{personen > 1 ? ` × ${personen} man` : ''} · wordt afgerond op het kwartier</p>
           </IonLabel>
         </IonItem>
         <IonItem lines="none">
@@ -1019,7 +1059,7 @@ function Klokken({ t, bon, regels, volgorde, toegevoegd, status }: {
             <b>Vandaag op de bon</b>
             {vandaag.map(r => (
               <span key={r.id} className="r360-wb-blok">
-                {r.line_type === 'labour' ? 'Werk' : 'Reistijd'} {r.start_time!.slice(0, 5)}–{r.end_time!.slice(0, 5)} ({getal(Number(r.quantity))} uur)
+                {r.line_type === 'labour' ? 'Werk' : 'Reistijd'} {r.start_time!.slice(0, 5)}–{r.end_time!.slice(0, 5)}{(r.persons ?? 1) > 1 ? ` · ${manTekst(r.persons!)}` : ''} ({getal(Number(r.quantity))} uur)
               </span>
             ))}
             <span className="r360-wb-blok"><b>Totaal werk {getal(somVandaag('labour'))} uur</b>

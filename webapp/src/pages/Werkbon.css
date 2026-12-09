@@ -152,3 +152,7 @@
 .r360-og-waarde { max-width: 60%; overflow-wrap: anywhere; text-align: right; }
 .r360-og-notitie { white-space: pre-wrap; }
 .r360-wb-afspraak { color: var(--ion-color-warning-shade, #b26b00) !important; white-space: pre-wrap; }
+
+/* Met hoeveel man */
+.r360-wb-personen { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 0; }
+.r360-wb-personen .r360-small { margin-right: 6px; }
