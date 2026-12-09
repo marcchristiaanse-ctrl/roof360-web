@@ -41,6 +41,7 @@ export type Regel = {
   unit: string | null; work_date: string | null; article_id: string | null; article_code: string | null;
   note: string | null; sort_order: number; version: number; deleted_at: string | null;
   start_time?: string | null; end_time?: string | null;
+  persons?: number;   // migratie 0039: met hoeveel man (quantity is het totaal)
 };
 export type WerkbonFoto = {
   id: string; work_order_id: string; storage_path: string; thumbnail_path: string | null; caption: string;
@@ -71,7 +72,7 @@ export const urgentieNamen: Record<Melding['urgency'], string> = {
 // Nog niet geplakt in Supabase? Dan een duidelijke melding in plaats van een technische fout.
 export const NIET_KLAAR = 'De werkbon staat nog niet klaar in Supabase. Plak eerst de SQL van de werkbon-stap.';
 const nietKlaar = (m: string) =>
-  /work_order_photos|search_articles|import_article_list|my_article_lists|solution|article_id/.test(m)
+  /work_order_photos|search_articles|import_article_list|my_article_lists|solution|article_id|persons/.test(m)
   && /does not exist|not find|schema cache|could not find/i.test(m);
 export const LEKKEN_NIET_KLAAR = 'Meerdere lekplekken staan nog niet klaar in Supabase. Plak eerst de SQL van stap 0023 (meerdere lekplekken).';
 export const KANTOOR_NIET_KLAAR = 'Dit staat nog niet klaar in Supabase. Plak eerst de SQL van stap 0021 (opdrachtgever, planning en lekplek).';
@@ -264,12 +265,14 @@ export const haalRegels = async (werkbonId: string) =>
 
 export async function regelToevoegen(tenantId: string, werkbonId: string, r: {
   soort: RegelSoort; omschrijving: string; aantal: number; eenheid: string; datum?: string | null;
-  artikel?: Artikel | null; volgorde: number; begin?: string | null; eind?: string | null;
+  artikel?: Artikel | null; volgorde: number; begin?: string | null; eind?: string | null; personen?: number;
 }): Promise<Regel> {
   // Begin- en eindtijd alleen meesturen als ze er zijn (werkt zo ook vóór migratie 0016).
   const tijden = r.begin && r.eind ? { start_time: r.begin, end_time: r.eind } : {};
+  // Personen alleen meesturen als het er meer dan 1 zijn (werkt zo ook vóór migratie 0039).
+  const personen = r.personen && r.personen > 1 ? { persons: r.personen } : {};
   const { data } = await bewaarOfWacht<Regel>(tenantId, 'work_order_lines', {
-    ...tijden,
+    ...tijden, ...personen,
     id: nieuweId(), work_order_id: werkbonId, line_type: r.soort, description: r.omschrijving.trim(),
     quantity: r.aantal, unit: r.eenheid.trim() || null, work_date: r.datum ?? null,
     article_id: r.artikel?.id ?? null, article_code: r.artikel?.code ?? null, sort_order: r.volgorde,

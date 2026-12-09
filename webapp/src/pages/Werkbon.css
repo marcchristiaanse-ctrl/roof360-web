@@ -105,6 +105,8 @@
 .r360-wb-voorstel__tabel td { padding: 3px 4px; border-top: 1px solid #e3e7ec; vertical-align: top; white-space: normal; }
 .r360-wb-voorstel__bedrag { text-align: right; white-space: nowrap !important; }
 .r360-wb-klok-loopt { color: var(--ion-color-danger, #eb445a); }
+.r360-wb-pauze { color: var(--ion-color-warning-shade, #b8860b); }
+.r360-wb-blok { display: block; margin-top: 2px; }
 .r360-wb-treffer { color: var(--ion-color-medium, #6b7280); font-style: italic; white-space: normal; }
 .r360-wb-bericht { white-space: pre-wrap; font-family: inherit; font-size: 14px; margin: 6px 0; line-height: 1.45; }
 .r360-wb-deelknoppen { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 8px; }
@@ -150,3 +152,7 @@
 .r360-og-waarde { max-width: 60%; overflow-wrap: anywhere; text-align: right; }
 .r360-og-notitie { white-space: pre-wrap; }
 .r360-wb-afspraak { color: var(--ion-color-warning-shade, #b26b00) !important; white-space: pre-wrap; }
+
+/* Met hoeveel man */
+.r360-wb-personen { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 0; }
+.r360-wb-personen .r360-small { margin-right: 6px; }
