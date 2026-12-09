@@ -319,6 +319,8 @@ function NieuweRegel({ t, mij, werkbonId, volgorde, toegevoegd }: {
   const [dag, setDag] = useState(vandaag());
   const [begin, setBegin] = useState('');
   const [eind, setEind] = useState('');
+  // Uren: invullen met van–tot (telt het juiste tarief) of gewoon een aantal uren.
+  const [invoer, setInvoer] = useState<'tijd' | 'uren'>('tijd');
   const [zoek, setZoek] = useState('');
   const [treffers, setTreffers] = useState<Artikel[]>([]);
   const [zoeken, setZoeken] = useState(false);
@@ -354,9 +356,9 @@ function NieuweRegel({ t, mij, werkbonId, volgorde, toegevoegd }: {
   }
 
   const metTijd = soort === 'labour' || (soort === 'travel' && eenheid === 'uur');
-  const tijdUren = metTijd && begin && eind ? urenTussen(begin, eind) : null;
+  const tijdUren = metTijd && invoer === 'tijd' && begin && eind ? urenTussen(begin, eind) : null;
   // Uren en reistijd: per persoon ingevuld (of van/tot), keer het aantal man.
-  const perPersoon = tijdUren ?? leesGetal(aantal);
+  const perPersoon = metTijd && invoer === 'tijd' ? tijdUren : leesGetal(aantal);
   const man = metTijd ? personen : 1;
   const n = perPersoon === null ? null : (metTijd ? perPersoon * man : perPersoon);
   const beschrijving = soort === 'labour' ? (omschrijving.trim() || 'Uren')
@@ -422,50 +424,73 @@ function NieuweRegel({ t, mij, werkbonId, volgorde, toegevoegd }: {
       {(soort === 'labour' || soort === 'travel' || soort === 'other') && (
         <IonItem>
           <IonInput label={soort === 'other' ? 'Omschrijving' : 'Omschrijving (niet verplicht)'} labelPlacement="stacked"
-            placeholder={soort === 'labour' ? 'Bijvoorbeeld: 2 man' : soort === 'travel' ? 'Bijvoorbeeld: heen en terug' : 'Bijvoorbeeld: hoogwerker'}
+            placeholder={soort === 'labour' ? 'Bijvoorbeeld: dakbedekking hersteld' : soort === 'travel' ? 'Bijvoorbeeld: heen en terug' : 'Bijvoorbeeld: hoogwerker'}
             value={omschrijving} onIonInput={e => setOmschrijving(String(e.detail.value ?? ''))} />
         </IonItem>
       )}
-      <div className="r360-wb-rij">
-        <IonItem>
-          <IonInput label={metTijd ? 'Uren per persoon' : soort === 'travel' ? 'Aantal' : 'Hoeveelheid'} labelPlacement="stacked" inputmode={soort === 'material' ? 'text' : 'decimal'}
-            placeholder={soort === 'material' ? 'bijv. 1/4' : '0'} value={tijdUren != null ? String(tijdUren).replace('.', ',') : aantal} readonly={tijdUren != null} onIonInput={e => setAantal(String(e.detail.value ?? ''))} />
-        </IonItem>
-        <IonItem>
-          {soort === 'travel'
-            ? <IonSelect label="Eenheid" labelPlacement="stacked" value={eenheid} onIonChange={e => setEenheid(e.detail.value)}>
-                {reisEenheden.map(e => <IonSelectOption key={e} value={e}>{e}</IonSelectOption>)}
-              </IonSelect>
-            : <IonInput label="Eenheid" labelPlacement="stacked" value={eenheid} readonly={soort === 'labour'}
-                onIonInput={e => setEenheid(String(e.detail.value ?? ''))} />}
-        </IonItem>
-        {(soort === 'labour' || soort === 'travel') && (
+      {metTijd ? <>
+        {soort === 'travel' && (
           <IonItem>
-            <IonInput label="Datum" labelPlacement="stacked" type="date" value={dag} onIonInput={e => setDag(String(e.detail.value ?? vandaag()))} />
+            <IonSelect label="Eenheid" value={eenheid} onIonChange={e => setEenheid(e.detail.value)}>
+              {reisEenheden.map(e => <IonSelectOption key={e} value={e}>{e}</IonSelectOption>)}
+            </IonSelect>
           </IonItem>
         )}
-      </div>
-      {metTijd && (
+        <IonItem>
+          <IonInput label="Datum" type="date" value={dag} onIonInput={e => setDag(String(e.detail.value ?? vandaag()))} />
+        </IonItem>
+        <IonItem lines="none">
+          <IonSegment value={invoer} onIonChange={e => {
+            const v = e.detail.value === 'uren' ? 'uren' : 'tijd';
+            setInvoer(v);
+            if (v === 'uren') { setBegin(''); setEind(''); } else setAantal('');
+          }}>
+            <IonSegmentButton value="tijd"><IonLabel>Van – tot</IonLabel></IonSegmentButton>
+            <IonSegmentButton value="uren"><IonLabel>Aantal uren</IonLabel></IonSegmentButton>
+          </IonSegment>
+        </IonItem>
+        {invoer === 'tijd' ? <>
+          <IonItem>
+            <IonInput label="Van" type="time" value={begin} onIonInput={e => setBegin(String(e.detail.value ?? ''))} />
+          </IonItem>
+          <IonItem>
+            <IonInput label="Tot" type="time" value={eind} onIonInput={e => setEind(String(e.detail.value ?? ''))} />
+          </IonItem>
+        </> : (
+          <IonItem>
+            <IonInput label={personen > 1 ? 'Uren per man' : 'Uren'} inputmode="decimal" placeholder="bijv. 4 of 2,5"
+              value={aantal} onIonInput={e => setAantal(String(e.detail.value ?? ''))} />
+          </IonItem>
+        )}
+        <IonItem lines="none"><PersonenKeuze waarde={personen} kies={setPersonen} /></IonItem>
+        <IonItem lines="none">
+          <IonLabel className="ion-text-wrap">
+            {perPersoon !== null && perPersoon > 0
+              ? <b>{man > 1 ? `${getal(perPersoon)} uur × ${man} man = ` : ''}{getal(perPersoon * man)} uur op de bon{tijdUren && eind <= begin ? ' (tot de volgende dag)' : ''}</b>
+              : <span className="r360-small">{invoer === 'tijd' ? 'Vul in hoe laat je begon en stopte. Avond- en weekendtarief rekent de app dan zelf.' : 'Vul het aantal uren in.'}</span>}
+          </IonLabel>
+        </IonItem>
+      </> : (
         <div className="r360-wb-rij">
           <IonItem>
-            <IonInput label="Van" labelPlacement="stacked" type="time" value={begin} onIonInput={e => setBegin(String(e.detail.value ?? ''))} />
+            <IonInput label={soort === 'travel' ? 'Aantal' : 'Hoeveelheid'} labelPlacement="stacked" inputmode={soort === 'material' ? 'text' : 'decimal'}
+              placeholder={soort === 'material' ? 'bijv. 1/4' : '0'} value={aantal} onIonInput={e => setAantal(String(e.detail.value ?? ''))} />
           </IonItem>
           <IonItem>
-            <IonInput label="Tot" labelPlacement="stacked" type="time" value={eind} onIonInput={e => setEind(String(e.detail.value ?? ''))} />
+            {soort === 'travel'
+              ? <IonSelect label="Eenheid" labelPlacement="stacked" value={eenheid} onIonChange={e => setEenheid(e.detail.value)}>
+                  {reisEenheden.map(e => <IonSelectOption key={e} value={e}>{e}</IonSelectOption>)}
+                </IonSelect>
+              : <IonInput label="Eenheid" labelPlacement="stacked" value={eenheid}
+                  onIonInput={e => setEenheid(String(e.detail.value ?? ''))} />}
           </IonItem>
-          <IonItem lines="none">
-            <IonLabel className="r360-small ion-text-wrap">
-              {tijdUren ? `= ${getal(tijdUren)} uur${eind <= begin ? ' (tot de volgende dag)' : ''}` : 'Met van/tot telt het juiste tarief.'}
-            </IonLabel>
-          </IonItem>
+          {soort === 'travel' && (
+            <IonItem>
+              <IonInput label="Datum" labelPlacement="stacked" type="date" value={dag} onIonInput={e => setDag(String(e.detail.value ?? vandaag()))} />
+            </IonItem>
+          )}
         </div>
       )}
-      {metTijd && <>
-        <IonItem lines="none"><PersonenKeuze waarde={personen} kies={setPersonen} /></IonItem>
-        {perPersoon !== null && perPersoon > 0 && man > 1 && (
-          <IonItem lines="none"><IonLabel className="r360-small"><b>{getal(perPersoon)} uur × {man} man = {getal(perPersoon * man)} uur</b> op de bon</IonLabel></IonItem>
-        )}
-      </>}
       {soort === 'material' && (
         <div className="r360-wb-snel" aria-label="Snel kiezen">
           {['1/4', '1/2', '3/4', '1', '2', '5'].map(w => (
