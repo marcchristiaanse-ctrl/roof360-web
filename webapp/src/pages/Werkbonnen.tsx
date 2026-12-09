@@ -7,7 +7,7 @@ import { add } from 'ionicons/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { gebouwTitel, haalGebouwen, type GebouwLink } from '../gegevens';
 import { bonPast, haalMedewerkers, haalWerkbonnen, zoekTreffer, zoekWerkbonnen, zoekWoorden, magPrijzenZien, statusNamen, toewijzingNamen, type Werkbon } from '../werkbon';
-import { metCache } from '../offline';
+import { metCache, useVers } from '../offline';
 import { OfflineBalk, planTekst } from './WerkbonDelen';
 import { Planning, TeFactureren } from './WerkbonOverzichten';
 import { Aanvragen } from './KlantKantoor';
@@ -49,6 +49,7 @@ export default function Werkbonnen() {
   }, [bedrijf?.tenant_id]);
   useEffect(ophalen, [ophalen]);
   useIonViewWillEnter(ophalen, [ophalen]);
+  useVers(ophalen);
 
   const adres = (id: string) => (gebouwen[id] ? gebouwTitel(gebouwen[id]) : '');
   // Zoeken ook in oudere bonnen op de server (de lijst hierboven heeft alleen de nieuwste 300).

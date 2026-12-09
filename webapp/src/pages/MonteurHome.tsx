@@ -7,7 +7,7 @@ import { Chevron, IconPersonCircle, IconPlusSquare, IconWrench } from '../compon
 import { gebouwTitel, haalGebouwen, type GebouwLink } from '../gegevens';
 import { haalWerkbonnen, statusNamen, type Werkbon } from '../werkbon';
 import { Meldingen } from './Meldingen';
-import { metCache } from '../offline';
+import { metCache, useVers } from '../offline';
 import { OfflineBalk, planTekst } from './WerkbonDelen';
 import './MonteurHome.css';
 
@@ -25,6 +25,7 @@ export default function MonteurHome({ naam, tenantId, bedrijfNaam }: { naam: str
   }, [tenantId]);
   useEffect(laad, [laad]);
   useIonViewWillEnter(laad, [laad]);
+  useVers(laad);
 
   const adres = (b: Werkbon) => (gebouwen[b.building_id] ? gebouwTitel(gebouwen[b.building_id]) : '');
   const wacht = (bonnen ?? []).filter(b => b.assignment_status === 'pending');
