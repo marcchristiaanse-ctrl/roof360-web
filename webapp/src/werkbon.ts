@@ -551,6 +551,8 @@ export type Tarieven = {
   liberation_day?: 'never' | 'lustrum' | 'always';
   // Aan/uit per bedrijf (migratie 0017).
   travel_hours_enabled?: boolean; travel_km_enabled?: boolean;
+  // Opslag op arbeid % (migratie 0040).
+  labour_markup_pct?: number;
 };
 export type Blok = 'normal' | 'evening' | 'weekend' | 'holiday';
 export const blokNamen: Record<Blok, string> = { normal: 'normaal', evening: 'avond/nacht', weekend: 'weekend', holiday: 'feestdag' };
@@ -562,7 +564,7 @@ export function urenTussen(begin: string, eind: string): number | null {
   return Math.round(((b - a + 1440) % 1440) / 60 * 100) / 100;
 }
 export type PrijsRegel = { id: string | null; line_type: RegelSoort | 'callout'; description: string; quantity: number; unit: string | null; block?: Blok | null; unit_price: number | null; amount: number | null };
-export type Prijs = { lines: PrijsRegel[]; subtotal: number; vat_pct: number; vat: number; total: number; missing_prices: number; vat_reverse_charge?: boolean };
+export type Prijs = { lines: PrijsRegel[]; subtotal: number; vat_pct: number; vat: number; total: number; missing_prices: number; vat_reverse_charge?: boolean; party_rates?: boolean };
 export const PRIJZEN_NIET_KLAAR = 'Prijzen staan nog niet klaar in Supabase. Plak eerst de SQL van de prijzen-stap.';
 async function prijsRpc<T>(naam: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.rpc(naam, args);
@@ -577,6 +579,26 @@ export const haalTarieven = async (tenantId: string): Promise<Tarieven | null> =
   ((await prijsRpc<Tarieven[]>('my_service_rates', { p_tenant_id: tenantId })) ?? [])[0] ?? null;
 export const tarievenBewaren = (tenantId: string, t: Partial<Tarieven>) =>
   prijsRpc<void>('set_service_rates', { p_tenant_id: tenantId, p_rates: t });
+
+// Afwijkende tarieven per opdrachtgever (migratie 0040). Alleen eigenaar/beheerder; leeg = standaard.
+export type KlantTarief = {
+  party_id: string; party_name?: string;
+  labour_rate: number | null; travel_rate_hour: number | null; travel_rate_km: number | null;
+  callout_fee: number | null; material_markup_pct: number | null; labour_markup_pct: number | null;
+};
+export const KLANTTARIEF_VELDEN = ['labour_rate', 'travel_rate_hour', 'travel_rate_km', 'callout_fee', 'material_markup_pct', 'labour_markup_pct'] as const;
+export const KLANTTARIEVEN_NIET_KLAAR = 'Tarieven per opdrachtgever staan nog niet klaar in Supabase (migratie 0040).';
+export async function haalKlantTarieven(tenantId: string): Promise<KlantTarief[]> {
+  const { data, error } = await supabase.rpc('party_service_rates_list', { p_tenant_id: tenantId });
+  if (error) {
+    if (/party_service_rates/.test(error.message) && /not find|does not exist|schema cache/i.test(error.message)) throw new Error(KLANTTARIEVEN_NIET_KLAAR);
+    throw new Error(error.message);
+  }
+  const n = (x: unknown) => (x == null ? null : Number(x));
+  return ((data ?? []) as KlantTarief[]).map(r => ({ ...r, ...Object.fromEntries(KLANTTARIEF_VELDEN.map(k => [k, n(r[k])])) }) as KlantTarief);
+}
+export const klantTariefBewaren = (tenantId: string, partyId: string, t: Partial<Record<typeof KLANTTARIEF_VELDEN[number], number | null>>) =>
+  prijsRpc<void>('set_party_service_rates', { p_tenant_id: tenantId, p_party_id: partyId, p_rates: t });
 /** Welke reis-keuzes de werkbon toont (geen bedragen, ook voor monteurs). Zonder migratie 0017: alles aan. */
 export type ReisInstellingen = { travel_hours: boolean; travel_km: boolean };
 export async function haalReisInstellingen(tenantId: string): Promise<ReisInstellingen> {
