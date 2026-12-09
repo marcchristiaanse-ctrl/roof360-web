@@ -9,6 +9,7 @@ import { GetalInvoer } from '../components/GetalInvoer';
 import { haalTarieven, tarievenBewaren, type Tarieven as TarievenT } from '../werkbon';
 import { useBedrijf } from '../useBedrijf';
 import { BoekhoudingBlok } from './Boekhouding';
+import { KlantTarieven } from './KlantTarieven';
 import { Melding, NietIngelogd } from './Gebouwen';
 import './Account.css';
 import './Gebouwen.css';
@@ -74,6 +75,12 @@ export default function Tarieven() {
               <IonList inset>
                 <IonItem><GetalInvoer label="Uurtarief monteur (€ per uur)" waarde={tar.labour_rate} onWijzig={zet('labour_rate')} /></IonItem>
                 <IonItem><GetalInvoer label="Voorrijkosten per werkbon (€, 0 = geen)" waarde={tar.callout_fee} onWijzig={zet('callout_fee')} /></IonItem>
+                {tar.labour_markup_pct !== undefined && <>
+                  <IonItem><GetalInvoer label="Opslag op arbeid (%)" waarde={tar.labour_markup_pct} onWijzig={zet('labour_markup_pct')} /></IonItem>
+                  <IonItem lines="none"><IonLabel className="r360-small ion-text-wrap">
+                    Komt bovenop het uurtarief (ook avond, weekend en feestdag). 0 = geen opslag.
+                  </IonLabel></IonItem>
+                </>}
               </IonList>
 
               <div className="r360-section">Uurtarief monteur per blok (leeg = normaal tarief)</div>
@@ -138,6 +145,7 @@ export default function Tarieven() {
                 <IonButton expand="block" disabled={bezig} onClick={bewaar}>{bezig ? <IonSpinner name="crescent" /> : 'Tarieven opslaan'}</IonButton>
               </div>
               <p className="r360-uitleg">Monteurs zien deze bedragen niet. Kantoor (eigenaar, beheerder, planner) ziet in elke werkbon wat hij kost.</p>
+              {t && <KlantTarieven t={t} standaard={tar} />}
               {t && <BoekhoudingBlok t={t} />}
             </>}
         </div>
@@ -155,5 +163,6 @@ function numeriek(r: TarievenT): TarievenT {
     labour_rate_evening: o(r.labour_rate_evening), labour_rate_weekend: o(r.labour_rate_weekend), labour_rate_holiday: o(r.labour_rate_holiday),
     travel_rate_evening: o(r.travel_rate_evening), travel_rate_weekend: o(r.travel_rate_weekend), travel_rate_holiday: o(r.travel_rate_holiday),
     liberation_day: r.liberation_day ?? 'lustrum',
+    ...(r.labour_markup_pct === undefined ? {} : { labour_markup_pct: n(r.labour_markup_pct) }),
     ...(r.travel_hours_enabled === undefined ? {} : { travel_hours_enabled: r.travel_hours_enabled !== false, travel_km_enabled: r.travel_km_enabled !== false }) };
 }

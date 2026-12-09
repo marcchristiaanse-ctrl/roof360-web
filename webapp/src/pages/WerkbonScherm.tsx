@@ -751,6 +751,7 @@ function PrijsBlok({ t, werkbonId, sleutel, kort }: { t: string; werkbonId: stri
           </IonItem>
           <IonItem><IonLabel>{prijs.vat_reverse_charge ? 'Btw verlegd (opdrachtgever)' : `Btw ${getal(Number(prijs.vat_pct))}%`}</IonLabel><IonNote slot="end">{euro(Number(prijs.vat))}</IonNote></IonItem>
           <IonItem lines="none"><IonLabel><strong>Totaal</strong></IonLabel><IonNote slot="end"><strong>{euro(Number(prijs.total))}</strong></IonNote></IonItem>
+          {prijs.party_rates && <IonItem lines="none"><IonLabel className="r360-small ion-text-wrap">Met de afgesproken tarieven van deze opdrachtgever.</IonLabel></IonItem>}
           {prijs.missing_prices > 0 && (
             <IonItem lines="none"><IonText color="warning" className="r360-small ion-text-wrap">
               {prijs.missing_prices === 1 ? '1 regel heeft' : `${prijs.missing_prices} regels hebben`} nog geen prijs. Tik op de regel hierboven om een prijs in te vullen; tot die tijd telt hij niet mee.
