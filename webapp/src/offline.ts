@@ -46,9 +46,14 @@ async function doe<T>(winkel: string, modus: IDBTransactionMode, f: (s: IDBObjec
 
 // ---------------- Netwerkfout of echte fout? ----------------
 export function isNetwerkFout(x: unknown): boolean {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  // Een antwoord van de server (met foutcode of status) is nooit "geen bereik", maar een echte fout.
+  if (typeof x === 'object' && x) {
+    const o = x as { code?: unknown; status?: unknown };
+    if ((typeof o.code === 'string' && o.code !== '') || (typeof o.status === 'number' && o.status > 0)) return false;
+  }
   const m = x instanceof Error ? x.message : typeof x === 'object' && x && 'message' in x ? String((x as { message: unknown }).message) : String(x);
-  return (typeof navigator !== 'undefined' && navigator.onLine === false)
-    || /failed to fetch|load failed|networkerror|network request failed|fetch failed|geen verbinding|no connection|keine verbindung|pas de connexion|timed? ?out|aborted/i.test(m);
+  return /failed to fetch|load failed|networkerror|network request failed|fetch failed|network connection was lost|internet connection appears to be offline|geen verbinding|no connection/i.test(m);
 }
 
 // ---------------- Lezen met geheugen ----------------
@@ -60,16 +65,21 @@ export async function cacheBewaar(sleutel: string, waarde: unknown) {
 }
 /**
  * Ophalen; bij geen bereik het laatst bekende antwoord (als dat er is).
- * Duurt het langer dan 8 seconden (zwak bereik), dan ook eerst het bewaarde antwoord.
+ * Duurt het langer dan 8 seconden (trage verbinding of drukke server), dan eerst het bewaarde antwoord,
+ * en zodra het verse antwoord er is, verdwijnt de melding en krijgt het scherm een seintje om te vernieuwen.
  */
 export async function metCache<T>(sleutel: string, ophalen: () => Promise<T>): Promise<T> {
-  const vers = ophalen().then(w => { cacheBewaar(sleutel, w); return w; });
+  const vers = ophalen().then(w => { cacheBewaar(sleutel, w); gelukt(); return w; });
   const traag = new Promise<'traag'>(ok => setTimeout(() => ok('traag'), 8000));
   try {
     const eerst = await Promise.race([vers, traag]);
     if (eerst !== 'traag') return eerst;
     const oud = await cacheLees<T>(sleutel);
-    if (oud !== undefined) { meldStatus({ offline: true }); vers.catch(() => undefined); return oud; }
+    if (oud !== undefined) {
+      meldStatus({ traag: true });
+      vers.then(() => window.dispatchEvent(new Event(VERS)), x => { if (isNetwerkFout(x)) meldStatus({ offline: true, traag: false }); });
+      return oud;
+    }
     return await vers;
   } catch (x) {
     if (isNetwerkFout(x)) {
@@ -80,6 +90,13 @@ export async function metCache<T>(sleutel: string, ophalen: () => Promise<T>): P
     throw x;
   }
 }
+/** Seintje: een traag antwoord is alsnog binnen, haal het scherm opnieuw op. */
+export const VERS = 'roof360:vers';
+export function useVers(f: () => void) {
+  useEffect(() => { window.addEventListener(VERS, f); return () => window.removeEventListener(VERS, f); }, [f]);
+}
+/** De server antwoordde: er is dus bereik. */
+function gelukt() { if (stand.offline || stand.traag) meldStatus({ offline: false, traag: false }); }
 
 // ---------------- Wachtrij ----------------
 export async function wachtrij(): Promise<Rij[]> {
@@ -98,14 +115,16 @@ async function saveRecord(tenant: string, mutatie: string, tabel: string, record
   const { data, error } = await supabase.rpc('save_record', {
     p_tenant_id: tenant, p_mutation_id: mutatie, p_table: tabel, p_record: record, p_expected_version: null,
   });
-  if (error) throw Object.assign(new Error(error.message), { code: error.code });
+  if (error) throw Object.assign(new Error(error.message), { code: error.code || 'server' });
+  gelukt();
   return data;
 }
 async function deleteRecord(tenant: string, mutatie: string, tabel: string, id: string) {
   const { error } = await supabase.rpc('delete_record', {
     p_tenant_id: tenant, p_mutation_id: mutatie, p_table: tabel, p_id: id, p_expected_version: null,
   });
-  if (error) throw Object.assign(new Error(error.message), { code: error.code });
+  if (error) throw Object.assign(new Error(error.message), { code: error.code || 'server' });
+  gelukt();
 }
 
 /**
@@ -170,13 +189,13 @@ export async function versturen(): Promise<void> {
         } else await supabase.storage.from('roof-media').remove(r.paden);
         await haalUitRij(r.sleutel);
       } catch (x) {
-        if (isNetwerkFout(x)) { meldStatus({ offline: true }); return; }
+        if (isNetwerkFout(x)) { meldStatus({ offline: true, traag: false }); return; }
         // De server weigert het (bijvoorbeeld intussen verwijderd): niet blijven proberen, wel laten weten.
         await haalUitRij(r.sleutel);
         meldStatus({ mislukt: `Een wijziging kon niet worden opgeslagen: ${(x as Error).message}` });
       }
     }
-    meldStatus({ offline: false });
+    meldStatus({ offline: false, traag: false });
   } finally {
     bezig = false;
     meldStatus({});
@@ -184,8 +203,8 @@ export async function versturen(): Promise<void> {
 }
 
 // ---------------- Stand voor het scherm ----------------
-export type OfflineStand = { aantal: number; offline: boolean; mislukt: string | null };
-let stand: OfflineStand = { aantal: 0, offline: false, mislukt: null };
+export type OfflineStand = { aantal: number; offline: boolean; traag: boolean; mislukt: string | null };
+let stand: OfflineStand = { aantal: 0, offline: false, traag: false, mislukt: null };
 const luisteraars = new Set<(s: OfflineStand) => void>();
 async function meldStatus(w: Partial<OfflineStand>) {
   const aantal = (await wachtrij()).length;
@@ -201,7 +220,7 @@ export function useOffline(): OfflineStand & { opnieuw: () => void; weg: () => v
 /** Eén keer bij het starten van de app. */
 export function startOffline() {
   if (typeof indexedDB === 'undefined') return;
-  window.addEventListener('online', () => { meldStatus({ offline: false }); void versturen(); });
+  window.addEventListener('online', () => { meldStatus({ offline: false, traag: false }); void versturen(); });
   window.addEventListener('offline', () => meldStatus({ offline: true }));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void versturen(); });
   setInterval(async () => { if ((await wachtrij()).length) void versturen(); }, 30_000);
