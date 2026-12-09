@@ -31,7 +31,11 @@ export function OfflineBalk() {
       <button type="button" onClick={s.weg}>OK</button>
     </div>
   );
-  if (!s.offline && s.aantal === 0) return null;
+  if (!s.offline && s.aantal === 0) return s.traag ? (
+    <div className="r360-offline" role="status">
+      <span>Trage verbinding. Je ziet even wat je het laatst hebt geopend; het scherm wordt vanzelf bijgewerkt.</span>
+    </div>
+  ) : null;
   return (
     <div className="r360-offline" role="status">
       <span>{s.offline ? 'Geen bereik. ' : 'Bezig met versturen. '}

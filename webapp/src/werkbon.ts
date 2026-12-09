@@ -84,9 +84,10 @@ const fout = (m: string) => new Error(/client_location_id|client_contact_id/.tes
   : /only the office/.test(m) ? 'Dit kan alleen kantoor wijzigen.' : m);
 /** Fout van opslaan: eerst onze eigen meldingen, anders de algemene vertaling. */
 const fv = (x: Error & { code?: string }) => { const f = fout(x.message); return f.message !== x.message ? f : new Error(vertaal(x)); };
-async function lees<T>(vraag: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T> {
+async function lees<T>(vraag: PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>): Promise<T> {
   const { data, error } = await vraag;
-  if (error) throw fout(error.message);
+  // De foutcode gaat mee, zodat een serverfout niet als "geen bereik" wordt gezien.
+  if (error) throw Object.assign(fout(error.message), { code: error.code ?? '' });
   return data as T;
 }
 
