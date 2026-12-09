@@ -48,7 +48,7 @@ export type WerkbonFoto = {
 };
 export type FotoFase = 'before' | 'during' | 'after';
 export const faseNamen: Record<FotoFase, string> = { before: 'Voor', during: 'Tijdens', after: 'Na' };
-export type Artikel = { id: string; code: string; name: string; unit: string | null; category: string | null; list_name: string };
+export type Artikel = { id: string; code: string; name: string; unit: string | null; category: string | null; list_name: string; often_used?: boolean };
 export type Lijst = { id: string; name: string; file_name: string | null; article_count: number; is_active: boolean; imported_at: string };
 
 // De keuzelijst in de bon. Eenheid = wat standaard wordt ingevuld.
@@ -375,7 +375,20 @@ export async function zoekArtikelen(tenantId: string, vraag: string): Promise<Ar
 }
 
 /** Materiaal dat deze gebruiker het vaakst op een bon zet (uit zijn laatste 400 materiaalregels). */
-export async function haalVeelgebruikt(userId: string, max = 8): Promise<(Artikel & { keer: number })[]> {
+// Veelgebruikt: de server leert per bedrijf en per monteur wat vaak gebruikt wordt (migratie 0038,
+// frequent_articles). Staat die nog niet in Supabase, dan tellen we zoals eerst de eigen regels.
+export async function haalVeelgebruikt(userId: string, max = 8, tenantId?: string): Promise<(Artikel & { keer: number; eigen?: boolean })[]> {
+  if (tenantId) {
+    const { data, error } = await supabase.rpc('frequent_articles', { p_tenant_id: tenantId, p_limit: max });
+    if (!error) {
+      return ((data ?? []) as (Artikel & { mine: boolean })[]).map(a => ({ ...a, keer: 0, eigen: a.mine }));
+    }
+    if (!/frequent_articles|schema cache|could not find|does not exist/i.test(error.message)) throw new Error(error.message);
+  }
+  return haalEigenVeelgebruikt(userId, max);
+}
+
+async function haalEigenVeelgebruikt(userId: string, max: number): Promise<(Artikel & { keer: number })[]> {
   const { data, error } = await supabase.from('work_order_lines')
     .select('article_id, article_code, description, unit, created_at')
     .eq('line_type', 'material').eq('created_by_user_id', userId).not('article_id', 'is', null).is('deleted_at', null)

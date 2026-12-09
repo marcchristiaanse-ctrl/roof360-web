@@ -307,10 +307,10 @@ function Tekstveld({ label, waarde, bewaar }: { label: string; waarde: string | 
 function NieuweRegel({ t, mij, werkbonId, volgorde, toegevoegd }: {
   t: string; mij: string; werkbonId: string; volgorde: number; toegevoegd: (r: Regel) => void;
 }) {
-  // Wat deze monteur het vaakst gebruikt, bovenaan bij Materiaal.
+  // Wat deze monteur (en anders het bedrijf) het vaakst gebruikt, bovenaan bij Materiaal.
   const [vaak, setVaak] = useState<Artikel[]>([]);
   const [vaakSleutel, setVaakSleutel] = useState(0);
-  useEffect(() => { metCache(`veelgebruikt:${mij}`, () => haalVeelgebruikt(mij)).then(setVaak).catch(() => setVaak([])); }, [mij, vaakSleutel]);
+  useEffect(() => { metCache(`veelgebruikt:${t}:${mij}`, () => haalVeelgebruikt(mij, 8, t)).then(setVaak).catch(() => setVaak([])); }, [t, mij, vaakSleutel]);
   const [soort, setSoort] = useState<RegelSoort>('labour');
   const [aantal, setAantal] = useState('');
   const [eenheid, setEenheid] = useState('uur');
@@ -399,7 +399,7 @@ function NieuweRegel({ t, mij, werkbonId, volgorde, toegevoegd }: {
         </IonItem>
         {zoek.trim().length < 2 && vaak.length > 0 && (
           <div className="r360-wb-vaak" aria-label="Veelgebruikt">
-            <div className="r360-small">Veelgebruikt door jou</div>
+            <div className="r360-small">Veelgebruikt</div>
             {vaak.map(a => (
               <button key={a.id} type="button" onClick={() => kiesArtikel(a)} title={a.code}>{a.name}</button>
             ))}
@@ -407,7 +407,7 @@ function NieuweRegel({ t, mij, werkbonId, volgorde, toegevoegd }: {
         )}
         {treffers.map(a => (
           <IonItem key={a.id} button detail={false} onClick={() => kiesArtikel(a)}>
-            <IonLabel className="ion-text-wrap"><h3>{a.name}</h3><p>{a.code}{a.unit ? ` · per ${a.unit}` : ''}{a.category ? ` · ${a.category}` : ''}</p></IonLabel>
+            <IonLabel className="ion-text-wrap"><h3>{a.often_used ? "⭐ " : ""}{a.name}</h3><p>{a.code}{a.unit ? ` · per ${a.unit}` : ''}{a.category ? ` · ${a.category}` : ''}</p></IonLabel>
           </IonItem>
         ))}
         {zoek.trim().length >= 2 && !zoeken && treffers.length === 0 && !fout && (
