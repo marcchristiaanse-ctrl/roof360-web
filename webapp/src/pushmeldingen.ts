@@ -14,6 +14,28 @@ async function registratie() {
   return navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL });
 }
 
+// Elke stap krijgt een maximale wachttijd, zodat de knop nooit blijft draaien.
+function binnen<T>(ms: number, stap: Promise<T>, fout: string): Promise<T> {
+  return new Promise<T>((goed, mis) => {
+    const klok = setTimeout(() => mis(new Error(fout)), ms);
+    stap.then(w => { clearTimeout(klok); goed(w); }, x => { clearTimeout(klok); mis(x); });
+  });
+}
+
+// Wachten tot de service worker van deze registratie actief is (niet navigator.serviceWorker.ready:
+// die wacht op een worker voor de huidige pagina en kan dan eeuwig blijven wachten).
+function actief(reg: ServiceWorkerRegistration): Promise<void> {
+  if (reg.active) return Promise.resolve();
+  const w = reg.installing ?? reg.waiting;
+  if (!w) return Promise.reject(new Error('geen service worker'));
+  return new Promise((goed, mis) => {
+    w.addEventListener('statechange', () => {
+      if (w.state === 'activated') goed();
+      else if (w.state === 'redundant') mis(new Error('service worker mislukt'));
+    });
+  });
+}
+
 /** Wat is de stand op dit apparaat? */
 export async function pushStatus(): Promise<PushStatus> {
   if (iPhone() && !losseApp()) return 'beginscherm'; // iPhone: alleen vanaf het beginscherm
@@ -36,18 +58,26 @@ async function bewaar(abo: PushSubscription) {
 }
 
 export async function pushAanzetten(): Promise<void> {
-  const toestemming = await Notification.requestPermission();
+  const toestemming = await binnen(60_000, Promise.resolve(Notification.requestPermission()),
+    'Er kwam geen antwoord op de vraag om meldingen toe te staan. Probeer het opnieuw.');
   if (toestemming !== 'granted') throw new Error('Je hebt meldingen niet toegestaan. Zet ze aan bij de instellingen van je telefoon.');
   let sleutel: string;
   try {
-    const r = await fetch(`${DAKHERKENNING_URL}/push/sleutel`);
+    const r = await binnen(10_000, fetch(`${DAKHERKENNING_URL}/push/sleutel`), 'tijd om');
     if (!r.ok) throw new Error();
     sleutel = ((await r.json()) as { publicKey: string }).publicKey;
+    if (!sleutel) throw new Error();
   } catch {
     throw new Error('De Roof360-server is nu niet bereikbaar. Probeer het straks opnieuw.');
   }
-  const reg = await registratie();
-  await navigator.serviceWorker.ready;
+  let reg: ServiceWorkerRegistration;
+  try {
+    reg = await binnen(15_000, registratie(), 'tijd om');
+    await binnen(15_000, actief(reg), 'tijd om');
+  } catch (x) {
+    console.error('service worker', x);
+    throw new Error('De app kon zich niet klaarzetten voor meldingen. Sluit Roof360 helemaal af, open het opnieuw en probeer het nog eens.');
+  }
   let abo = await reg.pushManager.getSubscription();
   // Sleutel van de server veranderd? Dan opnieuw aanmelden.
   const huidige = abo?.options.applicationServerKey;
@@ -55,12 +85,12 @@ export async function pushAanzetten(): Promise<void> {
     await abo.unsubscribe(); abo = null;
   }
   try {
-    abo ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: naarBytes(sleutel) });
+    abo ??= await binnen(20_000, reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: naarBytes(sleutel) }), 'tijd om');
   } catch (x) {
     console.error('push aanmelden', x);
-    throw new Error('Deze browser kon meldingen niet aanzetten. Gebruik een recente versie van Chrome, Safari, Edge of Firefox (op een iPhone vanaf het beginscherm).');
+    throw new Error('Deze browser kon meldingen niet aanzetten. Gebruik een recente versie van Chrome, Safari, Edge of Firefox (op een iPhone of iPad vanaf het beginscherm).');
   }
-  await bewaar(abo);
+  await binnen(15_000, bewaar(abo), 'Opslaan duurde te lang. Controleer je internetverbinding en probeer het opnieuw.');
 }
 
 export async function pushUitzetten(): Promise<void> {

@@ -13,8 +13,13 @@ export function Meldingen({ alleenAlsUit = false, kaart = false }: { alleenAlsUi
 
   async function doe(actie: () => Promise<void>) {
     setBezig(true); setFout(null);
-    try { await actie(); } catch (x) { setFout((x as Error).message); }
-    setStand(await pushStatus().catch(() => 'kan-niet' as const)); setBezig(false);
+    try {
+      await Promise.race([actie(), new Promise<never>((_, mis) => setTimeout(() => mis(new Error('Dit duurde te lang. Probeer het opnieuw.')), 90_000))]);
+    } catch (x) { setFout((x as Error).message); }
+    // Ook de stand opnieuw lezen mag de knop niet laten hangen.
+    const nieuw = await Promise.race([pushStatus(), new Promise<PushStatus>(r => setTimeout(() => r('uit'), 5000))])
+      .catch(() => 'kan-niet' as const);
+    setStand(nieuw); setBezig(false);
   }
 
   const uitleg = stand === 'uit' ? 'Zet meldingen aan, dan zie je meteen als er een werkbon voor je klaarstaat.'
