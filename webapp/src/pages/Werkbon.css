@@ -105,6 +105,8 @@
 .r360-wb-voorstel__tabel td { padding: 3px 4px; border-top: 1px solid #e3e7ec; vertical-align: top; white-space: normal; }
 .r360-wb-voorstel__bedrag { text-align: right; white-space: nowrap !important; }
 .r360-wb-klok-loopt { color: var(--ion-color-danger, #eb445a); }
+.r360-wb-pauze { color: var(--ion-color-warning-shade, #b8860b); }
+.r360-wb-blok { display: block; margin-top: 2px; }
 .r360-wb-treffer { color: var(--ion-color-medium, #6b7280); font-style: italic; white-space: normal; }
 .r360-wb-bericht { white-space: pre-wrap; font-family: inherit; font-size: 14px; margin: 6px 0; line-height: 1.45; }
 .r360-wb-deelknoppen { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 8px; }

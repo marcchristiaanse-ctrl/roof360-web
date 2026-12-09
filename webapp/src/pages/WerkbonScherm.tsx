@@ -251,7 +251,7 @@ export default function WerkbonScherm() {
                 <IonItem lines="none">
                   <StatusStappen bon={bon} kies={kiesStatus} />
                 </IonItem>
-                {t && open && <Klokken t={t} bon={bon} volgorde={regels.reduce((m, r) => Math.max(m, r.sort_order), -1) + 1}
+                {t && open && <Klokken t={t} bon={bon} regels={regels} volgorde={regels.reduce((m, r) => Math.max(m, r.sort_order), -1) + 1}
                   toegevoegd={r => setRegels(l => [...l, r])} status={s => bewaarVeld({ status: s, completed_at: null })} />}
                 {klaar && <IonItem lines="none">
                   <IonLabel className="ion-text-wrap r360-small r360-wb-samenvatting">
@@ -904,6 +904,14 @@ function leesKlok(id: string): LopendeKlok | null {
 function zetKlok(id: string, k: LopendeKlok | null) {
   try { if (k) localStorage.setItem(klokSleutel(id), JSON.stringify(k)); else localStorage.removeItem(klokSleutel(id)); } catch { /* privé-venster */ }
 }
+// Pauze: alleen een geheugensteun op de telefoon (sinds wanneer). De uren van voor de pauze staan al op de bon.
+const pauzeSleutel = (id: string) => `roof360:pauze:${id}`;
+function leesPauze(id: string): string | null {
+  try { return localStorage.getItem(pauzeSleutel(id)); } catch { return null; }
+}
+function zetPauze(id: string, sinds: string | null) {
+  try { if (sinds) localStorage.setItem(pauzeSleutel(id), sinds); else localStorage.removeItem(pauzeSleutel(id)); } catch { /* privé-venster */ }
+}
 /** Afronden op het dichtstbijzijnde kwartier. */
 function kwartier(d: Date): Date {
   const n = new Date(d); const m = n.getMinutes() + n.getSeconds() / 60;
@@ -913,22 +921,24 @@ const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.g
 const dagVan = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const duur = (ms: number) => { const m = Math.max(0, Math.floor(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} u ${String(m % 60).padStart(2, '0')} min`; };
 
-function Klokken({ t, bon, volgorde, toegevoegd, status }: {
-  t: string; bon: Werkbon; volgorde: number; toegevoegd: (r: Regel) => void; status: (s: WerkbonStatus) => void;
+function Klokken({ t, bon, regels, volgorde, toegevoegd, status }: {
+  t: string; bon: Werkbon; regels: Regel[]; volgorde: number; toegevoegd: (r: Regel) => void; status: (s: WerkbonStatus) => void;
 }) {
   const [klok, setKlok] = useState<LopendeKlok | null>(() => leesKlok(bon.id));
+  const [pauze, setPauze] = useState<string | null>(() => leesPauze(bon.id));
   const [nu, setNu] = useState(Date.now());
   const [bezig, setBezig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
   const [klaar, setKlaar] = useState<string | null>(null);
   const [reis, setReis] = useState<ReisInstellingen>({ travel_hours: true, travel_km: true });
   useEffect(() => { haalReisInstellingen(t).then(setReis); }, [t]);
-  useEffect(() => { setKlok(leesKlok(bon.id)); }, [bon.id]);
-  useEffect(() => { if (!klok) return; const i = window.setInterval(() => setNu(Date.now()), 20_000); return () => window.clearInterval(i); }, [klok]);
+  useEffect(() => { setKlok(leesKlok(bon.id)); setPauze(leesPauze(bon.id)); }, [bon.id]);
+  useEffect(() => { if (!klok && !pauze) return; const i = window.setInterval(() => setNu(Date.now()), 20_000); return () => window.clearInterval(i); }, [klok, pauze]);
 
   function start(soort: LopendeKlok['soort']) {
     const k = { soort, start: new Date().toISOString() };
     zetKlok(bon.id, k); setKlok(k); setNu(Date.now()); setFout(null); setKlaar(null);
+    zetPauze(bon.id, null); setPauze(null);
     const s: WerkbonStatus = soort === 'travel' ? 'en_route' : 'on_site';
     if (bon.status !== s) status(s);
   }
@@ -954,6 +964,19 @@ function Klokken({ t, bon, volgorde, toegevoegd, status }: {
     finally { setBezig(false); }
   }
   async function aangekomen() { if (await stop()) start('labour'); }
+  async function pauzeNemen() {
+    const sinds = new Date().toISOString();
+    if (await stop()) { zetPauze(bon.id, sinds); setPauze(sinds); setNu(Date.now()); setKlaar(null); }
+  }
+  function pauzeKlaar() { zetPauze(bon.id, null); setPauze(null); }
+
+  // Wat er vandaag al op de bon staat (uren en reistijd met van/tot), zodat zichtbaar is dat het bewaard is.
+  const vandaagDag = dagVan(new Date());
+  const vandaag = regels
+    .filter(r => !r.deleted_at && r.work_date === vandaagDag && (r.line_type === 'labour' || r.line_type === 'travel') && r.start_time && r.end_time)
+    .sort((a, b) => (a.start_time ?? '').localeCompare(b.start_time ?? ''));
+  const somVandaag = (soort: RegelSoort) => vandaag.filter(r => r.line_type === soort).reduce((n, r) => n + Number(r.quantity || 0), 0);
+  const alGewerkt = somVandaag('labour') > 0;
   function vergeten() {
     if (!window.confirm('Klok stoppen zonder uren op de bon te zetten?')) return;
     zetKlok(bon.id, null); setKlok(null);
@@ -969,15 +992,41 @@ function Klokken({ t, bon, volgorde, toegevoegd, status }: {
         </IonItem>
         <IonItem lines="none">
           {klok.soort === 'travel' && <IonButton slot="start" disabled={bezig} onClick={aangekomen}>Aangekomen: start werk</IonButton>}
+          {klok.soort === 'labour' && <IonButton slot="start" fill="outline" disabled={bezig} onClick={pauzeNemen}>⏸ Pauze</IonButton>}
           <IonButton slot="end" color="danger" disabled={bezig} onClick={stop}>{bezig ? <IonSpinner name="crescent" /> : '■ Stop'}</IonButton>
         </IonItem>
         <IonItem lines="none"><IonButton fill="clear" size="small" color="medium" onClick={vergeten}>Klok per ongeluk aangezet</IonButton></IonItem>
+      </> : pauze ? <>
+        <IonItem lines="none">
+          <IonLabel className="ion-text-wrap">
+            <h3 className="r360-row-title r360-wb-pauze">⏸ Pauze sinds {hhmm(new Date(pauze))} ({duur(nu - new Date(pauze).getTime())})</h3>
+            <p>Je uren van voor de pauze staan op de bon. Tik op <b>Verder na pauze</b> als je weer begint.</p>
+          </IonLabel>
+        </IonItem>
+        <IonItem lines="none">
+          <IonButton slot="start" onClick={() => start('labour')}>▶ Verder na pauze</IonButton>
+          <IonButton slot="end" fill="clear" color="medium" onClick={pauzeKlaar}>Klaar voor vandaag</IonButton>
+        </IonItem>
       </> : <>
         <IonItem lines="none">
           {reis.travel_hours && <IonButton slot="start" fill="outline" onClick={() => start('travel')}>▶ Start rijden</IonButton>}
-          <IonButton slot="end" onClick={() => start('labour')}>▶ Start werk</IonButton>
+          <IonButton slot="end" onClick={() => start('labour')}>{alGewerkt ? '▶ Verder met werk' : '▶ Start werk'}</IonButton>
         </IonItem>
       </>}
+      {vandaag.length > 0 && (
+        <IonItem lines="none">
+          <IonLabel className="ion-text-wrap r360-small">
+            <b>Vandaag op de bon</b>
+            {vandaag.map(r => (
+              <span key={r.id} className="r360-wb-blok">
+                {r.line_type === 'labour' ? 'Werk' : 'Reistijd'} {r.start_time!.slice(0, 5)}–{r.end_time!.slice(0, 5)} ({getal(Number(r.quantity))} uur)
+              </span>
+            ))}
+            <span className="r360-wb-blok"><b>Totaal werk {getal(somVandaag('labour'))} uur</b>
+              {somVandaag('travel') > 0 ? ` · reistijd ${getal(somVandaag('travel'))} uur` : ''}</span>
+          </IonLabel>
+        </IonItem>
+      )}
       {klaar && <IonItem lines="none"><IonText color="success" className="r360-small ion-text-wrap">{klaar}</IonText></IonItem>}
       {fout && <IonItem lines="none"><IonText color="danger" className="r360-small ion-text-wrap">{fout}</IonText></IonItem>}
   </>;
