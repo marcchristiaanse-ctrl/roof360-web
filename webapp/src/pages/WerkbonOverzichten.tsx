@@ -13,6 +13,7 @@ import {
 } from '../werkbon';
 import { bewaarBestand, deelOfBewaar, maakWerkbonnenPdf, type WerkbonPdfGegevens } from '../werkbonPdf';
 import { datum } from '../taal';
+import { haalBoekingen, haalSnelstartStatus, naarSnelstart, type Boeking } from '../snelstart';
 
 const tijd = (iso: string) => new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
 const dagSleutel = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
@@ -119,6 +120,11 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
   // Factuurvoorstel per bon voor SnelStart (migratie 0029); null = nog niet beschikbaar.
   const [voorstellen, setVoorstellen] = useState<Record<string, Factuurvoorstel | null>>({});
   const [openVoorstel, setOpenVoorstel] = useState<string | null>(null);
+  // Koppeling met SnelStart (migratie 0041): alleen als het bedrijf gekoppeld is.
+  const [gekoppeld, setGekoppeld] = useState(false);
+  const [boekingen, setBoekingen] = useState<Record<string, Boeking>>({});
+  const [geboekt, setGeboekt] = useState<string[]>([]);
+  const [voortgang, setVoortgang] = useState<string | null>(null);
   const adres = (id: string) => gebouwen[id] ? gebouwTitel(gebouwen[id]) : '';
 
   async function laad() {
@@ -126,6 +132,8 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
     try {
       const l = await haalTeFactureren(t);
       setBonnen(l); setGekozen(new Set(l.map(b => b.id)));
+      haalSnelstartStatus(t).then(st => setGekoppeld(st.gekoppeld)).catch(() => setGekoppeld(false));
+      haalBoekingen(t, l.map(b => b.id)).then(bs => setBoekingen(Object.fromEntries(bs.map(x => [x.work_order_id, x])))).catch(() => undefined);
       haalOpdrachtgevers(t).then(o => setOpdrachtgevers(Object.fromEntries(o.map(x => [x.id, x])))).catch(() => undefined);
       // Bedragen per bon (de database rekent), een paar tegelijk.
       for (let i = 0; i < l.length; i += 4) {
@@ -188,6 +196,27 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
     setMelding(`De facturen voor SnelStart staan in je downloads.${niet ? ` Let op: bij ${niet === 1 ? '1 werkbon' : `${niet} werkbonnen`} ontbreekt nog iets (zie de oranje regels).` : ''}`);
   }
 
+  // Naar SnelStart: één voor één, alleen bonnen die klaar zijn. Gelukt = gefactureerd (verdwijnt uit deze lijst).
+  const klaarVoorSnelstart = keuze.filter(b => voorstellen[b.id]?.klaar && boekingen[b.id]?.status !== 'booked');
+  async function snelstartBoeken() {
+    setBezig('snelstart'); setFout(null); setMelding(null);
+    const goed: string[] = [];
+    let mis = 0;
+    for (const [i, b] of klaarVoorSnelstart.entries()) {
+      setVoortgang(`${i + 1} van ${klaarVoorSnelstart.length}: ${b.number}`);
+      const r = await naarSnelstart(t, b.id);
+      if (r.status === 'booked') goed.push(`${b.number} → factuur ${r.factuurnummer ?? ''}${r.bestond ? ' (stond er al)' : ''}`);
+      else {
+        mis++;
+        setBoekingen(x => ({ ...x, [b.id]: { work_order_id: b.id, status: 'failed', invoice_number: null, message: r.melding ?? 'Mislukt.', booked_at: null } }));
+      }
+    }
+    setVoortgang(null); setBezig(null);
+    setGeboekt(goed);
+    setMelding(`${goed.length === 1 ? '1 werkbon' : `${goed.length} werkbonnen`} in SnelStart gezet${mis ? `, ${mis} mislukt (zie de rode melding bij de werkbon)` : ''}.`);
+    if (goed.length) await laad();
+  }
+
   async function gefactureerd() {
     setBezig('fact'); setFout(null); setMelding(null);
     let n = 0;
@@ -223,6 +252,8 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
                 <p>{adres(b.building_id)}{b.completed_at ? ` · afgerond ${datum(b.completed_at, { day: 'numeric', month: 'short' })}` : ''}</p>
                 {p && p.missing_prices > 0 && <p className="r360-wb-let">{p.missing_prices === 1 ? '1 regel zonder prijs' : `${p.missing_prices} regels zonder prijs`}</p>}
                 {voorstellen[b.id] && <VoorstelRegel v={voorstellen[b.id]!} open={openVoorstel === b.id} wissel={() => setOpenVoorstel(openVoorstel === b.id ? null : b.id)} />}
+                {boekingen[b.id]?.status === 'failed' && <p className="r360-wb-let">SnelStart: {boekingen[b.id].message}</p>}
+                {boekingen[b.id]?.status === 'booked' && <p className="r360-wb-klaar">✓ Staat in SnelStart als factuur {boekingen[b.id].invoice_number}</p>}
               </IonLabel>
               <IonNote slot="end">{p === undefined ? <IonSpinner name="dots" /> : euro(p ? Number(p.total) : null)}</IonNote>
             </IonItem>
@@ -234,12 +265,17 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
         {metVoorstel.length > 0
           ? <IonButton fill="outline" disabled={!!bezig || keuze.some(b => voorstellen[b.id] === undefined)} onClick={snelstart}>Facturen voor SnelStart (Excel)</IonButton>
           : <IonButton fill="outline" disabled={!keuze.length || !!bezig || keuze.some(b => prijzen[b.id] === undefined)} onClick={csv}>Factuurregels (Excel)</IonButton>}
+        {gekoppeld && <IonButton disabled={!klaarVoorSnelstart.length || !!bezig} onClick={snelstartBoeken}>
+          {bezig === 'snelstart' ? <IonSpinner name="crescent" /> : `Naar SnelStart${klaarVoorSnelstart.length ? ` (${klaarVoorSnelstart.length})` : ''}`}
+        </IonButton>}
         <IonButton fill="outline" color="success" disabled={!keuze.length || !!bezig} onClick={gefactureerd}>
           {bezig === 'fact' ? <IonSpinner name="crescent" /> : 'Zet op gefactureerd'}
         </IonButton>
       </div>
-      {melding && <p className="r360-uitleg">{melding}</p>}
+      {voortgang && <p className="r360-uitleg">Naar SnelStart… {voortgang}</p>}
     </>}
+    {melding && <p className="r360-uitleg">{melding}</p>}
+    {geboekt.length > 0 && <ul className="r360-uitleg">{geboekt.map(g => <li key={g}>{g}</li>)}</ul>}
   </>;
 }
 
