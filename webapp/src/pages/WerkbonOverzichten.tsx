@@ -13,7 +13,7 @@ import {
 } from '../werkbon';
 import { bewaarBestand, deelOfBewaar, maakWerkbonnenPdf, type WerkbonPdfGegevens } from '../werkbonPdf';
 import { datum } from '../taal';
-import { haalBoekingen, haalSnelstartStatus, naarSnelstart, type Boeking } from '../snelstart';
+import { controleerInSnelstart, haalBoekingen, haalSnelstartStatus, naarSnelstart, type Boeking, type Controle } from '../snelstart';
 
 const tijd = (iso: string) => new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
 const dagSleutel = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
@@ -122,6 +122,8 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
   const [openVoorstel, setOpenVoorstel] = useState<string | null>(null);
   // Koppeling met SnelStart (migratie 0041): alleen als het bedrijf gekoppeld is.
   const [gekoppeld, setGekoppeld] = useState(false);
+  const [administratie, setAdministratie] = useState<string | null>(null);
+  const [controles, setControles] = useState<Record<string, Controle | string | null>>({});
   const [boekingen, setBoekingen] = useState<Record<string, Boeking>>({});
   const [geboekt, setGeboekt] = useState<string[]>([]);
   const [voortgang, setVoortgang] = useState<string | null>(null);
@@ -132,7 +134,7 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
     try {
       const l = await haalTeFactureren(t);
       setBonnen(l); setGekozen(new Set(l.map(b => b.id)));
-      haalSnelstartStatus(t).then(st => setGekoppeld(st.gekoppeld)).catch(() => setGekoppeld(false));
+      haalSnelstartStatus(t).then(st => { setGekoppeld(st.gekoppeld); setAdministratie(st.administratie); }).catch(() => setGekoppeld(false));
       haalBoekingen(t, l.map(b => b.id)).then(bs => setBoekingen(Object.fromEntries(bs.map(x => [x.work_order_id, x])))).catch(() => undefined);
       haalOpdrachtgevers(t).then(o => setOpdrachtgevers(Object.fromEntries(o.map(x => [x.id, x])))).catch(() => undefined);
       // Bedragen per bon (de database rekent), een paar tegelijk.
@@ -198,7 +200,16 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
 
   // Naar SnelStart: één voor één, alleen bonnen die klaar zijn. Gelukt = gefactureerd (verdwijnt uit deze lijst).
   const klaarVoorSnelstart = keuze.filter(b => voorstellen[b.id]?.klaar && boekingen[b.id]?.status !== 'booked');
+  async function controleer(id: string) {
+    if (controles[id] !== undefined) { setControles(c => { const n = { ...c }; delete n[id]; return n; }); return; }
+    setControles(c => ({ ...c, [id]: null }));
+    try { const r = await controleerInSnelstart(t, id); setControles(c => ({ ...c, [id]: r })); }
+    catch (x) { setControles(c => ({ ...c, [id]: (x as Error).message })); }
+  }
+
   async function snelstartBoeken() {
+    const n = klaarVoorSnelstart.length;
+    if (!window.confirm(`${n === 1 ? '1 werkbon' : `${n} werkbonnen`} boeken in SnelStart-administratie "${administratie ?? '?'}"?\n\nRoof360 zoekt de klant alleen op relatiecode en maakt niets aan. Een geboekte werkbon kan niet nog een keer geboekt worden.`)) return;
     setBezig('snelstart'); setFout(null); setMelding(null);
     const goed: string[] = [];
     let mis = 0;
@@ -254,6 +265,9 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
                 {voorstellen[b.id] && <VoorstelRegel v={voorstellen[b.id]!} open={openVoorstel === b.id} wissel={() => setOpenVoorstel(openVoorstel === b.id ? null : b.id)} />}
                 {boekingen[b.id]?.status === 'failed' && <p className="r360-wb-let">SnelStart: {boekingen[b.id].message}</p>}
                 {boekingen[b.id]?.status === 'booked' && <p className="r360-wb-klaar">✓ Staat in SnelStart als factuur {boekingen[b.id].invoice_number}</p>}
+                {gekoppeld && voorstellen[b.id]?.klaar && boekingen[b.id]?.status !== 'booked' &&
+                  <p><a href="#" onClick={e => { e.preventDefault(); controleer(b.id); }}>{controles[b.id] !== undefined ? 'verberg controle' : 'controleer in SnelStart (boekt niets)'}</a></p>}
+                {controles[b.id] !== undefined && <ControleBlok c={controles[b.id]} />}
               </IonLabel>
               <IonNote slot="end">{p === undefined ? <IonSpinner name="dots" /> : euro(p ? Number(p.total) : null)}</IonNote>
             </IonItem>
@@ -277,6 +291,23 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
     {melding && <p className="r360-uitleg">{melding}</p>}
     {geboekt.length > 0 && <ul className="r360-uitleg">{geboekt.map(g => <li key={g}>{g}</li>)}</ul>}
   </>;
+}
+
+// Wat SnelStart ervan maakt: klant en grootboeken zoals ze in SnelStart heten. Er is niets geboekt.
+function ControleBlok({ c }: { c: Controle | string | null }) {
+  if (c === null) return <p className="r360-small"><IonSpinner name="dots" /> SnelStart wordt bekeken…</p>;
+  if (typeof c === 'string') return <p className="r360-wb-let">SnelStart: {c}</p>;
+  return <div className="r360-wb-voorstel">
+    <p className="r360-small">Administratie <strong>{c.administratie || '?'}</strong> · klant in SnelStart: <strong>{c.klant.naam}</strong> (relatie {c.klant.relatiecode})
+      {' · '}factuurnummer {c.factuurnummer ?? 'nog niet ingesteld'}
+      {c.factuurnummerBestaatAl && <span className="r360-wb-let"> (bestaat al in SnelStart!)</span>}</p>
+    <table className="r360-wb-voorstel__tabel"><tbody>
+      {c.grootboeken.map(g => <tr key={g.nummer}><td>{g.nummer}</td><td colSpan={2}>{g.omschrijving}</td></tr>)}
+      {c.regels.map((r, i) => <tr key={i}><td></td><td>{r.omschrijving} <span className="r360-small">(btw {r.btwSoort})</span></td><td className="r360-wb-voorstel__bedrag">{euro(r.bedrag)}</td></tr>)}
+      {c.btw.map(b => <tr key={b.btwSoort}><td></td><td>{b.btwSoort}</td><td className="r360-wb-voorstel__bedrag">{euro(b.btwBedrag)}</td></tr>)}
+      <tr><td></td><td><strong>Totaal</strong></td><td className="r360-wb-voorstel__bedrag"><strong>{euro(c.totaal)}</strong></td></tr>
+    </tbody></table>
+  </div>;
 }
 
 // Onder elke bon: klaar voor SnelStart of wat er nog ontbreekt, en tik voor het hele voorstel.

@@ -71,3 +71,13 @@ export async function naarSnelstart(t: string, werkbonId: string): Promise<BoekU
     return { status: 'failed', melding: (e as Error).message };
   }
 }
+
+export type Controle = {
+  administratie: string; klant: { naam: string; relatiecode: string };
+  grootboeken: { nummer: string; omschrijving: string }[];
+  factuurnummer: string | null; factuurnummerBestaatAl: boolean;
+  regels: { omschrijving: string; bedrag: number; btwSoort: string }[];
+  btw: { btwSoort: string; btwBedrag: number }[]; totaal: number;
+};
+/** Alleen kijken wat er geboekt zou worden (klant en grootboeken zoals SnelStart ze kent). Boekt niets. */
+export const controleerInSnelstart = (t: string, werkbonId: string) => server<Controle>('/snelstart/controleren', { tenantId: t, werkbonId });
