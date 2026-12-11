@@ -53,7 +53,7 @@ export function uitlegMail(o: { email: string; naam: string | null; bedrijf: str
   const aanhef = o.naam ? `Beste ${o.naam.split(' ')[0]},` : 'Beste,';
   const tekst = [
     aanhef, '',
-    `Vanaf nu kunt u inloggen bij ${o.bedrijf}. Dan ziet u alle gebouwen van ${o.opdrachtgever} op één plek: wat er aan het dak is gedaan, waar lekkages zaten, foto's van het werk, en u kunt direct een lekkage of klus melden.`, '',
+    `Vanaf nu kunt u inloggen bij Roof360. Dan ziet u alle gebouwen van ${o.opdrachtgever} op één plek: wat er aan het dak is gedaan, waar lekkages zaten, foto's van het werk, en u kunt direct een lekkage of klus melden.`, '',
     'Zo begint u:',
     `1. Ga naar ${klantInlogAdres()}`,
     `2. Kies "Account aanmaken" en gebruik dit e-mailadres: ${o.email}`,
@@ -62,7 +62,7 @@ export function uitlegMail(o: { email: string; naam: string | null; bedrijf: str
     'Tip: zet de pagina op het beginscherm van uw telefoon, dan heeft u hem altijd bij de hand.', '',
     'Met vriendelijke groet,', o.bedrijf,
   ].join('\n');
-  return `mailto:${encodeURIComponent(o.email)}?subject=${encodeURIComponent(`Inloggen bij ${o.bedrijf}: al uw gebouwen op één plek`)}&body=${encodeURIComponent(tekst)}`;
+  return `mailto:${encodeURIComponent(o.email)}?subject=${encodeURIComponent('Inloggen bij Roof360: al uw gebouwen op één plek')}&body=${encodeURIComponent(tekst)}`;
 }
 
 // ---------------- De ingelogde klant ----------------
