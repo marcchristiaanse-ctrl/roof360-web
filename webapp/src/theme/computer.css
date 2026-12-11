@@ -36,6 +36,13 @@
     margin-inline: 0; border-radius: 16px; border: 1px solid #e1eaf3; box-shadow: 0 4px 16px var(--r360-shadow);
   }
   ion-list.r360-raster { border: 0; box-shadow: none; border-radius: 0; }
+  /* Op een kaart krijgt het adres altijd de meeste ruimte; de tekst rechts mag over twee regels. */
+  ion-list.r360-raster ion-item { background: #fff; }
+  ion-list.r360-raster ion-item::part(native) { height: 100%; }
+  ion-list.r360-raster ion-label { flex: 1 1 auto; min-width: 55%; }
+  ion-list.r360-raster ion-note[slot='end'] {
+    flex: 0 1 auto; max-width: 42%; white-space: normal; text-align: right; font-size: 13px; line-height: 1.3;
+  }
   .r360-section { margin: 24px 4px 8px; font-size: 12px; font-weight: 700; letter-spacing: .7px; color: var(--r360-secondary); }
   .r360-uitleg { margin: 14px 4px 24px; }
   .r360-paginakop { margin: 18px 4px 0; font-size: 26px; }
