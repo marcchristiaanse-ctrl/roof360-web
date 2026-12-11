@@ -106,3 +106,16 @@
 .r360-gb-lijst ion-label { flex: 1 1 auto; min-width: 55%; }
 .r360-gb-lijst ion-note[slot='end'] { flex: 0 1 auto; max-width: 40%; white-space: normal; text-align: right; font-size: 13px; line-height: 1.3; }
 .r360-gbk + .r360-form__actions { margin-top: 18px; }
+/* Namen in de daktekening: naam + m² op een wit vlakje, of alleen het nummer in een bolletje. Aantikken = inzoomen. */
+.r360-naam__vlak { fill: rgba(255, 255, 255, 0.82); stroke: none; }
+.r360-naam__bol { fill: #FFFFFF; stroke: #0A1A2E; }
+.r360-naam__nummer { fill: #0A1A2E; font-weight: 700; }
+.r360-naam__lijn line { stroke: #0A1A2E; stroke-opacity: 0.55; }
+.r360-naam__lijn circle { fill: #0A1A2E; fill-opacity: 0.7; }
+.r360-naam--focus .r360-naam__bol { fill: #0A1A2E; }
+.r360-naam--focus .r360-naam__nummer { fill: #FFFFFF; }
+.r360-naam--focus .r360-naam__vlak { fill: #FFFFFF; stroke: #0A1A2E; }
+.r360-zoombalk { display: flex; align-items: center; gap: 10px; margin: 6px 16px 0; }
+.r360-zoombalk__titel { flex: 1; font-weight: 600; color: #0A1A2E; }
+.r360-zoombalk__titel span { font-weight: 400; color: rgba(60, 60, 67, 0.7); margin-left: 6px; }
+.r360-legenda-rij--focus { --background: #EBFAFF; }
