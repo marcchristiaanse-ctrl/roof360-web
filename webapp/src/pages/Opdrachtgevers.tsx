@@ -5,7 +5,8 @@ import {
   IonNote, IonPage, IonSearchbar, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonSpinner, IonText, IonTextarea, IonTitle, IonToggle, IonToolbar, useIonViewWillEnter,
 } from '@ionic/react';
 import { add } from 'ionicons/icons';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { HEEL_BREED, useBreed } from '../useBreed';
 import { useHistory, useParams } from 'react-router-dom';
 import { useBedrijf } from '../useBedrijf';
 import {
@@ -48,6 +49,9 @@ export default function Opdrachtgevers() {
   const [fout, setFout] = useState<string | null>(null);
   const [zoek, setZoek] = useState('');
   const [archief, setArchief] = useState(false);
+  // Computer: lijst links, gekozen opdrachtgever rechts ernaast.
+  const breed = useBreed(HEEL_BREED);
+  const [gekozen, setGekozen] = useState<string | null>(null);
 
   const ophalen = useCallback(() => {
     if (!t) return;
@@ -79,8 +83,8 @@ export default function Opdrachtgevers() {
         </IonToolbar>}
       </IonHeader>
       <IonContent fullscreen className="r360-form">
-        <div className="r360-form__body">
-          {blok ?? (lijst === null ? <div className="r360-midden"><IonSpinner name="crescent" /></div> : <>
+        <div className={`r360-form__body${breed ? ' r360-form__body--breed' : ''}`}>
+          {blok ?? (lijst === null ? <div className="r360-midden"><IonSpinner name="crescent" /></div> : <div className={breed ? 'r360-wbs' : undefined}><div className={breed ? 'r360-wbs__lijst' : undefined}>
             {fout && <Melding tekst={fout} />}
             {gearchiveerd.length > 0 && <IonSegment value={archief ? 'archief' : 'actief'} onIonChange={e => setArchief(e.detail.value === 'archief')} className="r360-wb-filter">
               <IonSegmentButton value="actief">Actief ({actief.length})</IonSegmentButton>
@@ -94,7 +98,9 @@ export default function Opdrachtgevers() {
               : zichtbaar.length === 0 ? <Melding tekst="Geen opdrachtgever gevonden." />
               : <IonList inset>
                 {zichtbaar.map(o => (
-                  <IonItem key={o.id} button detail routerLink={`/opdrachtgevers/${o.id}`}>
+                  <IonItem key={o.id} button detail={!breed} routerLink={breed ? undefined : `/opdrachtgevers/${o.id}`}
+                    onClick={breed ? () => setGekozen(o.id) : undefined}
+                    className={breed && o.id === (gekozen ?? zichtbaar[0]?.id) ? 'r360-wbs__gekozen' : undefined}>
                     <IonLabel>
                       <h2 className="r360-row-title">{o.company_name}</h2>
                       <p>{[o.party_kind && o.party_kind !== 'business' ? soortNamen[o.party_kind] : null, o.customer_number && `Klantnr. ${o.customer_number}`, o.city].filter(Boolean).join(' · ') || 'Geen adres'}</p>
@@ -108,7 +114,14 @@ export default function Opdrachtgevers() {
             <div className="r360-form__actions">
               <IonButton expand="block" routerLink="/opdrachtgevers/nieuw">Nieuwe opdrachtgever</IonButton>
             </div>
-          </>)}
+            </div>
+            {breed && (() => {
+              const id = gekozen && zichtbaar.some(o => o.id === gekozen) ? gekozen : zichtbaar[0]?.id;
+              return <div className="r360-wbs__detail">
+                {id ? <OpdrachtgeverInhoud key={id} id={id} opgeslagen={ophalen} /> : <p className="r360-uitleg">Kies links een opdrachtgever.</p>}
+              </div>;
+            })()}
+          </div>)}
         </div>
       </IonContent>
     </IonPage>
@@ -138,6 +151,24 @@ const contactVelden: { veld: InvulVeld; label: string; type: 'email' | 'tel'; pl
 
 export function OpdrachtgeverScherm() {
   const { id } = useParams<{ id: string }>();
+  const [titel, setTitel] = useState<string | null>(null);
+  return (
+    <IonPage>
+      <IonHeader translucent>
+        <IonToolbar>
+          <IonButtons slot="start"><IonBackButton defaultHref="/opdrachtgevers" text="Terug" /></IonButtons>
+          <IonTitle>{id === 'nieuw' ? 'Nieuwe opdrachtgever' : titel ?? 'Opdrachtgever'}</IonTitle>
+        </IonToolbar>
+      </IonHeader>
+      <IonContent fullscreen className="r360-form">
+        <OpdrachtgeverInhoud id={id} opNaam={setTitel} />
+      </IonContent>
+    </IonPage>
+  );
+}
+
+/** Eén opdrachtgever zonder kop. Op de computer staat deze rechts naast de lijst met opdrachtgevers. */
+export function OpdrachtgeverInhoud({ id, opNaam, opgeslagen }: { id: string; opNaam?: (n: string | null) => void; opgeslagen?: () => void }) {
   const nieuw = id === 'nieuw';
   const history = useHistory();
   const { t, blok } = useKantoor();
@@ -155,6 +186,11 @@ export function OpdrachtgeverScherm() {
   const [alle, setAlle] = useState<OpdrachtgeverVol[]>([]);
   const [adresZoek, setAdresZoek] = useState<string | null>(null);
   const [koppelingen, setKoppelingen] = useState<PartijGebouw[]>([]);
+  const eerste = useRef(true);
+  useEffect(() => {
+    opNaam?.(o?.company_name ?? null);
+    if (o && !nieuw) { if (eerste.current) eerste.current = false; else opgeslagen?.(); }
+  }, [o]);
 
   useEffect(() => {
     if (!t) return;
@@ -222,14 +258,6 @@ export function OpdrachtgeverScherm() {
   const mail = o?.email_address || o?.invoice_email_address || '';
 
   return (
-    <IonPage>
-      <IonHeader translucent>
-        <IonToolbar>
-          <IonButtons slot="start"><IonBackButton defaultHref="/opdrachtgevers" text="Terug" /></IonButtons>
-          <IonTitle>{nieuw ? 'Nieuwe opdrachtgever' : o?.company_name ?? 'Opdrachtgever'}</IonTitle>
-        </IonToolbar>
-      </IonHeader>
-      <IonContent fullscreen className="r360-form">
         <div className="r360-form__body">
           {blok ?? (weg ? <Melding tekst="Deze opdrachtgever bestaat niet (meer)." />
             : !o ? (fout ? <Melding tekst={fout} /> : <div className="r360-midden"><IonSpinner name="crescent" /></div>) : <>
@@ -397,8 +425,6 @@ export function OpdrachtgeverScherm() {
             </>}
           </>)}
         </div>
-      </IonContent>
-    </IonPage>
   );
 }
 
