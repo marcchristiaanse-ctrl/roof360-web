@@ -30,6 +30,7 @@ import Klantpagina from './pages/Klantpagina';
 import Opdrachtgevers, { OpdrachtgeverScherm } from './pages/Opdrachtgevers';
 import MeldingenGebruikers, { MeldKnop } from './pages/Melden';
 import { t } from './taal';
+import { Schil } from './components/Zijbalk';
 
 // Altijd iPhone-stijl, ook op Android en Windows, zodat het overal hetzelfde voelt.
 setupIonicReact({ mode: 'ios' });
@@ -52,7 +53,8 @@ export default function App() {
   return (
     <IonApp>
       <Router>
-        <IonRouterOutlet>
+        <Schil>
+        <IonRouterOutlet id="r360-main">
           <Route exact path="/" component={Home} />
           <Route exact path="/account" component={Account} />
           <Route exact path="/onderdelen/:code" component={OnderdeelInfo} />
@@ -82,6 +84,7 @@ export default function App() {
             <Route key={s.pad} exact path={s.pad} render={() => <Binnenkort titel={s.titel} />} />
           ))}
         </IonRouterOutlet>
+        </Schil>
         <MeldKnop />
       </Router>
     </IonApp>
