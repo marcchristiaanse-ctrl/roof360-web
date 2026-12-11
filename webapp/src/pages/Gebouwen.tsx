@@ -7,6 +7,8 @@ import { addOutline, searchOutline } from 'ionicons/icons';
 import { useEffect, useMemo, useState } from 'react';
 import { adresRegel, besteVersie, bronNaam, gebouwTitel, haalGebouwen, haalVersies, type GebouwLink, type TekeningVersie } from '../gegevens';
 import { useBedrijf } from '../useBedrijf';
+import { useBreed } from '../useBreed';
+import { useHistory } from 'react-router-dom';
 import './Account.css';
 import './Gebouwen.css';
 
@@ -16,6 +18,9 @@ export default function Gebouwen() {
   const [versies, setVersies] = useState<Map<string, TekeningVersie>>(new Map());
   const [fout, setFout] = useState<string | null>(null);
   const [zoek, setZoek] = useState('');
+  // Computer: gebouwen als donkerblauwe kaarten (keuze Marc 11-12, voorbeeld B).
+  const breed = useBreed();
+  const history = useHistory();
 
   useEffect(() => {
     if (!bedrijf) { setGebouwen(null); return; }
@@ -95,8 +100,13 @@ export default function Gebouwen() {
                   <Melding tekst="Geen gebouw gevonden met deze zoekterm. Zoek via BAG of voeg het gebouw handmatig toe." />
                   <GebouwToevoegen />
                 </>
+              ) : breed ? (
+                <div className="r360-gbk">
+                  {zichtbaar.map(l => <GebouwKaart key={l.id} l={l} v={l.building ? versies.get(l.building.id) : undefined}
+                    open={() => l.building && history.push(`/gebouwen/${l.building.id}`)} />)}
+                </div>
               ) : (
-                <IonList inset className="r360-raster">
+                <IonList inset className="r360-gb-lijst">
                   {zichtbaar.map(l => {
                     const v = l.building && versies.get(l.building.id);
                     return (
@@ -122,6 +132,29 @@ export default function Gebouwen() {
         </div>
       </IonContent>
     </IonPage>
+  );
+}
+
+// Donkerblauwe gebouwkaart voor de computer: adres, postcode + code, m² groot en de soort tekening.
+function GebouwKaart({ l, v, open }: { l: GebouwLink; v?: TekeningVersie; open: () => void }) {
+  const b = l.building;
+  const straat = b ? [b.street, [b.house_number, b.house_number_addition].filter(Boolean).join(' ')].filter(Boolean).join(' ') : '';
+  const titel = l.local_display_name?.trim() || b?.name || (straat && b?.city ? `${straat}, ${b.city}` : gebouwTitel(l));
+  const sub = [b?.postal_code, b?.roof360_building_id].filter(Boolean).join(' · ');
+  return (
+    <button type="button" className="r360-gbk__kaart" onClick={open}>
+      <span className="r360-gbk__tekst">
+        <span className="r360-gbk__titel">{titel}</span>
+        {sub && <span className="r360-gbk__sub">{sub}</span>}
+        <span className="r360-gbk__onder">
+          {v ? <>
+            {v.total_area_m2 ? <span className="r360-gbk__m2">{Math.round(v.total_area_m2).toLocaleString('nl-NL')} <small>m²</small></span> : null}
+            <span className="r360-gbk__label">{bronNaam[v.source_type]}</span>
+          </> : <span className="r360-gbk__label is-leeg">Nog geen daktekening</span>}
+        </span>
+      </span>
+      <span className="r360-gbk__pijl" aria-hidden>›</span>
+    </button>
   );
 }
 

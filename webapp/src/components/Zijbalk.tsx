@@ -12,6 +12,7 @@ import { rolNamen, type Rol } from '../medewerkers';
 import { useWerkOverzicht } from '../werkOverzicht';
 import { locale, t } from '../taal';
 import './Zijbalk.css';
+import '../theme/computer.css';
 
 import { BREED } from '../useBreed';
 
@@ -41,14 +42,19 @@ const Lijn = ({ naam }: { naam: string }) => (
 );
 const moduleIcoon: Record<OnderdeelCode, string> = { measure: 'projecten', service: 'werkbonnen', maintenance: 'onderhoud', quote: 'calculatie' };
 
+const HOOFDSCHERMEN = ['/', '/gebouwen', '/opdrachtgevers', '/projecten', '/nieuw-project', '/werkbonnen', '/materiaallijsten',
+  '/tarieven', '/medewerkers', '/meldingen-gebruikers', '/account'];
+
 /** Om de schermen heen: op een breed scherm de zijbalk links, op de telefoon niets extra's. */
 export function Schil({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const { sessie, bedrijf } = useBedrijf();
   // Klantpagina (zonder inloggen) en niet-ingelogd: geen zijbalk.
   const toon = !!sessie && !!bedrijf && !pathname.startsWith('/klant/');
+  // Hoofdscherm = bereikbaar via de zijbalk; daar is op de computer geen terugknop nodig.
+  const hoofd = HOOFDSCHERMEN.includes(pathname) || pathname.startsWith('/onderdelen/');
   return (
-    <IonSplitPane contentId="r360-main" when={BREED} disabled={!toon} className="r360-schil">
+    <IonSplitPane contentId="r360-main" when={BREED} disabled={!toon} className={`r360-schil${hoofd ? ' r360-schil--hoofd' : ''}`}>
       <IonMenu contentId="r360-main" menuId="zijbalk" swipeGesture={false} disabled={!toon} className="r360-zijbalk-menu">
         {toon && <Zijbalk />}
       </IonMenu>
