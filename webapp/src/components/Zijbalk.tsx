@@ -97,7 +97,7 @@ function Zijbalk() {
   return (
     <IonContent className="r360-zb" scrollY>
       <div className="r360-zb__binnen">
-        <button type="button" className="r360-zb__logo" onClick={() => naar('/')}>
+        <button type="button" className="r360-zb__logo" title="Wat kan Roof360" onClick={() => naar('/over-roof360')}>
           <img src={`${import.meta.env.BASE_URL}icoon-180.png`} alt="" onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
           <span>Roof360</span>
         </button>
