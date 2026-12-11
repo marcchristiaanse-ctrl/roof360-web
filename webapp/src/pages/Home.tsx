@@ -6,7 +6,7 @@ import { useHistory } from 'react-router-dom';
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { HomeTile } from '../components/HomeTile';
 import {
-  IconBuilding, IconBuildings, IconCalculator, IconClipboardCheck,
+  IconBuilding, IconBuildings, IconCalculator, IconCalendarClock, IconClipboardCheck,
   IconFolder, IconLock, IconPersonCircle, IconPlusSquare, IconRuler, IconWrench,
 } from '../components/icons';
 import { locale, t } from '../taal';
@@ -24,7 +24,7 @@ import './Home.css';
 
 import { BEHEER, KANTOOR, OPNAME, mag, onderdeelRollen } from '../rollen';
 
-// Snelle foto's, agenda en 'verder waar je was' (voorbeeldgegevens) zijn verborgen tot ze echt gebouwd zijn (testfase 6-12).
+// Snelle foto's en 'verder waar je was' (voorbeeldgegevens) zijn verborgen tot ze echt gebouwd zijn (testfase 6-12).
 
 export const onderdeelIcoon: Record<OnderdeelCode, ReactNode> = {
   measure: <IconRuler />, service: <IconWrench />, maintenance: <IconClipboardCheck />, quote: <IconCalculator />,
@@ -44,6 +44,7 @@ const serviceTegels = [
 ];
 
 const algemeneTegels = [
+  { title: t('home.agenda.title'), subtitle: 'Afspraken en geplande werkbonnen', icon: <IconCalendarClock />, href: '/agenda' },
   { title: t('home.tile.clients.title'), subtitle: t('home.tile.clients.subtitle'), icon: <IconBuildings />, href: '/opdrachtgevers', rollen: KANTOOR },
   { title: 'Meldingen', subtitle: 'Problemen en ideeën van gebruikers', icon: <IconClipboardCheck />, href: '/meldingen-gebruikers', rollen: BEHEER },
   { title: t('home.tile.team.title'), subtitle: t('home.tile.team.subtitle'), icon: <IconPersonCircle />, href: '/medewerkers', rollen: BEHEER },
