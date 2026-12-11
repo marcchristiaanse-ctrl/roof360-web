@@ -36,6 +36,7 @@ export type Gebouw = {
 export type GebouwLink = {
   id: string;
   local_display_name: string | null;
+  legacy_local_code?: string | null;   // eigen nummer (bijv. uit een ingelezen lijst)
   status: string;
   last_used_at: string | null;
   building: Gebouw | null;
@@ -156,7 +157,7 @@ const GEBOUW_VELDEN =
 export async function haalGebouwen(tenantId: string): Promise<GebouwLink[]> {
   const { data, error } = await supabase
     .from('tenant_building_links')
-    .select(`id, local_display_name, status, last_used_at, building:buildings(${GEBOUW_VELDEN})`)
+    .select(`id, local_display_name, legacy_local_code, status, last_used_at, building:buildings(${GEBOUW_VELDEN})`)
     .eq('tenant_id', tenantId)
     .is('deleted_at', null)
     .order('last_used_at', { ascending: false, nullsFirst: false })
@@ -168,7 +169,7 @@ export async function haalGebouwen(tenantId: string): Promise<GebouwLink[]> {
 export async function haalGebouw(tenantId: string, gebouwId: string): Promise<GebouwLink | null> {
   const { data, error } = await supabase
     .from('tenant_building_links')
-    .select(`id, local_display_name, status, last_used_at, building:buildings(${GEBOUW_VELDEN})`)
+    .select(`id, local_display_name, legacy_local_code, status, last_used_at, building:buildings(${GEBOUW_VELDEN})`)
     .eq('tenant_id', tenantId)
     .eq('building_id', gebouwId)
     .is('deleted_at', null)

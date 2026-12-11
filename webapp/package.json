@@ -10,6 +10,7 @@
     "voorbeeld": "tsc --noEmit && vite build --mode voorbeeld"
   },
   "dependencies": {
+    "@e965/xlsx": "0.20.3",
     "@ionic/react": "^8.8.19",
     "@ionic/react-router": "^8.8.19",
     "@supabase/supabase-js": "^2.119.0",

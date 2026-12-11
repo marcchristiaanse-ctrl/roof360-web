@@ -8,6 +8,7 @@ import Home from './pages/Home';
 import Binnenkort from './pages/Binnenkort';
 import Account from './pages/Account';
 import Gebouwen from './pages/Gebouwen';
+import GebouwenImporteren from './pages/GebouwenImporteren';
 import Gebouw from './pages/Gebouw';
 import TekeningBewerken from './pages/TekeningBewerken';
 import BagZoeken from './pages/BagZoeken';
@@ -70,6 +71,7 @@ export default function App() {
           <Route exact path="/opdrachtgevers/:id" component={OpdrachtgeverScherm} />
           <Route exact path="/meldingen-gebruikers" component={MeldingenGebruikers} />
           <Route exact path="/gebouwen" component={Gebouwen} />
+          <Route exact path="/gebouwen-inlezen" component={GebouwenImporteren} />
           <Route exact path="/gebouwen/:id" component={Gebouw} />
           <Route exact path="/gebouwen/:id/aanpassen" component={TekeningBewerken} />
           <Route exact path="/gebouw-toevoegen/bag" component={BagZoeken} />

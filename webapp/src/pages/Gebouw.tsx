@@ -28,6 +28,8 @@ import { useBedrijf } from '../useBedrijf';
 import { magPrijzenZien } from '../werkbon';
 import { GebouwOpdrachtgevers } from './GebouwOpdrachtgevers';
 import { GebouwAfspraken } from './Agenda';
+import { importInfo } from '../gebouwImport';
+import { KANTOOR } from '../rollen';
 import { haalProjecten, type Project } from '../opslaan';
 import { datumKort } from './Projecten';
 import { Melding, NietIngelogd } from './Gebouwen';
@@ -289,6 +291,7 @@ export default function Gebouw() {
                   {b.name && <Rij label="Naam" waarde={b.name} />}
                   {b.complex_name && <Rij label="Complex" waarde={b.complex_name} />}
                   <Rij label="Roof360-code" waarde={b.roof360_building_id} />
+                  {link.legacy_local_code && <Rij label="Eigen nummer" waarde={link.legacy_local_code} />}
                   {versie?.bag_pand_id && <Rij label="BAG-pand" waarde={versie.bag_pand_id} />}
                   {b.latitude != null && b.longitude != null && (
                     <IonItem href={`https://www.openstreetmap.org/?mlat=${b.latitude}&mlon=${b.longitude}#map=19/${b.latitude}/${b.longitude}`} target="_blank" detail>
@@ -296,6 +299,8 @@ export default function Gebouw() {
                     </IonItem>
                   )}
                 </IonList>
+
+                {bedrijf && KANTOOR.includes(bedrijf.role) && <GebouwImportGegevens t={bedrijf.tenant_id} gebouwId={b.id} />}
 
                 {bedrijf && magPrijzenZien(bedrijf.role) && <GebouwOpdrachtgevers t={bedrijf.tenant_id} gebouwId={b.id} />}
 
@@ -550,4 +555,20 @@ function herkendMet(b: HerkenBronnen | undefined): string | null {
   if (b.bag3d) namen.push(`3D BAG van TU Delft${b.bag3d.jaar ? ` (meting ${b.bag3d.jaar})` : ''}`);
   if (b.luchtfoto) namen.push('luchtfoto van PDOK');
   return `${namen.slice(0, -1).join(', ')} en ${namen[namen.length - 1]} (alle CC BY 4.0)`;
+}
+
+// Kolommen uit een ingelezen gebouwenlijst die nergens anders bij horen (alleen kantoor).
+function GebouwImportGegevens({ t, gebouwId }: { t: string; gebouwId: string }) {
+  const [info, setInfo] = useState<Awaited<ReturnType<typeof importInfo>>>([]);
+  useEffect(() => { importInfo(t, gebouwId).then(setInfo).catch(() => setInfo([])); }, [t, gebouwId]);
+  if (info.length === 0) return null;
+  return (
+    <>
+      <div className="r360-section">Uit ingelezen lijst</div>
+      <IonList inset>
+        {info.flatMap((i, n) => Object.entries(i.extra).map(([k, v]) => <Rij key={`${n}-${k}`} label={k} waarde={v} />))}
+      </IonList>
+      <p className="r360-uitleg">Uit {info.map(i => i.bestand || 'lijst').filter((x, n, a) => a.indexOf(x) === n).join(', ')}.</p>
+    </>
+  );
 }
