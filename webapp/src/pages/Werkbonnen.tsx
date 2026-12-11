@@ -20,6 +20,8 @@ import { datumKort } from './Projecten';
 import { t } from '../taal';
 import './Account.css';
 import './Gebouwen.css';
+import { WerkbonInhoud } from './WerkbonScherm';
+import { useBreed } from '../useBreed';
 import './Werkbon.css';
 
 export default function Werkbonnen() {
@@ -31,9 +33,20 @@ export default function Werkbonnen() {
   const [namen, setNamen] = useState<Record<string, string>>({});
   type Filter = 'alle' | 'mij' | 'planning' | 'factureren' | 'aanvragen';
   // Vanuit de pushmelding "Nieuwe aanvraag": meteen de aanvragen.
-  const naarAanvragen = new URLSearchParams(useLocation().search).has('aanvragen');
-  const [filter, setFilter] = useState<Filter>(naarAanvragen ? 'aanvragen' : 'alle');
+  // Vanuit de zijbalk op de computer: ?filter=planning, ?filter=factureren, enz.
+  const zoekRegel = useLocation().search;
+  const filterUitAdres = (): Filter | null => {
+    const p = new URLSearchParams(zoekRegel);
+    if (p.has('aanvragen')) return 'aanvragen';
+    const f = p.get('filter');
+    return f && ['alle', 'mij', 'planning', 'factureren', 'aanvragen'].includes(f) ? f as Filter : null;
+  };
+  const [filter, setFilter] = useState<Filter>(() => filterUitAdres() ?? 'alle');
+  useEffect(() => { const f = filterUitAdres(); if (f) setFilter(f); }, [zoekRegel]);
   const [openAanvragen, setOpenAanvragen] = useState(0);
+  // Computer: lijst links, gekozen werkbon rechts ernaast.
+  const breed = useBreed();
+  const [gekozen, setGekozen] = useState<string | null>(null);
   const mij = sessie ? sessie.user.id : null;
   // Monteurs krijgen van de database alleen hun eigen bonnen (migratie 0018).
   const monteur = !!bedrijf && ['worker', 'service'].includes(bedrijf.role);
@@ -90,7 +103,7 @@ export default function Werkbonnen() {
         </IonToolbar>}
       </IonHeader>
       <IonContent fullscreen className="r360-form">
-        <div className="r360-form__body">
+        <div className={`r360-form__body${breed && ['alle', 'mij'].includes(filter) ? ' r360-form__body--breed' : ''}`}>
           <OfflineBalk />
           {laden ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
             : !sessie ? <NietIngelogd />
@@ -112,13 +125,15 @@ export default function Werkbonnen() {
               {filter === 'planning' ? <Planning t={bedrijf.tenant_id} adres={adres} namen={namen} mij={mij} open={kantoor ? bonnen : undefined} />
               : filter === 'aanvragen' ? <Aanvragen t={bedrijf.tenant_id} adres={adres} opAantal={setOpenAanvragen} />
               : filter === 'factureren' ? <TeFactureren t={bedrijf.tenant_id} gebouwen={gebouwen} bedrijf={bedrijf.tenant_name} />
-              : <>
+              : <div className={breed ? 'r360-wbs' : undefined}><div className={breed ? 'r360-wbs__lijst' : undefined}>
               <div className="r360-section">{bonnen.length === 1 ? '1 werkbon' : `${bonnen.length} werkbonnen`}</div>
               {bonnen.length === 0 ? <Melding tekst={monteur ? 'Er staan nog geen werkbonnen op jouw naam.' : 'Nog geen werkbonnen. Maak de eerste met de knop hieronder.'} />
                 : zichtbaar.length === 0 ? <Melding tekst="Geen werkbon gevonden." />
                 : <IonList inset>
                   {zichtbaar.map(b => (
-                    <IonItem key={b.id} button detail routerLink={`/werkbonnen/${b.id}`}>
+                    <IonItem key={b.id} button detail={!breed} routerLink={breed ? undefined : `/werkbonnen/${b.id}`}
+                      onClick={breed ? () => setGekozen(b.id) : undefined}
+                      className={breed && b.id === (gekozen ?? zichtbaar[0]?.id) ? 'r360-wbs__gekozen' : undefined}>
                       <IonLabel>
                         <h2 className="r360-row-title">{b.title}</h2>
                         <p>{b.number} · {adres(b.building_id)}</p>
@@ -133,7 +148,16 @@ export default function Werkbonnen() {
                     </IonItem>
                   ))}
                 </IonList>}
-              </>}
+              </div>
+              {breed && (() => {
+                const id = gekozen && zichtbaar.some(b => b.id === gekozen) ? gekozen : zichtbaar[0]?.id;
+                return <div className="r360-wbs__detail">
+                  {id ? <WerkbonInhoud key={id} id={id}
+                    gewijzigd={n => setBonnen(l => l?.map(b => b.id === n.id ? n : b) ?? l)} />
+                    : <p className="r360-uitleg">Kies links een werkbon.</p>}
+                </div>;
+              })()}
+              </div>}
               <div className="r360-form__actions">
                 <IonButton expand="block" routerLink="/werkbonnen/nieuw">Nieuwe werkbon</IonButton>
               </div>

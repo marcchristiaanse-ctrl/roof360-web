@@ -16,17 +16,13 @@ import {
 } from '../onderdelen';
 import { useBedrijf } from '../useBedrijf';
 import { supabase } from '../supabase';
+import { useBreed } from '../useBreed';
+import HomeComputer from './HomeComputer';
 import { rolNamen, type Rol } from '../medewerkers';
 import MonteurHome from './MonteurHome';
 import './Home.css';
 
-// Wie welke tegel ziet. Geen rol bekend (niet ingelogd) = alles tonen zoals voorheen.
-const BEHEER = ['owner', 'admin'];
-const KANTOOR = ['owner', 'admin', 'planner'];
-const OPNAME = ['owner', 'admin', 'planner', 'inspector', 'calculator'];
-const SERVICE = ['owner', 'admin', 'planner', 'inspector', 'service', 'worker'];
-const onderdeelRollen: Record<OnderdeelCode, string[]> = { measure: OPNAME, service: SERVICE, maintenance: KANTOOR, quote: KANTOOR };
-const mag = (rollen: string[] | undefined, rol: string | undefined) => !rol || !rollen || rollen.includes(rol);
+import { BEHEER, KANTOOR, OPNAME, mag, onderdeelRollen } from '../rollen';
 
 // Snelle foto's, agenda en 'verder waar je was' (voorbeeldgegevens) zijn verborgen tot ze echt gebouwd zijn (testfase 6-12).
 
@@ -63,6 +59,7 @@ export default function Home() {
   const { sessie, bedrijf } = useBedrijf();
   const rol = bedrijf?.role;
   const naam = useNaam(sessie?.user.id);
+  const breed = useBreed();
   // Een onderdeel tonen als je rol er iets mee mag. Een onderdeel dat uit staat ziet alleen de eigenaar/beheerder (om het aan te zetten).
   const zichtbaar = (code: OnderdeelCode) => mag(onderdeelRollen[code], rol) && (!rol || BEHEER.includes(rol) || statusVoorBedrijf(code, abon) === 'aan');
   const eersteZichtbaar = () => onderdelen.find(o => zichtbaar(o.code) && statusVoorBedrijf(o.code, abon) === 'aan')?.code;
@@ -98,6 +95,11 @@ export default function Home() {
         </IonContent>
       </IonPage>
     );
+  }
+
+  // Op de computer (breed scherm): overzicht met zijbalk in plaats van tegels.
+  if (breed && bedrijf && sessie) {
+    return <HomeComputer naam={naam} bedrijf={bedrijf} userId={sessie.user.id} zichtbaar={c => zichtbaar(c) && statusVoorBedrijf(c, abon) === 'aan'} />;
   }
 
   return (
@@ -163,7 +165,7 @@ export default function Home() {
 }
 
 // Naam van wie is ingelogd (eigen profiel), voor achter "Roof360".
-function useNaam(userId?: string) {
+export function useNaam(userId?: string) {
   const [naam, setNaam] = useState<string | null>(null);
   useEffect(() => {
     if (!userId) { setNaam(null); return; }
