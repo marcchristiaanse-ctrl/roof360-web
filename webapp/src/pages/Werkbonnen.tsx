@@ -21,7 +21,7 @@ import { t } from '../taal';
 import './Account.css';
 import './Gebouwen.css';
 import { WerkbonInhoud } from './WerkbonScherm';
-import { useBreed } from '../useBreed';
+import { HEEL_BREED, useBreed } from '../useBreed';
 import './Werkbon.css';
 
 export default function Werkbonnen() {
@@ -45,7 +45,7 @@ export default function Werkbonnen() {
   useEffect(() => { const f = filterUitAdres(); if (f) setFilter(f); }, [zoekRegel]);
   const [openAanvragen, setOpenAanvragen] = useState(0);
   // Computer: lijst links, gekozen werkbon rechts ernaast.
-  const breed = useBreed();
+  const breed = useBreed(HEEL_BREED);
   const [gekozen, setGekozen] = useState<string | null>(null);
   const mij = sessie ? sessie.user.id : null;
   // Monteurs krijgen van de database alleen hun eigen bonnen (migratie 0018).
