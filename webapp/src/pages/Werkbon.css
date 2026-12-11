@@ -159,7 +159,7 @@
 
 /* Computer: werkbonnen als lijst links met de gekozen bon rechts ernaast. */
 .r360-form__body.r360-form__body--breed { max-width: 1400px; padding: 0 24px 24px 16px; }
-.r360-wbs { display: grid; grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 8px; align-items: start; }
+.r360-wbs { display: grid; grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 22px; align-items: start; }
 .r360-wbs__lijst ion-list { margin-left: 0; margin-right: 0; }
 .r360-wbs__lijst ion-item { cursor: pointer; }
 ion-item.r360-wbs__gekozen::part(native) { background: #eaf8fd; box-shadow: inset 3px 0 0 var(--r360-accent); }
@@ -242,3 +242,23 @@ ion-select.r360-mwk__rol::part(icon) { color: var(--r360-accent); opacity: 1; }
 .r360-mwk__bericht { margin: 16px 4px 0; padding: 10px 14px; border-radius: 12px; background: rgba(22, 163, 74, .1); color: #15803d; font-size: 14px; }
 .r360-mwk__bericht.is-fout { background: rgba(220, 38, 38, .1); color: #b91c1c; }
 @media (max-width: 1150px) { .r360-mwk { grid-template-columns: 1fr; } .r360-mwk__nieuw { position: static; margin-top: 0; max-width: 520px; } }
+
+/* De gekozen werkbon valt duidelijk op: groter, lichter blauw, pijl naar de werkbon rechts (Marc 11-12). */
+.r360-wbs .r360-wbk__kaart { position: relative; }
+.r360-wbk__kaart.is-gekozen {
+  padding: 20px 22px; transform: none; opacity: 1;
+  background: linear-gradient(135deg, #0B3157, #0E4A80);
+  border: 2px solid var(--r360-accent); box-shadow: 0 10px 28px rgba(0, 120, 180, .32);
+}
+.r360-wbk__kaart.is-gekozen .r360-wbk__titel { font-size: 19px; line-height: 24px; }
+.r360-wbk__kaart.is-gekozen .r360-wbk__sub { font-size: 14px; color: rgba(255, 255, 255, .75); }
+.r360-wbk__kaart.is-gekozen .r360-wbk__nr { color: var(--r360-accent); }
+.r360-wbs .r360-wbk__kaart.is-gekozen::after {
+  content: ''; position: absolute; right: -12px; top: 50%; width: 20px; height: 20px; margin-top: -10px;
+  background: #0E4A80; border-top: 2px solid var(--r360-accent); border-right: 2px solid var(--r360-accent);
+  transform: rotate(45deg); border-radius: 0 4px 0 0;
+}
+/* De kop van de werkbon rechts krijgt dezelfde kleur als de gekozen kaart: zo hoort het bij elkaar. */
+.r360-schil.split-pane-visible .r360-wbs__detail ion-list.list-inset.r360-wb-kop {
+  background: linear-gradient(135deg, #0B3157, #0E4A80); border: 2px solid var(--r360-accent);
+}
