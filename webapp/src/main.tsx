@@ -19,7 +19,7 @@ try {
   const basis = import.meta.env.BASE_URL.replace(/\/$/, '');
   const pad = location.pathname.replace(/\/$/, '');
   const viaMelding = new URLSearchParams(location.search).has('van');
-  if (app && !sessionStorage.getItem('roof360:gestart') && !viaMelding && !pad.includes('/klant/') && pad !== basis)
+  if (app && !sessionStorage.getItem('roof360:gestart') && !viaMelding && !/\/klant(\/|$)/.test(pad) && pad !== basis)
     history.replaceState(null, '', basis + '/');
   sessionStorage.setItem('roof360:gestart', '1');
 } catch { /* privé-venster: gewoon doorgaan */ }

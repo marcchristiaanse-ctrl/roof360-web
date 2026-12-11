@@ -51,7 +51,7 @@ export function Schil({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const { sessie, bedrijf } = useBedrijf();
   // Klantpagina (zonder inloggen) en niet-ingelogd: geen zijbalk.
-  const toon = !!sessie && !!bedrijf && !pathname.startsWith('/klant/');
+  const toon = !!sessie && !!bedrijf && !pathname.startsWith('/klant');
   // Hoofdscherm = bereikbaar via de zijbalk; daar is op de computer geen terugknop nodig.
   const hoofd = HOOFDSCHERMEN.includes(pathname) || pathname.startsWith('/onderdelen/');
   return (
