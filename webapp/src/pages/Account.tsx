@@ -102,6 +102,10 @@ export default function Account() {
               </IonList>
 
               <IonList inset>
+                <IonItem routerLink="/over-roof360" detail><IonLabel>Wat kan Roof360?</IonLabel></IonItem>
+              </IonList>
+
+              <IonList inset>
                 <IonItem button detail={false} onClick={uitloggen}>
                   <IonLabel color="danger">{t('account.logout')}</IonLabel>
                 </IonItem>
