@@ -1,4 +1,4 @@
-// Zijbalk voor de computerversie (scherm breder dan 1024 px).
+// Zijbalk voor de computerversie (scherm vanaf 900 px breed).
 // Op de telefoon zie je deze niet: daar blijft het startscherm met tegels zoals het was.
 // Alle onderdelen staan hier onder elkaar, met tellertjes voor wat op je wacht.
 import { IonContent, IonMenu, IonSplitPane } from '@ionic/react';

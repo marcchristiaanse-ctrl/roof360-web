@@ -252,7 +252,7 @@ export default function Gebouw() {
         </IonToolbar>
       </IonHeader>
       <IonContent fullscreen className="r360-form">
-        <div className="r360-form__body">
+        <div className="r360-form__body r360-gb__body">
           {laden ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
             : !sessie ? <NietIngelogd />
             : bedrijfFout ? <Melding tekst={bedrijfFout} />
@@ -262,6 +262,9 @@ export default function Gebouw() {
             : (
               <>
                 <h1 className="r360-paginakop">{gebouwTitel(link)}</h1>
+                {/* Op de computer: gegevens links, daktekening rechts (zie Gebouwen.css). Op de telefoon onder elkaar. */}
+                <div className="r360-gb">
+                <div className="r360-gb__links">
                 <div className="r360-section">Gebouw</div>
                 <IonList inset>
                   <Rij label="Adres" waarde={adresRegel(b)} />
@@ -293,6 +296,8 @@ export default function Gebouw() {
                   <IonButton expand="block" fill="outline" routerLink={`/nieuw-project?gebouw=${b.id}`}>Nieuw project bij dit gebouw</IonButton>
                 </div>
 
+                </div>
+                <div className="r360-gb__rechts">
                 <div className="r360-section">Daktekening</div>
                 {versies.length === 0 ? (
                   <>
@@ -490,6 +495,8 @@ export default function Gebouw() {
                     </IonList>
                   </>
                 )}
+                </div>
+                </div>
               </>
             )}
         </div>

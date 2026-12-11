@@ -56,7 +56,7 @@ export default function Projecten() {
         )}
       </IonHeader>
       <IonContent fullscreen className="r360-form">
-        <div className="r360-form__body">
+        <div className="r360-form__body r360-form__body--raster">
           {laden ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
             : !sessie ? <NietIngelogd />
             : bedrijfFout ? <Melding tekst={bedrijfFout} />
@@ -71,7 +71,7 @@ export default function Projecten() {
                 ) : zichtbaar.length === 0 ? (
                   <Melding tekst={t('projects.notFound')} />
                 ) : (
-                  <IonList inset>
+                  <IonList inset className="r360-raster">
                     {zichtbaar.map(p => (
                       <IonItem key={p.id} button detail routerLink={`/projecten/${p.id}`}>
                         <IonLabel>

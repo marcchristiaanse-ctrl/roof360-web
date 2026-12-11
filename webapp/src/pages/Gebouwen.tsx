@@ -60,7 +60,7 @@ export default function Gebouwen() {
         )}
       </IonHeader>
       <IonContent fullscreen className="r360-form">
-        <div className="r360-form__body">
+        <div className="r360-form__body r360-form__body--raster">
           {laden ? (
             <div className="r360-midden"><IonSpinner name="crescent" /></div>
           ) : !sessie ? (
@@ -96,7 +96,7 @@ export default function Gebouwen() {
                   <GebouwToevoegen />
                 </>
               ) : (
-                <IonList inset>
+                <IonList inset className="r360-raster">
                   {zichtbaar.map(l => {
                     const v = l.building && versies.get(l.building.id);
                     return (
@@ -130,7 +130,7 @@ function GebouwToevoegen() {
   return (
     <>
       <div className="r360-section">Nieuw gebouw toevoegen</div>
-      <IonList inset>
+      <IonList inset className="r360-raster r360-raster--twee">
         <IonItem button detail routerLink="/gebouw-toevoegen/bag" data-testid="zoeken-via-bag">
           <IonIcon slot="start" icon={searchOutline} className="r360-actie-icoon" />
           <IonLabel>
