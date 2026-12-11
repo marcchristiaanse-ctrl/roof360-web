@@ -20,6 +20,7 @@ import { useBreed } from '../useBreed';
 import HomeComputer from './HomeComputer';
 import { rolNamen, type Rol } from '../medewerkers';
 import MonteurHome from './MonteurHome';
+import Welkom from './Welkom';
 import './Home.css';
 
 import { BEHEER, KANTOOR, OPNAME, mag, onderdeelRollen } from '../rollen';
@@ -97,6 +98,10 @@ export default function Home() {
     setGekozen(code);
     bewaarOnderdeel(code);
   };
+
+  // Niet ingelogd: alleen een net inlogscherm, geen tegels. Nog aan het laden: even leeg (geen flits van oude tegels).
+  if (sessie === null) return <Welkom />;
+  if (sessie === undefined) return <IonPage><IonContent fullscreen className="r360-home" /></IonPage>;
 
   if (bedrijf && ['worker', 'service'].includes(bedrijf.role)) {
     return (
