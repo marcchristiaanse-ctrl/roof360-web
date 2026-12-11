@@ -1,0 +1,55 @@
+/* Klant-inlog: lijst met gebouwen. Zelfde huisstijl als de klantpagina (donkerblauw, oranje accent). */
+.r360-kp__wissel { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 12px; }
+
+.r360-kp__tellers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+.r360-kp__tellers > div {
+  background: #fff; border-radius: 14px; padding: 12px 12px 10px; box-shadow: 0 1px 3px rgba(1, 33, 66, 0.08);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.r360-kp__tellers strong { font-size: 24px; line-height: 1.1; color: var(--k-navy); }
+.r360-kp__tellers span { font-size: 13px; color: var(--k-zacht); line-height: 1.25; }
+.r360-kp__tellers .is-open strong { color: var(--k-oranje); }
+
+.r360-kp__filter { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.r360-kp__vink { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--k-zacht); }
+.r360-kp__vink input { width: 18px; height: 18px; margin: 0; accent-color: var(--k-navy); }
+
+.r360-kp__lijst { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 10px; }
+.r360-kp__gebouw {
+  position: relative; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  background: #fff; border: 0; border-radius: 16px; padding: 16px 40px 14px 18px;
+  box-shadow: 0 1px 3px rgba(1, 33, 66, 0.08); border-left: 5px solid var(--k-navy);
+  display: flex; flex-direction: column; gap: 4px;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.r360-kp__gebouw:active { background: #f7f9fc; }
+.r360-kp__titel { font-size: 17px; font-weight: 700; color: var(--k-navy); }
+.r360-kp__adres { font-size: 14px; color: var(--k-zacht); }
+.r360-kp__labels { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
+.r360-kp__labels:empty { display: none; }
+.r360-kp__label { font-size: 12.5px; font-weight: 600; border-radius: 10px; padding: 2px 9px; background: #eef2f6; color: #3c4a5a; }
+.r360-kp__label.is-bezig { background: #fff1e0; color: #a85608; }
+.r360-kp__label.is-melding { background: #e8f0fb; color: #1e5fa8; }
+.r360-kp__label.is-contract { background: #eaf6ef; color: var(--k-groen); }
+.r360-kp__laatst { font-size: 13px; color: var(--k-zacht); }
+.r360-kp__pijl { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-size: 26px; color: #9aa7b5; }
+.r360-kp__tip { text-align: center; margin: 8px 0 0; }
+
+/* Terug-balk boven een gebouw dat via "Mijn gebouwen" is geopend. */
+.r360-kp__terug {
+  display: inline-flex; align-items: center; gap: 6px; margin-bottom: 10px; font: inherit; font-size: 15px; font-weight: 600;
+  color: #fff; background: rgba(255, 255, 255, 0.14); border: 0; border-radius: 18px; padding: 6px 14px 6px 10px; cursor: pointer;
+}
+
+/* Computer: breder, gebouwen als kaarten naast elkaar. */
+@media (min-width: 900px) {
+  .r360-kp__kop { padding-left: max(32px, calc((100% - 1120px) / 2 + 32px)); padding-right: 32px; }
+  .r360-kp__kop h1 { font-size: 32px; }
+  .r360-kp .r360-kp__body { max-width: 1120px; padding: 0 32px 40px; }
+  .r360-kp__tellers { max-width: 640px; }
+  .r360-kp__filter { flex-direction: row; align-items: center; gap: 16px; }
+  .r360-kp__filter .r360-klant__invoer { max-width: 420px; }
+  .r360-kp__lijst { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+  .r360-kp__gebouw { height: 100%; min-height: 128px; }
+  .r360-kp__gebouw:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(1, 33, 66, 0.12); }
+}

@@ -24,6 +24,7 @@ import './Home.css';
 
 import { BEHEER, KANTOOR, OPNAME, mag, onderdeelRollen } from '../rollen';
 import { useAgendaAan } from '../useAgendaAan';
+import { heeftKlantToegang } from '../klantInlog';
 
 // Snelle foto's en 'verder waar je was' (voorbeeldgegevens) zijn verborgen tot ze echt gebouwd zijn (testfase 6-12).
 
@@ -58,7 +59,14 @@ const datum = (iso: string) =>
 export default function Home() {
   const history = useHistory();
   const abon = useAbonnementen();
-  const { sessie, bedrijf } = useBedrijf();
+  const { sessie, bedrijf, bedrijven, laden } = useBedrijf();
+  // Ingelogd zonder bedrijf, maar wel als klant (klant-inlog)? Dan naar "Mijn gebouwen".
+  useEffect(() => {
+    if (laden || !sessie || bedrijven.length) return;
+    let actief = true;
+    heeftKlantToegang().then(ja => { if (ja && actief) history.replace('/klant'); });
+    return () => { actief = false; };
+  }, [laden, sessie?.user.id, bedrijven.length]);
   const rol = bedrijf?.role;
   const naam = useNaam(sessie?.user.id);
   const breed = useBreed();

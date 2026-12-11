@@ -29,6 +29,7 @@ import Materiaallijsten from './pages/Materiaallijsten';
 import Tarieven from './pages/Tarieven';
 import Medewerkers from './pages/Medewerkers';
 import Klantpagina from './pages/Klantpagina';
+import KlantPortaal from './pages/KlantPortaal';
 import Opdrachtgevers, { OpdrachtgeverScherm } from './pages/Opdrachtgevers';
 import MeldingenGebruikers, { MeldKnop } from './pages/Melden';
 import { t } from './taal';
@@ -66,6 +67,8 @@ export default function App() {
           <Route exact path="/materiaallijsten" component={Materiaallijsten} />
           <Route exact path="/tarieven" component={Tarieven} />
           <Route exact path="/medewerkers" component={Medewerkers} />
+          <Route exact path="/klant" component={KlantPortaal} />
+          <Route exact path="/klant/mijn/:code" component={Klantpagina} />
           <Route exact path="/klant/:code" component={Klantpagina} />
           <Route exact path="/opdrachtgevers" component={Opdrachtgevers} />
           <Route exact path="/opdrachtgevers/:id" component={OpdrachtgeverScherm} />

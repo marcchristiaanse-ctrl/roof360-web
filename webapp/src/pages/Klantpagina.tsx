@@ -2,7 +2,8 @@
 // en "Heeft u nog een pand?". Zie klantpagina.ts voor hoe de geheime link werkt.
 import { IonContent, IonPage, IonSpinner } from '@ionic/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useHistory, useLocation, useParams } from 'react-router-dom';
+import { leesIk } from '../klantInlog';
 import { DakTekening, welkDak, type Stip } from '../components/DakTekening';
 import { haalPanden, volledigAdres, zoekAdressen, type BagAdres } from '../bag';
 import { tekeningUitPand } from '../bagTekening';
@@ -10,6 +11,7 @@ import { herkenDak } from '../dakherkenning';
 import type { DakDeel } from '../gegevens';
 import { aanvraagNamen, bonProbleem, haalKlantPand, kenmerk, klantFotoLinks, MAX_BONNEN, MAX_FOTOS, stuurAanvraag, stuurOpdrachtbonnen, stuurSchadeFotos, type AanvraagSoort, type KlantHistorie, type KlantPand } from '../klantpagina';
 import './Klantpagina.css';
+import './KlantPortaal.css';
 
 const dag = (iso: string) => new Date(iso).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 const maand = (iso: string) => new Date(iso).toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
@@ -31,6 +33,9 @@ const fasenKlant = { before: 'Voor', during: 'Tijdens', after: 'Na' } as const;
 
 export default function Klantpagina() {
   const { code } = useParams<{ code: string }>();
+  // Geopend vanuit "Mijn gebouwen" (klant-inlog): terug-knop en het meldformulier alvast met eigen gegevens.
+  const viaInlog = useLocation().pathname.startsWith('/klant/mijn/');
+  const history = useHistory();
   const [pand, setPand] = useState<KlantPand | null | undefined>(undefined);
   const [fout, setFout] = useState<string | null>(null);
   const [keuze, setKeuze] = useState<Keuze | null>(null);
@@ -40,7 +45,11 @@ export default function Klantpagina() {
 
   useEffect(() => {
     document.title = 'Uw dak';
-    haalKlantPand(code).then(p => { setPand(p); document.title = `Uw dak · ${p.bedrijf}`; })
+    haalKlantPand(code).then(p => {
+      const ik = viaInlog ? leesIk() : null;
+      setPand(ik ? { ...p, contact: { naam: ik.naam, telefoon: ik.telefoon, email: ik.email } } : p);
+      document.title = `Uw dak · ${p.bedrijf}`;
+    })
       .catch(x => { setFout((x as Error).message); setPand(null); });
   }, [code]);
 
@@ -63,6 +72,7 @@ export default function Klantpagina() {
     <IonPage><IonContent className="r360-klant">
       <div className="r360-klant__body"><div className="r360-klant__kaart r360-klant__kaart--fout">
         <h2>Deze pagina kan niet worden geopend</h2><p>{fout}</p>
+        {viaInlog && <button type="button" className="r360-klant__verstuur" onClick={() => history.replace('/klant')}>Terug naar mijn gebouwen</button>}
       </div></div>
     </IonContent></IonPage>
   );
@@ -76,6 +86,7 @@ export default function Klantpagina() {
     <IonPage>
       <IonContent className="r360-klant" ref={inhoud}>
         <header className="r360-klant__kop">
+          {viaInlog && <button type="button" className="r360-kp__terug" onClick={() => history.replace('/klant')}>‹ Mijn gebouwen</button>}
           <div className="r360-klant__bedrijf">{pand.bedrijf}</div>
           <h1>Uw dak in één oogopslag</h1>
           <p>{adres}{plaats ? `, ${plaats}` : ''}</p>
