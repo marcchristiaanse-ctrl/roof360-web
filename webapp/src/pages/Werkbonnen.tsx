@@ -22,6 +22,7 @@ import './Account.css';
 import './Gebouwen.css';
 import { WerkbonInhoud } from './WerkbonScherm';
 import { HEEL_BREED, useBreed } from '../useBreed';
+import { useHistory } from 'react-router-dom';
 import './Werkbon.css';
 
 export default function Werkbonnen() {
@@ -46,6 +47,9 @@ export default function Werkbonnen() {
   const [openAanvragen, setOpenAanvragen] = useState(0);
   // Computer: lijst links, gekozen werkbon rechts ernaast.
   const breed = useBreed(HEEL_BREED);
+  // Kaarten vanaf computerbreedte; lijst + werkbon naast elkaar pas vanaf HEEL_BREED.
+  const kaarten = useBreed();
+  const history = useHistory();
   const [gekozen, setGekozen] = useState<string | null>(null);
   const mij = sessie ? sessie.user.id : null;
   // Monteurs krijgen van de database alleen hun eigen bonnen (migratie 0018).
@@ -103,7 +107,7 @@ export default function Werkbonnen() {
         </IonToolbar>}
       </IonHeader>
       <IonContent fullscreen className="r360-form">
-        <div className={`r360-form__body${breed && ['alle', 'mij'].includes(filter) ? ' r360-form__body--breed' : ''}`}>
+        <div className={`r360-form__body${kaarten && ['alle', 'mij'].includes(filter) ? ' r360-form__body--breed' : filter === 'aanvragen' ? ' r360-form__body--raster' : ''}`}>
           <OfflineBalk />
           {laden ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
             : !sessie ? <NietIngelogd />
@@ -129,6 +133,27 @@ export default function Werkbonnen() {
               <div className="r360-section">{bonnen.length === 1 ? '1 werkbon' : `${bonnen.length} werkbonnen`}</div>
               {bonnen.length === 0 ? <Melding tekst={monteur ? 'Er staan nog geen werkbonnen op jouw naam.' : 'Nog geen werkbonnen. Maak de eerste met de knop hieronder.'} />
                 : zichtbaar.length === 0 ? <Melding tekst="Geen werkbon gevonden." />
+                : kaarten ? <div className="r360-wbk">
+                  {zichtbaar.map(b => {
+                    const treffer = zoekTreffer(b, zoekWoorden(zoek), adres(b.building_id));
+                    const wie = b.assigned_user_id ? (b.assigned_user_id === mij ? 'Jij' : (namen[b.assigned_user_id] ?? 'Medewerker')) : null;
+                    return <button key={b.id} type="button" onClick={() => breed ? setGekozen(b.id) : history.push(`/werkbonnen/${b.id}`)}
+                      className={`r360-wbk__kaart${breed && b.id === (gekozen ?? zichtbaar[0]?.id) ? ' is-gekozen' : ''}`}>
+                      <span className="r360-wbk__boven">
+                        <span className="r360-wbk__nr">{b.number}</span>
+                        <span className={`r360-wbk__status is-${b.status}`}>{statusNamen[b.status]}</span>
+                      </span>
+                      <span className="r360-wbk__titel">{b.title}</span>
+                      <span className="r360-wbk__sub">{adres(b.building_id)}</span>
+                      {treffer && <span className="r360-wbk__sub r360-wb-treffer">{treffer}</span>}
+                      {(b.planned_start || wie) && <span className="r360-wbk__onder">
+                        {b.planned_start && <span>{planTekst(b)}</span>}
+                        {wie && <span className="r360-wbk__wie">{wie}{b.assignment_status && b.assignment_status !== 'accepted' &&
+                          <span className={`r360-wbk__vraag is-${b.assignment_status}`}>{toewijzingNamen[b.assignment_status]}</span>}</span>}
+                      </span>}
+                    </button>;
+                  })}
+                </div>
                 : <IonList inset>
                   {zichtbaar.map(b => (
                     <IonItem key={b.id} button detail={!breed} routerLink={breed ? undefined : `/werkbonnen/${b.id}`}
@@ -158,9 +183,10 @@ export default function Werkbonnen() {
                 </div>;
               })()}
               </div>}
-              <div className="r360-form__actions">
+              {/* Op de computer staat de knop al rechtsboven (+). */}
+              {!kaarten && <div className="r360-form__actions">
                 <IonButton expand="block" routerLink="/werkbonnen/nieuw">Nieuwe werkbon</IonButton>
-              </div>
+              </div>}
             </>}
         </div>
       </IonContent>

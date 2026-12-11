@@ -154,7 +154,7 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
   const kaart = (a: Aanvraag) => {
     const waar = waarVan(a);
     return (
-      <IonList inset key={a.id} className={a.status !== 'new' ? 'r360-aanvraag--klaar' : undefined}>
+      <IonList inset key={a.id} className={`r360-ak${a.status !== 'new' ? ' r360-aanvraag--klaar' : ''}`}>
         <IonItem lines="none">
           <IonLabel className="ion-text-wrap">
             <h2 className="r360-row-title">{a.kind === 'mail' ? `✉️ ${a.subject ?? '(geen onderwerp)'}` : a.subject}</h2>
@@ -220,8 +220,8 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
     {f && <p className="r360-uitleg">{f}</p>}
     <div className="r360-section">{open.length === 0 ? 'Geen open aanvragen' : open.length === 1 ? '1 open aanvraag' : `${open.length} open aanvragen`}</div>
     {open.length === 0 && <p className="r360-uitleg">Klanten doen een aanvraag via hun klantpagina (de link in de werkbon-PDF). Je krijgt dan ook een melding op je telefoon.</p>}
-    {open.map(kaart)}
-    {klaar.length > 0 && <><div className="r360-section">Afgehandeld (laatste 30 dagen)</div>{klaar.map(kaart)}</>}
+    <div className="r360-akr">{open.map(kaart)}</div>
+    {klaar.length > 0 && <><div className="r360-section">Afgehandeld (laatste 30 dagen)</div><div className="r360-akr">{klaar.map(kaart)}</div></>}
   </>;
 }
 

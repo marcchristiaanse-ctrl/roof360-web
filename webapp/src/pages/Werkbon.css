@@ -169,3 +169,76 @@ ion-item.r360-wbs__gekozen::part(native) { background: #eaf8fd; box-shadow: inse
 }
 .r360-wbs__detail .r360-form__body.r360-form__body { max-width: none; }
 .r360-wbs__detail ion-list[inset], .r360-wbs__detail ion-list.list-inset { background: transparent; }
+
+/* Werkbonnen op de computer: rustige donkerblauwe kaarten, net als de gebouwen (11-12). */
+.r360-wbk { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; align-items: start; }
+.r360-wbk__kaart {
+  display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 14px 16px; text-align: left; cursor: pointer;
+  font-family: var(--r360-font); color: #fff; border-radius: 14px; border: 1px solid var(--r360-tile-border);
+  background: linear-gradient(135deg, var(--r360-deep-navy), var(--r360-tile-end)); box-shadow: 0 5px 18px rgba(5, 20, 41, .14);
+  transition: transform .12s ease, border-color .12s ease;
+}
+.r360-wbk__kaart:hover { transform: translateY(-1px); border-color: rgba(0, 189, 235, .55); }
+.r360-wbk__kaart.is-gekozen { border-color: var(--r360-accent); box-shadow: 0 0 0 2px var(--r360-accent), 0 7px 22px rgba(5, 20, 41, .22); }
+.r360-wbk__kaart:focus-visible { outline: 3px solid var(--r360-accent); outline-offset: 2px; }
+.r360-wbk__boven { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+.r360-wbk__nr { font-size: 12px; font-weight: 600; letter-spacing: .3px; color: rgba(255, 255, 255, .5); }
+.r360-wbk__titel { font-size: 16px; line-height: 21px; font-weight: 600; }
+.r360-wbk__sub { font-size: 13px; color: rgba(255, 255, 255, .55); }
+.r360-wbk__sub.r360-wb-treffer { color: var(--r360-accent); }
+.r360-wbk__onder { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 8px; font-size: 13px; color: rgba(255, 255, 255, .8); }
+.r360-wbk__wie { display: inline-flex; align-items: center; gap: 6px; }
+.r360-wbk__status, .r360-wbk__vraag { font-size: 12px; font-weight: 600; white-space: nowrap; padding: 2px 9px; border-radius: 20px; background: rgba(0, 189, 235, .16); color: var(--r360-accent); }
+.r360-wbk__status.is-draft { background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .7); }
+.r360-wbk__status.is-en_route, .r360-wbk__status.is-on_site { background: rgba(250, 204, 21, .16); color: #fcd34d; }
+.r360-wbk__status.is-completed, .r360-wbk__status.is-invoiced { background: rgba(74, 222, 128, .15); color: #86efac; }
+.r360-wbk__status.is-cancelled { background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .45); }
+.r360-wbk__vraag.is-pending { background: rgba(250, 204, 21, .16); color: #fcd34d; }
+.r360-wbk__vraag.is-declined { background: rgba(248, 113, 113, .16); color: #fca5a5; }
+
+/* Medewerkers op de computer: team als donkerblauwe kaarten, uitnodigen rechts (11-12). */
+.r360-mwk { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; }
+.r360-mwk__raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.r360-mwk__kaart {
+  display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; color: #fff; border-radius: 16px;
+  border: 1px solid var(--r360-tile-border); background: linear-gradient(135deg, var(--r360-deep-navy), var(--r360-tile-end));
+  box-shadow: 0 7px 24px rgba(5, 20, 41, .16);
+}
+.r360-mwk__kaart.is-gestopt { opacity: .6; }
+.r360-mwk__kaart.is-uitgenodigd { background: transparent; color: var(--r360-navy); border: 1.5px dashed #9fb3c8; box-shadow: none; }
+.r360-mwk__avatar {
+  flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%;
+  background: var(--r360-accent); color: var(--r360-deep-navy); font-weight: 700; font-size: 15px;
+}
+.is-uitgenodigd .r360-mwk__avatar { background: #e3edf7; color: #5b7088; }
+.r360-mwk__tekst { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.r360-mwk__naam { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.r360-mwk__sub { font-size: 13px; color: rgba(255, 255, 255, .55); overflow-wrap: anywhere; }
+.is-uitgenodigd .r360-mwk__sub { color: var(--r360-secondary); }
+.r360-mwk__onder { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; }
+.r360-mwk__label { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 20px; background: rgba(0, 189, 235, .16); color: var(--r360-accent); }
+.r360-mwk__label.is-gestopt { background: rgba(248, 113, 113, .16); color: #fca5a5; }
+ion-select.r360-mwk__rol {
+  min-height: 0; font-size: 13px; font-weight: 600; color: var(--r360-accent); --padding-start: 10px; --padding-end: 8px; --padding-top: 3px; --padding-bottom: 3px;
+  border-radius: 20px; background: rgba(0, 189, 235, .16); width: fit-content; flex: none;
+}
+ion-select.r360-mwk__rol::part(icon) { color: var(--r360-accent); opacity: 1; }
+.r360-mwk__actie {
+  margin-left: auto; border: 0; background: none; padding: 3px 0; cursor: pointer; font: inherit; font-size: 13px;
+  color: rgba(255, 255, 255, .6); text-decoration: none;
+}
+.r360-mwk__actie:hover { color: #fff; text-decoration: underline; }
+.r360-mwk__actie.is-stop:hover { color: #fca5a5; }
+.is-uitgenodigd .r360-mwk__actie { color: var(--r360-accent); margin-left: 0; }
+.is-uitgenodigd .r360-mwk__actie.is-stop { color: #c2414b; margin-left: auto; }
+.r360-mwk__nieuw {
+  position: sticky; top: 16px; margin-top: 38px; padding: 20px; border-radius: 16px; background: #fff;
+  border: 1px solid #e1eaf3; box-shadow: 0 4px 16px var(--r360-shadow);
+}
+.r360-mwk__nieuw h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600; }
+.r360-mwk__nieuw ion-list.list-inset { margin: 0 0 12px; box-shadow: none; }
+.r360-mwk__nieuw ion-button { --border-radius: 10px; margin: 0 0 8px; }
+.r360-mwk__nieuw .r360-small { margin: 8px 0 0; color: var(--r360-secondary); line-height: 1.45; }
+.r360-mwk__bericht { margin: 16px 4px 0; padding: 10px 14px; border-radius: 12px; background: rgba(22, 163, 74, .1); color: #15803d; font-size: 14px; }
+.r360-mwk__bericht.is-fout { background: rgba(220, 38, 38, .1); color: #b91c1c; }
+@media (max-width: 1150px) { .r360-mwk { grid-template-columns: 1fr; } .r360-mwk__nieuw { position: static; margin-top: 0; max-width: 520px; } }
