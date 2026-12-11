@@ -81,3 +81,28 @@
   }
   ion-list.r360-raster ion-item:hover { transform: translateY(-2px); border-color: var(--r360-accent); }
 }
+
+/* Gebouwkaarten op de computer: donkerblauw zoals de zijbalk (keuze B, 11-12). */
+.r360-gbk { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.r360-gbk__kaart {
+  display: flex; align-items: center; gap: 12px; min-height: 112px; padding: 16px 18px; text-align: left; cursor: pointer;
+  font-family: var(--r360-font); color: #fff; border-radius: 16px; border: 1px solid var(--r360-tile-border);
+  background: linear-gradient(135deg, var(--r360-deep-navy), var(--r360-tile-end)); box-shadow: 0 7px 24px rgba(5, 20, 41, .18);
+  transition: transform .12s ease, border-color .12s ease;
+}
+.r360-gbk__kaart:hover { transform: translateY(-2px); border-color: var(--r360-accent); }
+.r360-gbk__kaart:focus-visible { outline: 3px solid var(--r360-accent); outline-offset: 2px; }
+.r360-gbk__tekst { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.r360-gbk__titel { font-size: 16px; line-height: 21px; font-weight: 600; }
+.r360-gbk__sub { font-size: 13px; color: rgba(255, 255, 255, .55); }
+.r360-gbk__onder { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
+.r360-gbk__m2 { font-size: 20px; font-weight: 700; white-space: nowrap; }
+.r360-gbk__m2 small { font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, .6); }
+.r360-gbk__label { font-size: 12px; font-weight: 600; white-space: nowrap; padding: 3px 9px; border-radius: 20px; background: rgba(0, 189, 235, .16); color: var(--r360-accent); }
+.r360-gbk__label.is-leeg { background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .6); }
+.r360-gbk__pijl { flex: none; color: var(--r360-accent); font-size: 24px; line-height: 1; }
+
+/* Telefoon: lange tekst rechts (soort tekening + m²) mag het adres niet platdrukken. */
+.r360-gb-lijst ion-label { flex: 1 1 auto; min-width: 55%; }
+.r360-gb-lijst ion-note[slot='end'] { flex: 0 1 auto; max-width: 40%; white-space: normal; text-align: right; font-size: 13px; line-height: 1.3; }
+.r360-gbk + .r360-form__actions { margin-top: 18px; }

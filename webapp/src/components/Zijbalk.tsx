@@ -15,6 +15,7 @@ import './Zijbalk.css';
 import '../theme/computer.css';
 
 import { BREED } from '../useBreed';
+import { useAgendaAan } from '../useAgendaAan';
 
 // Lijn-iconen voor de zijbalk (rustiger dan de gevulde tegel-iconen).
 const lijnen: Record<string, ReactNode> = {
@@ -25,6 +26,7 @@ const lijnen: Record<string, ReactNode> = {
   nieuw: <path d="M12 5v14M5 12h14" />,
   aanvragen: <path d="M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z" />,
   werkbonnen: <path d="M14 6a4 4 0 0 0 5 5l-9 9-3-3 9-9a4 4 0 0 1-2-2z" />,
+  agenda: <path d="M4 6h16v15H4zM4 10h16M8 3v5M16 3v5M8 14h3v3H8z" />,
   planning: <path d="M4 6h16v15H4zM4 10h16M8 3v5M16 3v5" />,
   factureren: <path d="M17 6a7 7 0 1 0 0 12M4 10h9M4 14h9" />,
   materiaal: <path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10" />,
@@ -71,6 +73,7 @@ function Zijbalk() {
   const naam = useNaam(sessie?.user.id);
   const aan = (code: OnderdeelCode) => statusVoorBedrijf(code, abon) === 'aan' && mag(onderdeelRollen[code], rol);
   const kantoor = mag(KANTOOR, rol);
+  const agendaAan = useAgendaAan(bedrijf?.tenant_id);
   const w = useWerkOverzicht(bedrijf?.tenant_id, rol, sessie?.user.id, aan('service'));
   const filter = new URLSearchParams(search).get('filter') ?? (new URLSearchParams(search).has('aanvragen') ? 'aanvragen' : 'alle');
 
@@ -100,6 +103,7 @@ function Zijbalk() {
 
         <nav aria-label="Hoofdmenu">
           {item('start', 'Start', '/', pathname === '/')}
+          {agendaAan && item('agenda', t('home.agenda.title'), '/agenda', pathname === '/agenda')}
           {mag(OPNAME, rol) && item('gebouwen', t('home.tile.buildings.title'), '/gebouwen', pathname.startsWith('/gebouw'))}
           {kantoor && item('opdrachtgevers', t('home.tile.clients.title'), '/opdrachtgevers', pathname.startsWith('/opdrachtgevers'))}
 

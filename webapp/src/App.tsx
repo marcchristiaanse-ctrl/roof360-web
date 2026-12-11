@@ -21,6 +21,7 @@ import OnderdeelScherm from './pages/OnderdeelScherm';
 import DetailScherm from './pages/DetailScherm';
 import OnderdeelInfo from './pages/OnderdeelInfo';
 import Werkbonnen from './pages/Werkbonnen';
+import Agenda from './pages/Agenda';
 import WerkbonNieuw from './pages/WerkbonNieuw';
 import WerkbonScherm from './pages/WerkbonScherm';
 import Materiaallijsten from './pages/Materiaallijsten';
@@ -37,7 +38,6 @@ setupIonicReact({ mode: 'ios' });
 
 const schermen = [
   { pad: '/snelle-fotos', titel: t('home.tile.quickPhotos.title') },
-  { pad: '/agenda', titel: t('home.agenda.title') },
 ];
 
 // Voorbeeldversie (npm run voorbeeld): werkt los van een webadres, voor een snelle preview.
@@ -58,6 +58,7 @@ export default function App() {
           <Route exact path="/" component={Home} />
           <Route exact path="/account" component={Account} />
           <Route exact path="/onderdelen/:code" component={OnderdeelInfo} />
+          <Route exact path="/agenda" component={Agenda} />
           <Route exact path="/werkbonnen" component={Werkbonnen} />
           <Route exact path="/werkbonnen/nieuw" component={WerkbonNieuw} />
           <Route exact path="/werkbonnen/:id([0-9a-fA-F-]{36})" component={WerkbonScherm} />

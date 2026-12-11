@@ -3,7 +3,8 @@
 import { useIonViewWillEnter } from '@ionic/react';
 import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import { useHistory } from 'react-router-dom';
-import { Chevron, IconPersonCircle, IconPlusSquare, IconWrench } from '../components/icons';
+import { useAgendaAan } from '../useAgendaAan';
+import { Chevron, IconCalendarClock, IconPersonCircle, IconPlusSquare, IconWrench } from '../components/icons';
 import { gebouwTitel, haalGebouwen, type GebouwLink } from '../gegevens';
 import { haalWerkbonnen, statusNamen, type Werkbon } from '../werkbon';
 import { Meldingen } from './Meldingen';
@@ -19,6 +20,7 @@ export default function MonteurHome({ naam, tenantId, bedrijfNaam }: { naam: str
   const history = useHistory();
   const [bonnen, setBonnen] = useState<Werkbon[] | null>(null);
   const [gebouwen, setGebouwen] = useState<Record<string, GebouwLink>>({});
+  const agendaAan = useAgendaAan(tenantId);
   const laad = useCallback(() => {
     haalWerkbonnen(tenantId).then(setBonnen).catch(() => setBonnen([]));
     metCache(`gebouwen:${tenantId}`, () => haalGebouwen(tenantId)).then(l => setGebouwen(Object.fromEntries(l.filter(g => g.building).map(g => [g.building!.id, g])))).catch(() => {});
@@ -91,6 +93,7 @@ export default function MonteurHome({ naam, tenantId, bedrijfNaam }: { naam: str
         <a href="/werkbonnen/nieuw" data-router-link className="r360-mh__nieuw"><IconPlusSquare /> Nieuwe werkbon</a>
 
         <nav className="r360-mh__onder">
+          {agendaAan && <a href="/agenda" data-router-link><IconCalendarClock /> Mijn agenda</a>}
           <a href="/werkbonnen" data-router-link><IconWrench /> Alle werkbonnen</a>
           <a href="/account" data-router-link><IconPersonCircle /> Account</a>
         </nav>
