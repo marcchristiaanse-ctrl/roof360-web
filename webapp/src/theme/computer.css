@@ -1,0 +1,55 @@
+/*
+  Computerversie: alle schermen naast de zijbalk in de stijl van de startpagina.
+  Geldt alleen als de zijbalk zichtbaar is (split-pane-visible, vanaf 900 px breed).
+  Op de telefoon verandert hier niets.
+*/
+.r360-schil.split-pane-visible {
+  /* Witte bovenbalk met titel links, zoals op Start */
+  ion-header ion-toolbar {
+    --background: #fff; --border-color: #e3ecf5; --min-height: 60px;
+    --padding-start: 20px; --padding-end: 24px; --opacity: 1;
+  }
+  ion-header.header-translucent ion-toolbar { --opacity: 1; }
+  ion-header ion-toolbar:first-of-type ion-title {
+    text-align: left; padding-inline-start: 64px; font-size: 20px; font-weight: 700; color: var(--r360-navy);
+  }
+  ion-header ion-toolbar ion-searchbar {
+    max-width: 640px; padding: 4px 12px 10px; --background: #F1F5F9; --border-radius: 10px; --box-shadow: none;
+  }
+  ion-header ion-buttons[slot='end'] ion-button {
+    --background: var(--r360-accent); --background-hover: var(--r360-accent); --color: var(--r360-deep-navy);
+    --border-radius: 10px; --padding-start: 10px; --padding-end: 10px; height: 38px; font-weight: 600;
+  }
+  /* Terugknop: alleen het pijltje, de titel staat er direct naast */
+  ion-header ion-back-button { --color: var(--r360-accent); }
+  ion-header ion-back-button::part(text) { display: none; }
+
+  /* Lichtblauwe achtergrond en inhoud links uitgelijnd, zoals Start */
+  ion-content.r360-form { --background: var(--r360-background); }
+  .r360-form__body { max-width: 780px; margin: 0; padding: 8px 32px 40px; }
+  .r360-form__body.r360-form__body--breed,
+  .r360-form__body.r360-form__body--raster,
+  .r360-form__body.r360-gb__body { max-width: 1400px; padding: 8px 32px 40px; }
+
+  /* Blokken als witte kaarten */
+  ion-list.list-inset {
+    margin-inline: 0; border-radius: 16px; border: 1px solid #e1eaf3; box-shadow: 0 4px 16px var(--r360-shadow);
+  }
+  ion-list.r360-raster { border: 0; box-shadow: none; border-radius: 0; }
+  .r360-section { margin: 24px 4px 8px; font-size: 12px; font-weight: 700; letter-spacing: .7px; color: var(--r360-secondary); }
+  .r360-uitleg { margin: 14px 4px 24px; }
+  .r360-paginakop { margin: 18px 4px 0; font-size: 26px; }
+  .r360-form__actions { padding: 0; max-width: 780px; }
+  .r360-form__actions ion-button { --border-radius: 10px; }
+  ion-segment { max-width: 780px; }
+
+  /* Lijst met details ernaast: de details in een witte kaart, blokken daarin zonder extra schaduw */
+  .r360-wbs__detail .r360-form__body { padding: 8px 24px 24px; }
+  .r360-wbs__detail ion-list.list-inset { box-shadow: none; }
+}
+
+/* Op de hoofdschermen (bereikbaar via de zijbalk) is de terugknop overbodig. */
+.r360-schil.split-pane-visible.r360-schil--hoofd {
+  ion-header ion-back-button { display: none; }
+  ion-header ion-toolbar:first-of-type ion-title { padding-inline-start: 36px; }
+}
