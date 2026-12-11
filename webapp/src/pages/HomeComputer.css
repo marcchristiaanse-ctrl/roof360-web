@@ -1,0 +1,52 @@
+/* Startscherm op de computer. Kleuren en maten uit theme/roof360.css. */
+.r360-hc { --background: var(--r360-background); }
+.r360-hc__balk {
+  position: sticky; top: 0; z-index: 2; height: 60px; display: flex; align-items: center; gap: 14px; padding: 0 32px;
+  background: rgba(255, 255, 255, .8); backdrop-filter: blur(6px); border-bottom: 1px solid #e3ecf5;
+}
+.r360-hc__balk h1 { margin: 0; font-size: 20px; font-weight: 700; color: var(--r360-navy); }
+.r360-hc__datum { color: var(--r360-secondary); font-size: 14px; }
+.r360-hc__knoppen { margin-left: auto; display: flex; gap: 10px; }
+.r360-knop {
+  border: 0; border-radius: 10px; padding: 9px 15px; cursor: pointer; font: 600 14px/20px var(--r360-font);
+  background: var(--r360-accent); color: var(--r360-deep-navy);
+}
+.r360-knop--licht { background: #fff; color: var(--r360-navy); border: 1px solid #d9e4ee; }
+.r360-knop:hover { filter: brightness(0.96); }
+.r360-hc__body { max-width: 1400px; padding: 26px 32px 48px; display: flex; flex-direction: column; gap: 22px; }
+.r360-hc__hero {
+  border-radius: var(--r360-corner-radius); padding: 26px 28px; border: 1px solid var(--r360-card-border);
+  background: linear-gradient(90deg, rgba(245, 250, 255, .96) 35%, rgba(245, 250, 255, .55)), url('../assets/thuis-dakfoto.jpg') center / cover no-repeat;
+}
+.r360-hc__hero h2 { margin: 0 0 4px; font: 700 28px/34px var(--r360-font-rounded); color: var(--r360-navy); }
+.r360-hc__hero p { margin: 0; color: var(--r360-secondary); font-size: 15px; }
+.r360-hc__tellers { display: grid; gap: 16px; }
+.r360-hc__teller {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 16px 18px; border: 1px solid var(--r360-tile-border);
+  border-radius: 16px; cursor: pointer; text-align: left; font-family: var(--r360-font); color: #fff;
+  background: linear-gradient(to bottom right, var(--r360-deep-navy), var(--r360-tile-end)); box-shadow: 0 7px 24px var(--r360-shadow);
+}
+.r360-hc__teller:hover { border-color: var(--r360-accent); }
+.r360-hc__getal { font-size: 30px; line-height: 36px; font-weight: 700; }
+.r360-hc__tekst { font-size: 13px; color: rgba(255, 255, 255, .72); }
+.r360-hc__link { margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--r360-accent); }
+.r360-hc__kolommen { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.r360-hc__kolommen.is-een { grid-template-columns: minmax(0, 1fr); }
+.r360-hc__kaart { background: #fff; border: 1px solid #e1eaf3; border-radius: 16px; box-shadow: 0 4px 16px var(--r360-shadow); overflow: hidden; }
+.r360-hc__kaart h3 {
+  margin: 0; padding: 14px 18px; font-size: 15px; color: var(--r360-navy); border-bottom: 1px solid #eef3f8;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.r360-hc__kaart h3 button { background: none; border: 0; padding: 0; cursor: pointer; color: var(--r360-accent); font: 600 13px var(--r360-font); }
+.r360-hc__rij {
+  width: 100%; display: flex; align-items: center; gap: 14px; padding: 11px 18px; border: 0; border-bottom: 1px solid #f1f5f9;
+  background: none; cursor: pointer; text-align: left; font-family: var(--r360-font); color: var(--r360-navy);
+}
+.r360-hc__rij:last-child { border-bottom: 0; }
+.r360-hc__rij:hover { background: #f4fbfe; }
+.r360-hc__tijd { flex: none; width: 48px; color: var(--r360-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+.r360-hc__icoon { flex: none; display: flex; color: var(--r360-accent); }
+.r360-hc__wat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.r360-hc__titel { font-size: 14px; line-height: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r360-hc__sub { font-size: 13px; line-height: 18px; color: var(--r360-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r360-hc__leeg { margin: 0; padding: 16px 18px; color: var(--r360-secondary); font-size: 14px; }

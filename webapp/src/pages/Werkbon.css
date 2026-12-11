@@ -156,3 +156,16 @@
 /* Met hoeveel man */
 .r360-wb-personen { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 0; }
 .r360-wb-personen .r360-small { margin-right: 6px; }
+
+/* Computer: werkbonnen als lijst links met de gekozen bon rechts ernaast. */
+.r360-form__body.r360-form__body--breed { max-width: 1400px; padding: 0 24px 24px 16px; }
+.r360-wbs { display: grid; grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 8px; align-items: start; }
+.r360-wbs__lijst ion-list { margin-left: 0; margin-right: 0; }
+.r360-wbs__lijst ion-item { cursor: pointer; }
+ion-item.r360-wbs__gekozen::part(native) { background: #eaf8fd; box-shadow: inset 3px 0 0 var(--r360-accent); }
+.r360-wbs__detail {
+  position: sticky; top: 8px; max-height: calc(100vh - 150px); overflow-y: auto;
+  margin-top: 18px; border-radius: 16px; background: #fff; border: 1px solid #e1eaf3; box-shadow: 0 4px 16px var(--r360-shadow);
+}
+.r360-wbs__detail .r360-form__body.r360-form__body { max-width: none; }
+.r360-wbs__detail ion-list[inset], .r360-wbs__detail ion-list.list-inset { background: transparent; }

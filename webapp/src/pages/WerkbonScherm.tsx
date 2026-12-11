@@ -40,6 +40,24 @@ const getal = (n: number) => n.toLocaleString('nl-NL', { maximumFractionDigits: 
 
 export default function WerkbonScherm() {
   const { id } = useParams<{ id: string }>();
+  const [nummer, setNummer] = useState<string | null>(null);
+  return (
+    <IonPage>
+      <IonHeader translucent>
+        <IonToolbar>
+          <IonButtons slot="start"><IonBackButton defaultHref="/werkbonnen" text="" /></IonButtons>
+          <IonTitle>{nummer ?? 'Werkbon'}</IonTitle>
+        </IonToolbar>
+      </IonHeader>
+      <IonContent fullscreen className="r360-form">
+        <WerkbonInhoud id={id} opNummer={setNummer} />
+      </IonContent>
+    </IonPage>
+  );
+}
+
+/** De werkbon zelf, zonder kop. Op de computer staat deze rechts naast de lijst met werkbonnen. */
+export function WerkbonInhoud({ id, opNummer, gewijzigd }: { id: string; opNummer?: (n: string | null) => void; gewijzigd?: (b: Werkbon) => void }) {
   const { sessie, laden, fout: bedrijfFout, bedrijf } = useBedrijf();
   const t = bedrijf?.tenant_id;
   const [bon, setBon] = useState<Werkbon | null | undefined>(undefined);
@@ -57,6 +75,7 @@ export default function WerkbonScherm() {
   const [totaalPrijs, setTotaalPrijs] = useState<number | null>(null);
   const bonNu = useRef<Werkbon | null | undefined>(bon);
   bonNu.current = bon;
+  useEffect(() => { opNummer?.(bon?.number ?? null); if (bon) gewijzigd?.(bon); }, [bon]);
 
   async function laad() {
     try {
@@ -205,14 +224,6 @@ export default function WerkbonScherm() {
   ) : null;
 
   return (
-    <IonPage>
-      <IonHeader translucent>
-        <IonToolbar>
-          <IonButtons slot="start"><IonBackButton defaultHref="/werkbonnen" text="" /></IonButtons>
-          <IonTitle>{bon?.number ?? 'Werkbon'}</IonTitle>
-        </IonToolbar>
-      </IonHeader>
-      <IonContent fullscreen className="r360-form">
         <div className="r360-form__body">
           <OfflineBalk />
           {laden ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
@@ -286,8 +297,6 @@ export default function WerkbonScherm() {
               </>}
             </>}
         </div>
-      </IonContent>
-    </IonPage>
   );
 }
 
