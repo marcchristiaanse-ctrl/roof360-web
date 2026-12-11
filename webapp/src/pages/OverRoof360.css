@@ -1,0 +1,56 @@
+/* Pagina "Wat kan Roof360". Basis (achtergrond, merk, iconen) uit Welkom.css. */
+.r360-ov__body {
+  position: relative; max-width: 1180px; margin: 0 auto;
+  padding: calc(28px + env(safe-area-inset-top, 0px)) 22px calc(40px + env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column; gap: 44px;
+}
+.r360-ov h1 { margin: 22px 0 14px; font: 800 36px/42px var(--r360-font-rounded); letter-spacing: -.5px; color: #fff; }
+.r360-ov h1 span { background: linear-gradient(90deg, var(--r360-accent), #7FE3FF); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.r360-ov__knop {
+  margin-top: 22px; border: 0; border-radius: 14px; padding: 14px 22px; cursor: pointer;
+  font: 700 16px/20px var(--r360-font); background: var(--r360-accent); color: var(--r360-deep-navy);
+  box-shadow: 0 8px 28px rgba(0, 189, 235, .35);
+}
+.r360-ov__knop:hover { filter: brightness(1.06); }
+.r360-ov__kopje { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-bottom: 18px; }
+.r360-ov__kopje h2 { margin: 0; font: 700 26px/32px var(--r360-font-rounded); color: #fff; }
+.r360-ov__pil {
+  font-size: 12px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; padding: 5px 11px; border-radius: 999px;
+  color: var(--r360-accent); border: 1px solid rgba(0, 189, 235, .5); background: rgba(0, 189, 235, .08);
+}
+.r360-ov__pil.is-nu { color: #062014; background: #34D399; border-color: #34D399; }
+.r360-ov__raster { display: grid; grid-template-columns: 1fr; gap: 14px; }
+.r360-ov__kaart {
+  padding: 20px; border-radius: 18px; border: 1px solid var(--r360-tile-border, rgba(0, 189, 235, .22));
+  background: linear-gradient(to bottom right, rgba(8, 20, 38, .92), rgba(10, 36, 64, .92));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .3);
+}
+.r360-ov__kaart h3 { margin: 14px 0 6px; font-size: 17px; line-height: 22px; color: #fff; }
+.r360-ov__kaart p { margin: 0; font-size: 14px; line-height: 21px; color: rgba(255, 255, 255, .7); }
+.r360-ov__lijn { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; position: relative; }
+.r360-ov__lijn li {
+  display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 16px;
+  border: 1px dashed rgba(0, 189, 235, .45); background: rgba(255, 255, 255, .04);
+}
+.r360-ov__stap {
+  flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 13px; font-weight: 700; color: var(--r360-deep-navy); background: var(--r360-accent);
+}
+.r360-ov__lijnicoon { flex: none; width: 26px; height: 26px; color: var(--r360-accent); display: flex; }
+.r360-ov__lijnicoon svg { width: 26px; height: 26px; }
+.r360-ov__lijn strong { display: block; color: #fff; font-size: 16px; line-height: 21px; }
+.r360-ov__lijn small { display: block; color: rgba(255, 255, 255, .68); font-size: 14px; line-height: 20px; margin-top: 2px; }
+.r360-ov__voet { display: flex; flex-direction: column; align-items: flex-start; gap: 0; }
+
+@media (min-width: 700px) {
+  .r360-ov__raster { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 900px) {
+  .r360-ov__body { padding: 56px 48px 64px; gap: 56px; }
+  .r360-ov h1 { font-size: 54px; line-height: 60px; letter-spacing: -1px; }
+  .r360-ov .r360-wk__intro { max-width: 640px; }
+  .r360-ov__raster { grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .r360-ov__voet { flex-direction: row; align-items: center; justify-content: space-between; }
+  .r360-ov__voet .r360-ov__knop { margin-top: 0; }
+}
+.r360-ov__nieuw { margin-left: 8px; vertical-align: 2px; font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: #34D399; color: #062014; }

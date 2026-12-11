@@ -6,6 +6,7 @@ import { createMemoryHistory } from 'history';
 import { Route } from 'react-router-dom';
 import Home from './pages/Home';
 import Binnenkort from './pages/Binnenkort';
+import OverRoof360 from './pages/OverRoof360';
 import Account from './pages/Account';
 import Gebouwen from './pages/Gebouwen';
 import Gebouw from './pages/Gebouw';
@@ -58,6 +59,7 @@ export default function App() {
         <IonRouterOutlet id="r360-main">
           <Route exact path="/" component={Home} />
           <Route exact path="/account" component={Account} />
+          <Route exact path="/over-roof360" component={OverRoof360} />
           <Route exact path="/onderdelen/:code" component={OnderdeelInfo} />
           <Route exact path="/agenda" component={Agenda} />
           <Route exact path="/werkbonnen" component={Werkbonnen} />
