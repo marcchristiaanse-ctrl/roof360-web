@@ -7,6 +7,8 @@ import { add } from 'ionicons/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { haalProjecten, type Project } from '../opslaan';
 import { useBedrijf } from '../useBedrijf';
+import { useBreed } from '../useBreed';
+import { useHistory } from 'react-router-dom';
 import { Melding, NietIngelogd } from './Gebouwen';
 import { datum, t } from '../taal';
 import './Account.css';
@@ -20,6 +22,9 @@ export default function Projecten() {
   const [projecten, setProjecten] = useState<Project[] | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [zoek, setZoek] = useState('');
+  // Computer: projecten als donkerblauwe kaarten, net als de gebouwen.
+  const breed = useBreed();
+  const history = useHistory();
 
   const ophalen = useCallback(() => {
     if (!bedrijf) return;
@@ -70,8 +75,24 @@ export default function Projecten() {
                   <Melding tekst={t('projects.empty')} />
                 ) : zichtbaar.length === 0 ? (
                   <Melding tekst={t('projects.notFound')} />
+                ) : breed ? (
+                  <div className="r360-gbk">
+                    {zichtbaar.map(p => (
+                      <button key={p.id} type="button" className="r360-gbk__kaart" onClick={() => history.push(`/projecten/${p.id}`)}>
+                        <span className="r360-gbk__tekst">
+                          <span className="r360-gbk__titel">{p.name}</span>
+                          <span className="r360-gbk__sub">{[p.address, p.city].filter(Boolean).join(', ') || '—'}</span>
+                          <span className="r360-gbk__onder">
+                            {p.organization_name_snapshot && <span className="r360-gbk__label">{p.organization_name_snapshot}</span>}
+                            <span className="r360-gbk__label is-leeg">{datumKort(p.updated_at)}</span>
+                          </span>
+                        </span>
+                        <span className="r360-gbk__pijl" aria-hidden>›</span>
+                      </button>
+                    ))}
+                  </div>
                 ) : (
-                  <IonList inset className="r360-raster">
+                  <IonList inset>
                     {zichtbaar.map(p => (
                       <IonItem key={p.id} button detail routerLink={`/projecten/${p.id}`}>
                         <IonLabel>
