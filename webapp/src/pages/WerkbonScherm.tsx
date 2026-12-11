@@ -28,6 +28,7 @@ import { FotoBewerken } from '../components/FotoBewerken';
 import { Inklap, KantoorGegevens, Lekplekken, OfflineBalk, Vervolg } from './WerkbonDelen';
 import { leesGetal } from '../components/GetalInvoer';
 import { useBedrijf } from '../useBedrijf';
+import { useBreed } from '../useBreed';
 import { Melding, NietIngelogd } from './Gebouwen';
 import { datum } from '../taal';
 import './Account.css';
@@ -61,6 +62,9 @@ export function WerkbonInhoud({ id, opNummer, gewijzigd }: { id: string; opNumme
   const { sessie, laden, fout: bedrijfFout, bedrijf } = useBedrijf();
   const t = bedrijf?.tenant_id;
   const [bon, setBon] = useState<Werkbon | null | undefined>(undefined);
+  // Op de computer staat het invulblok voor uren/materiaal pas open na een klik: rustiger beeld.
+  const breed = useBreed();
+  const [toevoegen, setToevoegen] = useState(false);
   const [melding, setMelding] = useState<MeldingT | null>(null);
   const [gebouw, setGebouw] = useState<GebouwLink | null>(null);
   const [regels, setRegels] = useState<Regel[]>([]);
@@ -167,7 +171,9 @@ export function WerkbonInhoud({ id, opNummer, gewijzigd }: { id: string; opNumme
         </IonItem>
       )}
     </IonList>
-    {sessie && <NieuweRegel t={t} mij={sessie.user.id} werkbonId={bon.id} volgorde={regels.reduce((m, r) => Math.max(m, r.sort_order), -1) + 1}
+    {sessie && breed && !toevoegen ? <div className="r360-form__actions r360-wb-toevoegknop">
+      <IonButton fill="outline" onClick={() => setToevoegen(true)}>+ Uren, reistijd of materiaal toevoegen</IonButton>
+    </div> : sessie && <NieuweRegel t={t} mij={sessie.user.id} werkbonId={bon.id} volgorde={regels.reduce((m, r) => Math.max(m, r.sort_order), -1) + 1}
       toegevoegd={r => setRegels(l => [...l, r])} />}
 
     <WerkbonFotos t={t} werkbonId={bon.id} />
@@ -232,7 +238,7 @@ export function WerkbonInhoud({ id, opNummer, gewijzigd }: { id: string; opNumme
             : bon === undefined ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
             : bon === null ? <Melding tekst={fout ?? 'Deze werkbon bestaat niet (meer).'} />
             : <>
-              <IonList inset>
+              <IonList inset className="r360-wb-kop">
                 <IonItem lines="none">
                   <IonLabel className="ion-text-wrap">
                     <h1 className="r360-wb-titel">{bon.title}</h1>
