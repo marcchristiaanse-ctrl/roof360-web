@@ -10,7 +10,7 @@ import './Welkom.css';
 
 const punten = [
   { icoon: <IconBuilding />, titel: 'Elk gebouw centraal', tekst: 'Tekening, historie, werkbonnen en opdrachtgever op één plek.' },
-  { icoon: <IconRuler />, titel: 'Daken inmeten', tekst: 'Dak automatisch herkend, maten en details in een paar tikken.' },
+  { icoon: <IconRuler />, titel: 'Daken inmeten', tekst: 'In een paar klikken een tekening van het dak, met daknummers en m².' },
   { icoon: <IconWrench />, titel: 'Service en lekkages', tekst: 'Van melding tot werkbon, foto’s en factuur.' },
   { icoon: <IconCalendarClock />, titel: 'Planning en klantportaal', tekst: 'Agenda voor het team, klanten zien hun eigen gebouwen.' },
 ];
