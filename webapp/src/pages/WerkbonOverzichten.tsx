@@ -120,7 +120,7 @@ export function TeFactureren({ t, gebouwen, bedrijf }: { t: string; gebouwen: Re
   // Factuurvoorstel per bon voor SnelStart (migratie 0029); null = nog niet beschikbaar.
   const [voorstellen, setVoorstellen] = useState<Record<string, Factuurvoorstel | null>>({});
   const [openVoorstel, setOpenVoorstel] = useState<string | null>(null);
-  // Koppeling met SnelStart (migratie 0041): alleen als het bedrijf gekoppeld is.
+  // Koppeling met SnelStart (migratie 0042): alleen als het bedrijf gekoppeld is.
   const [gekoppeld, setGekoppeld] = useState(false);
   const [administratie, setAdministratie] = useState<string | null>(null);
   const [controles, setControles] = useState<Record<string, Controle | string | null>>({});
