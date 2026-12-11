@@ -1,29 +1,55 @@
-// Startscherm als je NIET bent ingelogd: alleen de naam, één zin uitleg en inloggen.
+// Startscherm als je NIET bent ingelogd: een uitnodigende voorpagina in de donkerblauwe
+// stijl van de app, met rechts (computer) of onder (telefoon) het inlogvak.
 // Geen tegels of onderdelen, want daar kun je zonder inloggen toch niets mee.
 import { IonContent, IonPage } from '@ionic/react';
 import { Link } from 'react-router-dom';
-import { t } from '../taal';
+import { IconBuilding, IconCalendarClock, IconRuler, IconWrench } from '../components/icons';
 import { Inloggen } from './Account';
 import './Account.css';
 import './Welkom.css';
 
+const punten = [
+  { icoon: <IconBuilding />, titel: 'Elk gebouw centraal', tekst: 'Tekening, historie, werkbonnen en opdrachtgever op één plek.' },
+  { icoon: <IconRuler />, titel: 'Daken inmeten', tekst: 'Dak automatisch herkend, maten en details in een paar tikken.' },
+  { icoon: <IconWrench />, titel: 'Service en lekkages', tekst: 'Van melding tot werkbon, foto’s en factuur.' },
+  { icoon: <IconCalendarClock />, titel: 'Planning en klantportaal', tekst: 'Agenda voor het team, klanten zien hun eigen gebouwen.' },
+];
+
 export default function Welkom() {
   return (
     <IonPage>
-      <IonContent fullscreen className="r360-home r360-welkom">
-        <div className="r360-home__hero" aria-hidden />
-        <main className="r360-welkom__body">
-          <header className="r360-welkom__kop">
-            <h1>Roof360</h1>
-            <p className="r360-home__subtitle">{t('home.subtitle')}</p>
-            <p className="r360-home__slogan">{t('home.slogan')}</p>
-          </header>
-          <section className="r360-welkom__kaart r360-form">
-            <Inloggen />
+      <IonContent fullscreen className="r360-wk">
+        <div className="r360-wk__achter" aria-hidden />
+        <div className="r360-wk__gloed" aria-hidden />
+        <main className="r360-wk__body">
+          <section className="r360-wk__verhaal">
+            <div className="r360-wk__merk">Roof360</div>
+            <h1>Al uw platte daken.<br /><span>Eén overzicht.</span></h1>
+            <p className="r360-wk__intro">
+              De beheertool voor dakdekkers: opnemen, service en onderhoud van platte daken, van eerste meting tot werkbon en factuur.
+            </p>
           </section>
-          <p className="r360-welkom__klant">
-            Ben je klant of opdrachtgever? <Link to="/klant">Log hier in om je gebouwen te zien</Link>
-          </p>
+
+          <section className="r360-wk__kaart r360-form" aria-label="Inloggen">
+            <h2>Welkom terug</h2>
+            <p className="r360-wk__kaartuitleg">Log in om verder te gaan met je daken.</p>
+            <Inloggen />
+            <p className="r360-wk__klant">
+              Klant of opdrachtgever? <Link to="/klant">Bekijk hier je gebouwen</Link>
+            </p>
+          </section>
+
+          <section className="r360-wk__meer" aria-label="Wat Roof360 doet">
+            <ul className="r360-wk__punten">
+              {punten.map(p => (
+                <li key={p.titel}>
+                  <span className="r360-wk__icoon">{p.icoon}</span>
+                  <span><strong>{p.titel}</strong><small>{p.tekst}</small></span>
+                </li>
+              ))}
+            </ul>
+            <p className="r360-wk__slogan">SNEL · NAUWKEURIG · PROFESSIONEEL</p>
+          </section>
         </main>
       </IonContent>
     </IonPage>
