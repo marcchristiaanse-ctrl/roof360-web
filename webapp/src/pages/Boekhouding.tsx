@@ -69,7 +69,7 @@ export function BoekhoudingBlok({ t }: { t: string }) {
   </>;
 }
 
-// Koppeling met SnelStart (migratie 0042): sleutels invullen en het factuurnummer.
+// Koppeling met SnelStart (migratie 0043): sleutels invullen en het factuurnummer.
 // De sleutels gaan één keer naar de Roof360-server, die ze versleuteld bewaart. Daarna zijn ze nergens meer te zien.
 function SnelstartBlok({ t }: { t: string }) {
   const [st, setSt] = useState<SnelstartStatus | null>(null);
