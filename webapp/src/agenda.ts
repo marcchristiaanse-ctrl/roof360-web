@@ -3,6 +3,8 @@
 // Alles loopt via de functies agenda_list / agenda_save / agenda_delete / agenda_people in Supabase.
 import { supabase } from './supabase';
 import { haalPlanning, type Werkbon } from './werkbon';
+import { DAKHERKENNING_URL } from './dakherkenning';
+
 
 export type AfspraakSoort = 'survey' | 'quote_visit' | 'handover' | 'maintenance' | 'appointment' | 'absence';
 export type Afspraak = {
@@ -33,6 +35,8 @@ const fout = (m: string) => new Error(
   /agenda_(list|save|delete|people|for_building)/.test(m) && /does not exist|not find|schema cache|could not find/i.test(m) ? AGENDA_NIET_KLAAR
   : /ends_at|check constraint.*agenda_items_check/.test(m) ? 'De eindtijd moet na de begintijd liggen.'
   : /agenda_items_title_check/.test(m) ? 'Geef de afspraak een titel.'
+  : /agenda is switched off for you/.test(m) ? AGENDA_UIT
+  : /agenda is switched off for this person/.test(m) ? 'Voor een van de gekozen mensen staat de agenda uit.'
   : /only change your own|only remove your own/.test(m) ? 'Je kunt alleen je eigen afspraken wijzigen.'
   : /changed by someone else/.test(m) ? 'Iemand anders heeft deze afspraak net gewijzigd. Open hem opnieuw.'
   : /not a member/.test(m) ? 'Een van de gekozen mensen hoort niet (meer) bij je bedrijf.'
@@ -105,3 +109,46 @@ export function weeknummer(d: Date) {
 }
 /** Valt de regel (deels) op deze dag? */
 export const opDag = (r: AgendaRegel, dag: Date) => r.start < plusDagen(begin(dag), 1) && r.eind > begin(dag);
+
+// ---------------------------------------------------------------------
+// Abonneerlink (migratie 0042): je Roof360-agenda in Apple Agenda, Outlook of Google Agenda (alleen lezen).
+// De eigen server maakt er een .ics-bestand van; die agenda's halen het zelf regelmatig op.
+// ---------------------------------------------------------------------
+
+export const LINK_NIET_KLAAR = 'De abonneerlink staat nog niet klaar in Supabase (stap 0042).';
+async function linkRpc(naam: string, tenantId: string): Promise<string> {
+  const { data, error } = await supabase.rpc(naam, { p_tenant_id: tenantId });
+  if (error) throw new Error(/does not exist|not find|schema cache/i.test(error.message) ? LINK_NIET_KLAAR : fout(error.message).message);
+  return data as string;
+}
+export const haalAbonneerCode = (tenantId: string) => linkRpc('agenda_feed_link', tenantId);
+export const nieuweAbonneerCode = (tenantId: string) => linkRpc('agenda_feed_renew', tenantId);
+export function abonneerLinks(code: string) {
+  const https = `${DAKHERKENNING_URL}/agenda/${code}.ics`;
+  const webcal = https.replace(/^https?:/, 'webcal:');
+  return {
+    https, webcal,
+    google: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`,
+    outlook: `https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(https)}&name=${encodeURIComponent('Roof360')}`,
+    outlookWerk: `https://outlook.office.com/calendar/0/addfromweb?url=${encodeURIComponent(https)}&name=${encodeURIComponent('Roof360')}`,
+  };
+}
+
+// ---------------------------------------------------------------------
+// Agenda per persoon aan/uit (migratie 0042). Eigenaar en beheerder zetten het per medewerker.
+// ---------------------------------------------------------------------
+export type AgendaInstelling = { user_id: string; name: string; role: string; agenda_on: boolean };
+export const AGENDA_UIT = 'Je beheerder heeft de agenda voor jou uitgezet.';
+export const haalAgendaInstellingen = (tenantId: string) => rpc<AgendaInstelling[]>('agenda_settings', { p_tenant_id: tenantId });
+export const zetAgendaAan = (tenantId: string, userId: string, aan: boolean) =>
+  rpc<void>('set_agenda_enabled', { p_tenant_id: tenantId, p_user_id: userId, p_on: aan }).then(() => { statusCache.delete(tenantId); });
+
+const statusCache = new Map<string, boolean>();
+/** Staat de agenda aan voor mij? Onbekend of nog geen SQL 0042 = aan. */
+export async function mijnAgendaAan(tenantId: string): Promise<boolean> {
+  if (statusCache.has(tenantId)) return statusCache.get(tenantId)!;
+  const { data, error } = await supabase.rpc('agenda_my_status', { p_tenant_id: tenantId });
+  const aan = error ? true : data !== false;
+  if (!error) statusCache.set(tenantId, aan);
+  return aan;
+}

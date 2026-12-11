@@ -12,7 +12,7 @@ import { add } from 'ionicons/icons';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type TouchEvent } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import {
-  AGENDA_NIET_KLAAR, afspraakBewaren, afspraakWeg, begin, dagInvoer, haalAfspraken, haalAfsprakenGebouw, haalGeplandeBonnen, haalMensen,
+  AGENDA_NIET_KLAAR, afspraakBewaren, afspraakWeg, begin, dagInvoer, haalAfspraken, haalAfsprakenGebouw, haalAbonneerCode, nieuweAbonneerCode, abonneerLinks, haalAgendaInstellingen, zetAgendaAan, AGENDA_UIT, type AgendaInstelling, haalGeplandeBonnen, haalMensen,
   maandag, opDag, plusDagen, regelsVan, soortVan, soorten, tijdInvoer, tijdTekst, uitInvoer, weeknummer, zelfdeDag,
   WERKBON_KLEUR, type AgendaRegel, type Afspraak, type AfspraakInvoer, type AfspraakSoort, type Persoon,
 } from '../agenda';
@@ -21,7 +21,8 @@ import { haalOpdrachtgevers, haalWerkbonnen, werkbonBewaren, type Opdrachtgever,
 import { haalProjecten } from '../opslaan';
 import { metCache, useVers } from '../offline';
 import { statusVoorBedrijf, useAbonnementen } from '../onderdelen';
-import { KANTOOR, mag } from '../rollen';
+import { BEHEER, KANTOOR, mag } from '../rollen';
+import { rolNamen, type Rol } from '../medewerkers';
 import { useBedrijf } from '../useBedrijf';
 import { useBreed } from '../useBreed';
 import { Melding, NietIngelogd } from './Gebouwen';
@@ -65,6 +66,8 @@ export default function Agenda() {
   const [melding, setMelding] = useState<string | null>(null);
   const [form, setForm] = useState<AfspraakInvoer | null>(null);
   const veeg = useRef<number | null>(null);
+  const [eigen, setEigen] = useState(false);
+  const [instellingen, setInstellingen] = useState(false);
 
   const ophalen = useCallback(() => {
     if (!bedrijf) return;
@@ -130,7 +133,9 @@ export default function Agenda() {
   }
 
   const titel = t('home.agenda.title');
-  const kopKnoppen = bedrijf && !fout?.includes(AGENDA_NIET_KLAAR.slice(0, 20));
+  const uit = fout === AGENDA_UIT;
+  const kopKnoppen = bedrijf && !uit && !fout?.includes(AGENDA_NIET_KLAAR.slice(0, 20));
+  const beheer = !!rol && mag(BEHEER, rol);
   const filter = kantoor && mensen.length > 1 && (
     <div className="r360-ag-mensen" role="group" aria-label="Wie">
       <button type="button" className={persoon === 'alle' ? 'is-aan' : ''} onClick={() => setPersoon('alle')}>Iedereen</button>
@@ -160,6 +165,8 @@ export default function Agenda() {
               <button type="button" className="r360-knop r360-knop--licht" onClick={() => setDag(d => plusDagen(d, -7))} aria-label="Vorige week">‹</button>
               <button type="button" className="r360-knop r360-knop--licht" onClick={() => setDag(begin(new Date()))}>Vandaag</button>
               <button type="button" className="r360-knop r360-knop--licht" onClick={() => setDag(d => plusDagen(d, 7))} aria-label="Volgende week">›</button>
+              {beheer && <button type="button" className="r360-knop r360-knop--licht" onClick={() => setInstellingen(true)}>Wie heeft de agenda</button>}
+              {kopKnoppen && <button type="button" className="r360-knop r360-knop--licht" onClick={() => setEigen(true)}>In je eigen agenda</button>}
               {kopKnoppen && <button type="button" className="r360-knop" onClick={() => nieuw()}>+ Afspraak</button>}
             </div>
           </div>
@@ -168,7 +175,7 @@ export default function Agenda() {
               {filter}
               {fout && <Melding tekst={fout} />}
               {melding && <p className="r360-ag-melding" role="status">{melding}</p>}
-              {afspraken === null ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
+              {uit ? null : afspraken === null ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
                 : <WeekRooster week={week} regels={regels} naamVan={volleNaam} magSlepen={magSlepen}
                     onOpen={open} onNieuw={nieuw} onVerplaats={verplaats} />}
               <Legenda serviceAan={serviceAan} />
@@ -176,6 +183,8 @@ export default function Agenda() {
           </div>
           {form && bedrijf && <AfspraakModal invoer={form} tenantId={bedrijf.tenant_id} mensen={mensen} mij={mij} veld={veld}
             gebouwen={gebouwen} onSluit={() => setForm(null)} onKlaar={() => { setForm(null); ophalen(); }} />}
+          {eigen && bedrijf && <EigenAgendaModal tenantId={bedrijf.tenant_id} onSluit={() => setEigen(false)} />}
+          {instellingen && bedrijf && <AgendaInstellingenModal tenantId={bedrijf.tenant_id} mij={mij} onSluit={() => setInstellingen(false)} />}
         </IonContent>
       </IonPage>
     );
@@ -226,7 +235,7 @@ export default function Agenda() {
             {filter}
             {fout && <Melding tekst={fout} />}
             {melding && <p className="r360-ag-melding" role="status">{melding}</p>}
-            {afspraken === null ? <div className="r360-midden"><IonSpinner name="crescent" /></div> : (
+            {uit ? null : afspraken === null ? <div className="r360-midden"><IonSpinner name="crescent" /></div> : (
               <IonList inset>
                 {vanDag.length === 0
                   ? <IonItem lines="none"><IonLabel className="r360-small ion-text-wrap">Niets gepland. Tik op + voor een afspraak.</IonLabel></IonItem>
@@ -245,10 +254,16 @@ export default function Agenda() {
               </IonList>
             )}
             <p className="r360-uitleg">{veld ? 'Je ziet je eigen afspraken en werkbonnen. ' : ''}Veeg naar links of rechts voor een andere dag.</p>
+            <div className="r360-form__actions">
+              {!uit && <IonButton expand="block" fill="outline" onClick={() => setEigen(true)}>In je eigen agenda (Apple, Google, Outlook)</IonButton>}
+              {beheer && <IonButton expand="block" fill="clear" onClick={() => setInstellingen(true)}>Wie heeft de agenda</IonButton>}
+            </div>
           </>}
         </div>
         {form && bedrijf && <AfspraakModal invoer={form} tenantId={bedrijf.tenant_id} mensen={mensen} mij={mij} veld={veld}
           gebouwen={gebouwen} onSluit={() => setForm(null)} onKlaar={() => { setForm(null); ophalen(); }} />}
+          {eigen && bedrijf && <EigenAgendaModal tenantId={bedrijf.tenant_id} onSluit={() => setEigen(false)} />}
+          {instellingen && bedrijf && <AgendaInstellingenModal tenantId={bedrijf.tenant_id} mij={mij} onSluit={() => setInstellingen(false)} />}
       </IonContent>
     </IonPage>
   );
@@ -610,4 +625,113 @@ export function GebouwAfspraken({ t: tenantId, gebouwId }: { t: string; gebouwId
       <IonButton expand="block" fill="outline" routerLink={`/agenda?nieuw=1&soort=survey&gebouw=${gebouwId}`}>Afspraak plannen bij dit gebouw</IonButton>
     </div>
   </>;
+}
+
+// ---------------------------------------------------------------------
+// "In je eigen agenda": abonneerlink voor Apple Agenda, Outlook en Google Agenda (alleen lezen).
+// ---------------------------------------------------------------------
+export function EigenAgendaModal({ tenantId, onSluit }: { tenantId: string; onSluit: () => void }) {
+  const [code, setCode] = useState<string | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [gekopieerd, setGekopieerd] = useState(false);
+  const [zeker, setZeker] = useState(false);
+  const [bezig, setBezig] = useState(false);
+  useEffect(() => { haalAbonneerCode(tenantId).then(setCode).catch(e => setFout((e as Error).message)); }, [tenantId]);
+  const l = code ? abonneerLinks(code) : null;
+  async function kopieer() {
+    if (!l) return;
+    try { await navigator.clipboard.writeText(l.https); setGekopieerd(true); window.setTimeout(() => setGekopieerd(false), 2500); }
+    catch { window.prompt('Kopieer deze link:', l.https); }
+  }
+  async function vernieuw() {
+    if (!zeker) { setZeker(true); return; }
+    setBezig(true); setFout(null);
+    try { setCode(await nieuweAbonneerCode(tenantId)); setZeker(false); } catch (e) { setFout((e as Error).message); } finally { setBezig(false); }
+  }
+  const knop = (href: string, tekst: string, sub: string) => (
+    <IonItem button detail href={href} target="_blank" rel="noopener">
+      <IonLabel className="ion-text-wrap"><h3 className="r360-row-title">{tekst}</h3><p>{sub}</p></IonLabel>
+    </IonItem>
+  );
+  return (
+    <IonModal isOpen onDidDismiss={onSluit} className="r360-ag-modal">
+      <IonHeader>
+        <IonToolbar>
+          <IonTitle>In je eigen agenda</IonTitle>
+          <IonButtons slot="end"><IonButton onClick={onSluit}>Klaar</IonButton></IonButtons>
+        </IonToolbar>
+      </IonHeader>
+      <IonContent className="r360-form">
+        <div className="r360-form__body">
+          <p className="r360-uitleg">Zet je Roof360-afspraken en je geplande werkbonnen in de agenda die je al gebruikt. Je doet dit één keer; daarna werkt je agenda zichzelf bij. Wijzigen doe je in Roof360.</p>
+          {fout ? <Melding tekst={fout} /> : !l ? <div className="r360-midden"><IonSpinner name="crescent" /></div> : <>
+            <IonList inset>
+              {knop(l.webcal, 'Apple Agenda (iPhone, iPad, Mac)', 'Tik en kies "Abonneer". Ververst meestal binnen een kwartier tot een uur.')}
+              {knop(l.google, 'Google Agenda', 'Open in je browser en kies "Toevoegen". Google ververst trager, soms pas na een paar uur.')}
+              {knop(l.outlook, 'Outlook.com (privé)', 'Open in je browser en kies "Importeren".')}
+              {knop(l.outlookWerk, 'Outlook (werk / Microsoft 365)', 'Open in je browser en kies "Importeren".')}
+            </IonList>
+            <IonList inset>
+              <IonItem button detail={false} onClick={kopieer}>
+                <IonLabel className="ion-text-wrap"><h3 className="r360-row-title">{gekopieerd ? 'Gekopieerd' : 'Link kopiëren'}</h3><p>Voor een andere agenda-app: plak de link bij "Agenda toevoegen via internet / URL".</p></IonLabel>
+              </IonItem>
+            </IonList>
+            <p className="r360-uitleg">Deze link is van jou alleen: wie hem heeft, ziet je afspraken. Deel hem niet. Kwijt of gedeeld? Maak een nieuwe link, dan werkt de oude meteen niet meer.</p>
+            <div className="r360-form__actions">
+              <IonButton expand="block" fill="clear" color={zeker ? 'danger' : 'medium'} disabled={bezig} onClick={vernieuw}>
+                {zeker ? 'Zeker weten? De oude link stopt. Tik nog een keer' : 'Nieuwe link maken'}
+              </IonButton>
+            </div>
+          </>}
+        </div>
+      </IonContent>
+    </IonModal>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Eigenaar/beheerder: per medewerker de agenda aan- of uitzetten.
+// ---------------------------------------------------------------------
+export function AgendaInstellingenModal({ tenantId, mij, onSluit }: { tenantId: string; mij: string | null; onSluit: () => void }) {
+  const [lijst, setLijst] = useState<AgendaInstelling[] | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState<string | null>(null);
+  useEffect(() => { haalAgendaInstellingen(tenantId).then(setLijst).catch(e => { setFout((e as Error).message); setLijst([]); }); }, [tenantId]);
+  async function zet(p: AgendaInstelling, aan: boolean) {
+    setBezig(p.user_id); setFout(null);
+    try {
+      await zetAgendaAan(tenantId, p.user_id, aan);
+      setLijst(l => (l ?? []).map(x => x.user_id === p.user_id ? { ...x, agenda_on: aan } : x));
+    } catch (e) { setFout((e as Error).message); } finally { setBezig(null); }
+  }
+  return (
+    <IonModal isOpen onDidDismiss={onSluit} className="r360-ag-modal">
+      <IonHeader>
+        <IonToolbar>
+          <IonTitle>Wie heeft de agenda</IonTitle>
+          <IonButtons slot="end"><IonButton onClick={onSluit}>Klaar</IonButton></IonButtons>
+        </IonToolbar>
+      </IonHeader>
+      <IonContent className="r360-form">
+        <div className="r360-form__body">
+          <p className="r360-uitleg">Staat de agenda uit voor iemand, dan ziet die persoon geen agenda in de app, werkt zijn link naar Apple/Google/Outlook niet meer en kun je hem niet in een afspraak zetten. Bestaande afspraken blijven bewaard.</p>
+          {fout && <Melding tekst={fout} />}
+          {lijst === null ? <div className="r360-midden"><IonSpinner name="crescent" /></div> : (
+            <IonList inset>
+              {lijst.map(p => (
+                <IonItem key={p.user_id}>
+                  <IonToggle checked={p.agenda_on} disabled={bezig === p.user_id} onIonChange={e => zet(p, e.detail.checked)}>
+                    <IonLabel className="ion-text-wrap">
+                      <h3 className="r360-row-title">{p.name}{p.user_id === mij ? ' (ik)' : ''}</h3>
+                      <p>{rolNamen[p.role as Rol] ?? p.role} · {p.agenda_on ? 'Agenda aan' : 'Agenda uit'}</p>
+                    </IonLabel>
+                  </IonToggle>
+                </IonItem>
+              ))}
+            </IonList>
+          )}
+        </div>
+      </IonContent>
+    </IonModal>
+  );
 }

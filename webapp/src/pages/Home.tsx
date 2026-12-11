@@ -23,6 +23,7 @@ import MonteurHome from './MonteurHome';
 import './Home.css';
 
 import { BEHEER, KANTOOR, OPNAME, mag, onderdeelRollen } from '../rollen';
+import { useAgendaAan } from '../useAgendaAan';
 
 // Snelle foto's en 'verder waar je was' (voorbeeldgegevens) zijn verborgen tot ze echt gebouwd zijn (testfase 6-12).
 
@@ -72,7 +73,8 @@ export default function Home() {
       setGekozen(zichtbaar(l) ? l : eersteZichtbaar() ?? l);
     }
   }, [abon, rol]);
-  const tegels = <T extends { rollen?: string[] }>(lijst: T[]) => lijst.filter(x => mag(x.rollen, rol));
+  const agendaAan = useAgendaAan(bedrijf?.tenant_id);
+  const tegels = <T extends { rollen?: string[]; href?: string }>(lijst: T[]) => lijst.filter(x => mag(x.rollen, rol) && (agendaAan || x.href !== '/agenda'));
 
   // Klikken op een tegel of kaart: binnen de app naar het volgende scherm.
   const open = (e: MouseEvent) => {
