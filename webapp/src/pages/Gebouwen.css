@@ -105,3 +105,4 @@
 /* Telefoon: lange tekst rechts (soort tekening + m²) mag het adres niet platdrukken. */
 .r360-gb-lijst ion-label { flex: 1 1 auto; min-width: 55%; }
 .r360-gb-lijst ion-note[slot='end'] { flex: 0 1 auto; max-width: 40%; white-space: normal; text-align: right; font-size: 13px; line-height: 1.3; }
+.r360-gbk + .r360-form__actions { margin-top: 18px; }
