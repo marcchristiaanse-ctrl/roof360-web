@@ -151,7 +151,7 @@ function NieuwWachtwoord({ klaar }: { klaar: () => void }) {
   );
 }
 
-function Inloggen() {
+export function Inloggen() {
   const [vergeten, setVergeten] = useState<'vraag' | 'verstuurd' | null>(null);
   const [nieuw, setNieuw] = useState(false);
   const [klaar, setKlaar] = useState(false);
