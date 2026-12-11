@@ -15,6 +15,7 @@ import './Zijbalk.css';
 import '../theme/computer.css';
 
 import { BREED } from '../useBreed';
+import { useAgendaAan } from '../useAgendaAan';
 
 // Lijn-iconen voor de zijbalk (rustiger dan de gevulde tegel-iconen).
 const lijnen: Record<string, ReactNode> = {
@@ -72,6 +73,7 @@ function Zijbalk() {
   const naam = useNaam(sessie?.user.id);
   const aan = (code: OnderdeelCode) => statusVoorBedrijf(code, abon) === 'aan' && mag(onderdeelRollen[code], rol);
   const kantoor = mag(KANTOOR, rol);
+  const agendaAan = useAgendaAan(bedrijf?.tenant_id);
   const w = useWerkOverzicht(bedrijf?.tenant_id, rol, sessie?.user.id, aan('service'));
   const filter = new URLSearchParams(search).get('filter') ?? (new URLSearchParams(search).has('aanvragen') ? 'aanvragen' : 'alle');
 
@@ -101,7 +103,7 @@ function Zijbalk() {
 
         <nav aria-label="Hoofdmenu">
           {item('start', 'Start', '/', pathname === '/')}
-          {item('agenda', t('home.agenda.title'), '/agenda', pathname === '/agenda')}
+          {agendaAan && item('agenda', t('home.agenda.title'), '/agenda', pathname === '/agenda')}
           {mag(OPNAME, rol) && item('gebouwen', t('home.tile.buildings.title'), '/gebouwen', pathname.startsWith('/gebouw'))}
           {kantoor && item('opdrachtgevers', t('home.tile.clients.title'), '/opdrachtgevers', pathname.startsWith('/opdrachtgevers'))}
 
