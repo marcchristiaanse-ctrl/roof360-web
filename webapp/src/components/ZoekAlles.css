@@ -1,0 +1,18 @@
+/* Eén zoekvak op het startscherm (telefoon en computer). */
+.r360-zoekalles { position: relative; margin: 14px 0 4px; }
+.r360-zoekalles__veld { display: flex; align-items: center; gap: 8px; padding: 0 14px; height: 46px; border-radius: 14px;
+  background: #fff; border: 1px solid #dbe5ef; box-shadow: 0 4px 14px rgba(5, 20, 41, .06); color: #6b7a8c; }
+.r360-zoekalles__veld svg { width: 20px; height: 20px; flex: none; }
+.r360-zoekalles__veld input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 16px; color: #0b2340; }
+.r360-zoekalles__veld:focus-within { border-color: #00BDEB; box-shadow: 0 0 0 3px rgba(0, 189, 235, .18); }
+.r360-zoekalles__lijst { position: absolute; z-index: 20; left: 0; right: 0; top: 52px; max-height: 60vh; overflow: auto;
+  background: #fff; border-radius: 14px; border: 1px solid #dbe5ef; box-shadow: 0 12px 32px rgba(5, 20, 41, .18); padding: 6px; }
+.r360-zoekalles__rij { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 10px;
+  background: transparent; text-align: left; cursor: pointer; font: inherit; color: #0b2340; }
+.r360-zoekalles__rij:hover, .r360-zoekalles__rij:focus-visible { background: rgba(0, 189, 235, .1); outline: 0; }
+.r360-zoekalles__soort { flex: none; width: 92px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: #0A7EA4; }
+.r360-zoekalles__tekst { min-width: 0; display: flex; flex-direction: column; }
+.r360-zoekalles__titel { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r360-zoekalles__sub { font-size: 13px; color: #6b7a8c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r360-zoekalles__leeg { margin: 8px 10px; font-size: 14px; color: #6b7a8c; }
+@media (max-width: 480px) { .r360-zoekalles__soort { width: 74px; font-size: 10.5px; } }

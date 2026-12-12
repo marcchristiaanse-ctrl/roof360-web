@@ -15,7 +15,7 @@ import { leesGetal } from '../components/GetalInvoer';
 import { bewaarTekening } from '../opslaan';
 import { bagPandVanGebouw, startTekeningUitBag } from '../bagTekening';
 import { startTekeningUitHerkenning } from '../dakherkenning';
-import { useParams } from 'react-router-dom';
+import { useHistory, useParams } from 'react-router-dom';
 import { DakTekening, deelId, geenDakbedekking, kleur, korteNaam, LaagKnoppen, LAGEN_BIJ_OPENEN, nakijken, oppervlakte, schuinOppervlakte, type Lagen } from '../components/DakTekening';
 import { haalPandOpId } from '../bag';
 import { maakDaktekeningPdf } from '../daktekeningPdf';
@@ -28,6 +28,8 @@ import { useBedrijf } from '../useBedrijf';
 import { magPrijzenZien } from '../werkbon';
 import { GebouwOpdrachtgevers } from './GebouwOpdrachtgevers';
 import { GebouwAfspraken } from './Agenda';
+import { GebouwDocumenten, GebouwHistorie, GebouwKnoppen, GebouwNuLopend, isOpen, useGebouwWerk } from './GebouwWerk';
+import type { Stip } from '../components/DakTekening';
 import { importInfo } from '../gebouwImport';
 import { KANTOOR } from '../rollen';
 import { haalProjecten, type Project } from '../opslaan';
@@ -73,6 +75,10 @@ export default function Gebouw() {
   // Terug van "Tekening aanpassen": opnieuw laden, zodat de nieuwe versie er staat.
   const eerder = useRef(false);
   useIonViewWillEnter(() => { if (eerder.current) setHerladen(h => h + 1); eerder.current = true; });
+  const history = useHistory();
+  // Gebouw centraal: werkbonnen, aanvragen en lekplekken van dit pand (GebouwWerk.tsx).
+  const werk = useGebouwWerk(bedrijf?.tenant_id, bedrijf?.role, id, herladen);
+  const [lekkenTonen, setLekkenTonen] = useState(true);
 
   useEffect(() => {
     if (!bedrijf) return;
@@ -160,6 +166,12 @@ export default function Gebouw() {
   // Alleen de BAG-omtrek (nog niet herkend): dan kan de dakherkenning het alsnog doen.
   const alleenBagContour = tekening?.detectie?.source === 'bag_contour' && versie?.source_type === 'auto_detected';
   const pandVanVersie = versie?.bag_pand_id ?? tekening?.detectie?.pandID ?? null;
+  // Lekplekken van alle werkbonnen op het dak: oranje = nog open, blauw = afgerond. Tik = die werkbon.
+  const lekStippen: Stip[] = lekkenTonen ? werk.lekken.map(l => ({
+    p: { x: l.leak_x, y: l.leak_y }, nu: isOpen(l),
+    label: (l.spot_nr ?? 1) === 1 ? l.number.replace(/^WB-\d{4}-0*/, '#') : '',
+    onKies: () => history.push(`/werkbonnen/${l.work_order_id}`),
+  })) : [];
 
   // PDF van de tekening zoals hij nu in beeld staat (met de lagen die aan staan).
   async function pdfMaken() {
@@ -282,9 +294,12 @@ export default function Gebouw() {
             : (
               <>
                 <h1 className="r360-paginakop">{gebouwTitel(link)}</h1>
+                {bedrijf && <GebouwKnoppen t={bedrijf.tenant_id} rol={bedrijf.role} b={b} />}
+                <GebouwNuLopend bonnen={werk.bonnen} aanvragen={werk.aanvragen} />
                 {/* Op de computer: gegevens links, daktekening rechts (zie Gebouwen.css). Op de telefoon onder elkaar. */}
                 <div className="r360-gb">
                 <div className="r360-gb__links">
+                <GebouwHistorie bonnen={werk.bonnen} aanvragen={werk.aanvragen} projecten={projecten} />
                 <div className="r360-section">Gebouw</div>
                 <IonList inset>
                   <Rij label="Adres" waarde={adresRegel(b)} />
@@ -321,6 +336,8 @@ export default function Gebouw() {
                   <IonButton expand="block" fill="outline" routerLink={`/nieuw-project?gebouw=${b.id}`}>Nieuw project bij dit gebouw</IonButton>
                 </div>
 
+                <GebouwDocumenten aanvragen={werk.aanvragen} />
+
                 </div>
                 <div className="r360-gb__rechts">
                 <div className="r360-section">Daktekening</div>
@@ -344,7 +361,8 @@ export default function Gebouw() {
                   </>
                 ) : (
                   <>
-                    {tekening?.detectie && <LaagKnoppen lagen={lagen} onWijzig={setLagen} metBag={bagRingen.length > 0} />}
+                    {tekening?.detectie && <LaagKnoppen lagen={lagen} onWijzig={setLagen} metBag={bagRingen.length > 0}
+                      extra={werk.lekken.length ? { tekst: `Lekplekken (${werk.lekken.length})`, aan: lekkenTonen, onWissel: () => setLekkenTonen(x => !x) } : undefined} />}
                     {focusDeel && (
                       <div className="r360-zoombalk" data-testid="zoombalk">
                         <IonButton size="small" fill="outline" onClick={() => setFocus(null)} data-testid="hele-dak">← Hele dak</IonButton>
@@ -355,7 +373,7 @@ export default function Gebouw() {
                       {!tekening ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
                         : tekening.detectie ? <DakTekening detectie={{ ...tekening.detectie, parts: delen }} schaal={schaal} dakvlakken={tekening.dakvlakken}
                             metingen={metingen.map(opTekening)} gekozen={lijn} onKiesLijn={kiesLijn} waarschuwing={afwijkend.map(x => opTekening(x.m))} opSchaal={false}
-                            lagen={lagen} bagRingen={bagRingen} focus={focus} onKiesNaam={d => zoomNaar(deelId(d))} />
+                            lagen={lagen} bagRingen={bagRingen} focus={focus} onKiesNaam={d => zoomNaar(deelId(d))} stippen={lekStippen} />
                         : <p className="r360-leeg">Deze versie heeft geen tekening om te tonen.</p>}
                     </div>
                     {tekening?.detectie && delen.length > 0 && (

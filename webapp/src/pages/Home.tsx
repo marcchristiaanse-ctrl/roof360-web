@@ -1,6 +1,7 @@
 // Startscherm van Roof360. Bovenaan kies je het onderdeel (Opname, Service, ...),
 // daaronder staan de tegels van dat onderdeel en de algemene tegels.
 // De opmaak is nagebouwd van HomeView.swift in de iOS-app.
+import { ZoekAlles } from '../components/ZoekAlles';
 import { IonContent, IonPage } from '@ionic/react';
 import { useHistory } from 'react-router-dom';
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
@@ -129,6 +130,7 @@ export default function Home() {
             <p className="r360-home__subtitle">{t('home.subtitle')}</p>
             <p className="r360-home__slogan">{t('home.slogan')}</p>
           </header>
+          {bedrijf && <ZoekAlles t={bedrijf.tenant_id} rol={bedrijf.role} />}
 
           <section aria-label={t('home.modules.title')}>
             <div className="r360-home__section">{t('home.modules.title')}</div>
