@@ -2,20 +2,32 @@
 // stijl van de app, met rechts (computer) of onder (telefoon) het inlogvak.
 // Geen tegels of onderdelen, want daar kun je zonder inloggen toch niets mee.
 import { IonContent, IonPage } from '@ionic/react';
-import { Link } from 'react-router-dom';
-import { IconBuilding, IconCalendarClock, IconRuler, IconWrench } from '../components/icons';
+import { useEffect } from 'react';
+import { Link, useHistory } from 'react-router-dom';
+import { supabase } from '../supabase';
+import { overHeeftNieuws } from './OverRoof360';
+import { IconBuilding, IconPersonCircle, IconRuler, IconWrench } from '../components/icons';
 import { Inloggen } from './Account';
 import './Account.css';
 import './Welkom.css';
 
 const punten = [
   { icoon: <IconBuilding />, titel: 'Elk gebouw centraal', tekst: 'Tekening, historie, werkbonnen en opdrachtgever op één plek.' },
-  { icoon: <IconRuler />, titel: 'Daken inmeten', tekst: 'Dak automatisch herkend, maten en details in een paar tikken.' },
+  { icoon: <IconRuler />, titel: 'Daken inmeten', tekst: 'In een paar klikken een tekening van het dak, met daknummers en m².' },
   { icoon: <IconWrench />, titel: 'Service en lekkages', tekst: 'Van melding tot werkbon, foto’s en factuur.' },
-  { icoon: <IconCalendarClock />, titel: 'Planning en klantportaal', tekst: 'Agenda voor het team, klanten zien hun eigen gebouwen.' },
+  { icoon: <IconPersonCircle />, titel: 'Inlog voor opdrachtgevers', tekst: 'Je opdrachtgever ziet zelf hoe de werkbonnen worden afgehandeld.' },
 ];
 
 export default function Welkom() {
+  const history = useHistory();
+  // Net ingelogd: naar "Wat kan Roof360" als daar iets staat dat je nog niet zag (eerste keer of iets nieuws), anders naar Start (ook als je via Account inlogde).
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((gebeurtenis, sessie) => {
+      if (gebeurtenis !== 'SIGNED_IN' || !sessie) return;
+      history.replace(overHeeftNieuws(sessie.user.id) ? '/over-roof360' : '/');
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
   return (
     <IonPage>
       <IonContent fullscreen className="r360-wk">
@@ -26,7 +38,7 @@ export default function Welkom() {
             <div className="r360-wk__merk">Roof360</div>
             <h1>Al uw platte daken.<br /><span>Eén overzicht.</span></h1>
             <p className="r360-wk__intro">
-              De beheertool voor dakdekkers: opnemen, service en onderhoud van platte daken, van eerste meting tot werkbon en factuur.
+              De beheertool voor platdakdekkers: opnemen, service en onderhoud, van eerste meting tot werkbon en factuur. Met een eigen inlog voor je opdrachtgevers.
             </p>
           </section>
 
@@ -49,6 +61,7 @@ export default function Welkom() {
               ))}
             </ul>
             <p className="r360-wk__slogan">SNEL · NAUWKEURIG · PROFESSIONEEL</p>
+            <Link className="r360-wk__meerlink" to="/over-roof360">Bekijk alles wat Roof360 kan <span aria-hidden>→</span></Link>
           </section>
         </main>
       </IonContent>

@@ -374,7 +374,8 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
             <line x1={sx(l.start.x)} y1={sy(l.start.y)} x2={sx(l.end.x)} y2={sy(l.end.y)}
               className={klasse} strokeWidth={letter / (isGekozen || m ? 3 : 6)} strokeLinecap="round" />
             {((m && !lagen?.maatvoering) || isGekozen) && (
-              <text x={mx} y={my - letter * 0.35} textAnchor="middle" fontSize={letter * 0.75} className="r360-lijn__tekst">
+              <text x={mx} y={my} dy={-letter * 0.35} textAnchor="middle" fontSize={letter * 0.75} className="r360-lijn__tekst"
+                transform={`rotate(${langsLijn(sx(l.start.x), sy(l.start.y), sx(l.end.x), sy(l.end.y))} ${mx} ${my})`}>
                 {(m ? m.lengthMeters : l.lengte * schaal).toLocaleString(locale(), { maximumFractionDigits: 2 })} m
               </text>
             )}
@@ -382,7 +383,8 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
         );
       })}
       {(lagen?.maatvoering || (focusDeel && herkend)) && <Maatvoering lijnen={lagen?.maatvoering ? alleLijnen : lijnen([focusDeel!])} metingen={metingen} schaal={schaal} letter={letter} opSchaal={opSchaal}
-        sx={sx} sy={sy} beeld={beeld} bezet={plekken.map(p => ({ x: p.x - p.b / 2, y: p.y - p.h / 2, b: p.b, h: p.h }))} gekozen={gekozen} />}
+        sx={sx} sy={sy} beeld={beeld} bezet={plekken.map(p => ({ x: p.x - p.b / 2, y: p.y - p.h / 2, b: p.b, h: p.h }))} gekozen={gekozen}
+        voorrang={focusDeel ? lijnen([focusDeel]) : []} />}
       {plekken.length > 0 && <Namen plekken={plekken} letter={letter} focus={focus} onKies={onKiesNaam} />}
       {tp.length > 0 && (
         <g pointerEvents="none">
@@ -404,41 +406,80 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
   );
 }
 
-// Lengte bij elke lijn die lang genoeg is (zoals iOS): gemeten lijnen vet en groen met een vinkje,
-// berekende lijnen met "≈" zolang er nog geen maat is ingevuld. Gemeten lijnen eerst; een maat die over
-// een eerdere heen zou vallen of buiten beeld valt, laten we weg.
-function Maatvoering({ lijnen: alle, metingen, schaal, letter, sx, sy, beeld, bezet, gekozen, opSchaal }: {
+// Hoek (in graden) om tekst langs een lijn te zetten, altijd leesbaar (nooit op zijn kop).
+export function langsLijn(x1: number, y1: number, x2: number, y2: number) {
+  let a = Math.atan2(y2 - y1, x2 - x1);
+  if (a > Math.PI / 2) a -= Math.PI;
+  if (a < -Math.PI / 2) a += Math.PI;
+  return (a * 180) / Math.PI;
+}
+
+// Een (gedraaid) vakje: midden, breedte, hoogte en hoek in radialen.
+type Draai = { cx: number; cy: number; b: number; h: number; a: number };
+const hoeken = (o: Draai) => {
+  const c = Math.cos(o.a), s = Math.sin(o.a);
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => ({ x: o.cx + (u * o.b / 2) * c - (v * o.h / 2) * s, y: o.cy + (u * o.b / 2) * s + (v * o.h / 2) * c }));
+};
+// Overlappen twee gedraaide vakjes? (scheidende-as-methode)
+function overlapt(p: Draai, q: Draai, marge: number) {
+  const hp = hoeken(p), hq = hoeken(q);
+  for (const a of [p.a, p.a + Math.PI / 2, q.a, q.a + Math.PI / 2]) {
+    const ax = Math.cos(a), ay = Math.sin(a);
+    const pr = (h: Pt[]) => { const w = h.map(k => k.x * ax + k.y * ay); return [Math.min(...w), Math.max(...w)]; };
+    const [a0, a1] = pr(hp), [b0, b1] = pr(hq);
+    if (a1 + marge <= b0 || b1 + marge <= a0) return false;
+  }
+  return true;
+}
+
+// Lengte bij elke lijn, zoals op een bouwtekening: de maat staat schuin óp zijn eigen lijn, zodat je nooit
+// hoeft te raden welke maat bij welke rand hoort. Past een maat niet op de lijn (te kort) of zou hij over een
+// andere maat of naam vallen, dan laten we hem weg: inzoomen op dat dak laat hem wel zien. Gemeten lijnen
+// (groen met vinkje) gaan voor en staan er altijd. Berekende lijnen krijgen "≈" zolang er nog geen maat is.
+function Maatvoering({ lijnen: alle, metingen, schaal, letter, sx, sy, beeld, bezet, gekozen, opSchaal, voorrang = [] }: {
   lijnen: Lijn[]; metingen: MeetLijn[]; schaal: number; letter: number; opSchaal?: boolean;
   sx: (x: number) => number; sy: (y: number) => number; beeld: Vak; bezet: Vak[]; gekozen?: Lijn | null;
+  voorrang?: Lijn[]; // ingezoomd: de randen van dat dak eerst
 }) {
   // Met één schaal zijn na een maat alle lijnen op schaal; bij plaatselijk rekken alleen de gemeten lijnen.
   const metSchaal = opSchaal ?? metingen.some(m => alle.some(l => zelfdeLijn(l, m.start, m.end)));
-  const grootte = letter * 0.78;
-  const bezetVakken = [...bezet];
+  const grootte = letter * 0.62;
+  const eerst = (l: Lijn) => (voorrang.some(v => zelfdeLijn(v, l.start, l.end)) ? 0 : 1);
+  const geplaatst: Draai[] = bezet.map(v => ({ cx: v.x + v.b / 2, cy: v.y + v.h / 2, b: v.b, h: v.h, a: 0 }));
   const items = alle
     .filter(l => !(gekozen && zelfdeLijn(gekozen, l.start, l.end)))
     .map(l => ({ l, m: metingen.find(x => zelfdeLijn(l, x.start, x.end)) }))
-    .sort((a, b) => (a.m ? 0 : 1) - (b.m ? 0 : 1));
+    .sort((a, b) => (a.m ? 0 : 1) - (b.m ? 0 : 1) || eerst(a.l) - eerst(b.l) || b.l.lengte - a.l.lengte);
+  const inBeeld = (o: Draai) => hoeken(o).every(p => p.x >= beeld.x && p.y >= beeld.y && p.x <= beeld.x + beeld.b && p.y <= beeld.y + beeld.h);
   const uit: React.ReactNode[] = [];
   items.forEach(({ l, m }, i) => {
     const x1 = sx(l.start.x), y1 = sy(l.start.y), x2 = sx(l.end.x), y2 = sy(l.end.y);
     const len = Math.hypot(x2 - x1, y2 - y1);
-    if (!m && len < letter * 1.6) return;
     const tekst = m ? `✓ ${meter1(m.lengthMeters)}` : metSchaal ? meter1(l.lengte * schaal) : `≈ ${meter1(l.lengte * schaal)}`;
-    const b = tekst.length * grootte * 0.56 + grootte * 0.6, h = grootte * 1.45;
-    // Past de maat niet midden op de lijn, dan schuift hij een stukje opzij (zoals iOS), zodat er geen maat wegvalt.
-    const nx = -(y2 - y1) / (len || 1), ny = (x2 - x1) / (len || 1);
-    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-    const stap = Math.abs(nx) * b / 2 + Math.abs(ny) * h / 2 + grootte * 0.3;
-    const vak = [0, 1, -1, 2, -2].map(k => ({ x: mx + nx * stap * k - b / 2, y: my + ny * stap * k - h / 2, b, h }))
-      .find(v => v.x >= beeld.x && v.y >= beeld.y && v.x + b <= beeld.x + beeld.b && v.y + h <= beeld.y + beeld.h && !bezetVakken.some(o => raakt(o, v, grootte * 0.15)));
-    if (!vak) return;
-    bezetVakken.push(vak);
+    const graden = langsLijn(x1, y1, x2, y2), a = (graden * Math.PI) / 180;
+    // Randen van het dak waarop je ingezoomd bent mogen kleiner, zodat ook korte randen hun maat krijgen.
+    const maten = eerst(l) === 0 ? [1, 0.78, 0.65] : [1];
+    let plek: Draai | undefined, g = grootte;
+    for (const f of maten) {
+      g = grootte * f;
+      const b = tekst.length * g * 0.56 + g * 0.5, h = g * 1.3;
+      if (!m && b + g * 0.6 > len) continue; // past niet op de lijn: zichtbaar na inzoomen
+      // Liefst in het midden; anders een stukje verschuiven langs dezelfde lijn.
+      plek = [0.5, 0.36, 0.64, 0.25, 0.75]
+        .filter(t => m || b / 2 + g * 0.3 <= Math.min(t, 1 - t) * len)
+        .map(t => ({ cx: x1 + (x2 - x1) * t, cy: y1 + (y2 - y1) * t, b, h, a }))
+        .find(o => inBeeld(o) && !geplaatst.some(q => overlapt(o, q, g * 0.12)));
+      if (plek) break;
+    }
+    if (!plek) return;
+    const { b, h } = plek;
+    const grootte_ = g;
+    geplaatst.push(plek);
     uit.push(
-      <g key={i} pointerEvents="none">
-        <rect x={vak.x} y={vak.y} width={b} height={h} rx={grootte * 0.3} className={m ? 'r360-maat r360-maat--gemeten' : 'r360-maat'}
-          strokeWidth={m ? grootte * 0.08 : 0} />
-        <text x={vak.x + b / 2} y={vak.y + h / 2} dominantBaseline="central" textAnchor="middle" fontSize={grootte}
+      <g key={i} pointerEvents="none" transform={`translate(${plek.cx},${plek.cy}) rotate(${graden})`}>
+        <rect x={-b / 2} y={-h / 2} width={b} height={h} rx={grootte_ * 0.3} className={m ? 'r360-maat r360-maat--gemeten' : 'r360-maat'}
+          strokeWidth={m ? grootte_ * 0.08 : 0} />
+        <text dominantBaseline="central" textAnchor="middle" fontSize={grootte_}
           className={m ? 'r360-maat__tekst r360-maat__tekst--gemeten' : 'r360-maat__tekst'}>{tekst}</text>
       </g>,
     );
