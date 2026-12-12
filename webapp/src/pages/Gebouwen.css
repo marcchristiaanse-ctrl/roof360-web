@@ -74,6 +74,7 @@
     background: transparent !important; overflow: visible; border-radius: 0;
   }
   ion-list.r360-raster.r360-raster--twee { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  ion-list.r360-raster.r360-raster--drie { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   ion-list.r360-raster ion-item {
     --border-width: 0; --inner-border-width: 0; --border-radius: 14px; --min-height: 84px;
     border: 1px solid #e1eaf3; border-radius: 14px; box-shadow: 0 4px 14px var(--r360-shadow);

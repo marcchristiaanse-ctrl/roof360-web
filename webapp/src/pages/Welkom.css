@@ -1,0 +1,94 @@
+/* Voorpagina (niet ingelogd). Donkerblauw zoals de tegels en kaarten in de app. */
+.r360-wk { --background: var(--r360-deep-navy); color: #fff; }
+.r360-wk__achter {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(115deg, rgba(8, 20, 38, .97) 30%, rgba(10, 36, 64, .88) 65%, rgba(10, 36, 64, .72)),
+    url('../assets/thuis-dakfoto.jpg') center / cover no-repeat;
+}
+.r360-wk__gloed {
+  position: absolute; pointer-events: none; width: 720px; height: 720px; right: -220px; top: -260px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(0, 189, 235, .28), rgba(0, 189, 235, 0) 65%);
+}
+.r360-wk__body {
+  position: relative; max-width: 1180px; margin: 0 auto; min-height: 100%;
+  padding: calc(28px + env(safe-area-inset-top, 0px)) 22px calc(32px + env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column; gap: 28px;
+}
+.r360-wk__merk {
+  color: #fff; display: inline-flex; align-items: center; gap: 10px; font: 700 20px/24px var(--r360-font-rounded); letter-spacing: .3px;
+}
+.r360-wk__merk::before {
+  content: ''; width: 30px; height: 30px; border-radius: 9px;
+  background: linear-gradient(135deg, var(--r360-accent), #0E6FA8); box-shadow: 0 0 18px rgba(0, 189, 235, .55);
+}
+.r360-wk h1 {
+  margin: 22px 0 14px; font: 800 38px/44px var(--r360-font-rounded); letter-spacing: -.5px; color: #fff;
+}
+.r360-wk h1 span {
+  background: linear-gradient(90deg, var(--r360-accent), #7FE3FF); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.r360-wk__intro { margin: 0; max-width: 520px; font-size: 17px; line-height: 25px; color: rgba(255, 255, 255, .78); }
+.r360-wk__punten { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.r360-wk__punten li {
+  display: flex; gap: 14px; align-items: center; padding: 13px 15px; border-radius: 16px;
+  background: rgba(255, 255, 255, .05); border: 1px solid rgba(0, 189, 235, .22);
+}
+.r360-wk__icoon {
+  flex: none; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px;
+  background: rgba(0, 189, 235, .12); color: var(--r360-accent);
+}
+.r360-wk__icoon svg { width: 24px; height: 24px; }
+.r360-wk__punten strong { display: block; color: #fff; font-size: 15px; line-height: 20px; }
+.r360-wk__punten small { display: block; font-size: 13px; line-height: 18px; color: rgba(255, 255, 255, .65); }
+.r360-wk__slogan { margin: 22px 0 0; font-size: 12px; font-weight: 700; letter-spacing: 1.2px; color: var(--r360-accent); }
+
+/* Inlogkaart */
+.r360-wk__kaart {
+  color: var(--r360-navy); background: #fff; border-radius: 24px; padding: 26px 10px 18px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .45), 0 0 0 1px rgba(0, 189, 235, .25);
+}
+.r360-wk__kaart h2 { margin: 0 22px; font: 700 26px/32px var(--r360-font-rounded); color: var(--r360-navy); }
+.r360-wk__kaartuitleg { margin: 6px 22px 0; color: var(--r360-secondary); font-size: 15px; }
+.r360-wk__kaart .r360-section { display: none; }
+.r360-wk__kaart ion-list { margin: 14px 12px 6px; border: 1px solid #e3ecf5; border-radius: 14px; }
+.r360-wk__kaart .r360-form__actions ion-button[type="submit"] { --background: var(--r360-accent); --color: var(--r360-deep-navy); }
+.r360-wk__klant { margin: 14px 22px 0; padding-top: 14px; border-top: 1px solid #e9eff5; font-size: 14px; color: var(--r360-secondary); text-align: center; }
+.r360-wk__klant a { color: #0E6FA8; font-weight: 600; text-decoration: none; }
+
+/* Telefoon: punten compacter */
+@media (max-width: 899px) {
+  .r360-wk h1 { font-size: 34px; line-height: 40px; margin-top: 18px; }
+  .r360-wk__intro { font-size: 16px; line-height: 23px; }
+  .r360-wk__punten { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .r360-wk__punten li { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .r360-wk__punten strong { font-size: 14px; line-height: 18px; }
+  .r360-wk__punten small { display: none; }
+  .r360-wk__punten li { padding: 12px; }
+  .r360-wk__icoon { width: 36px; height: 36px; }
+}
+
+/* Computer: verhaal links, inlogkaart rechts, alles midden op het scherm */
+@media (min-width: 900px) {
+  .r360-wk__body {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'verhaal kaart' 'meer kaart';
+    align-content: center; column-gap: 56px; row-gap: 0; padding: 48px;
+  }
+  .r360-wk__verhaal { grid-area: verhaal; max-width: 620px; }
+  .r360-wk__meer { grid-area: meer; max-width: 620px; }
+  .r360-wk__kaart { grid-area: kaart; align-self: center; }
+  .r360-wk h1 { font-size: 56px; line-height: 62px; letter-spacing: -1px; margin-top: 34px; }
+  .r360-wk__intro { font-size: 19px; line-height: 28px; margin-bottom: 28px; }
+  .r360-wk__punten { grid-template-columns: 1fr 1fr; }
+  .r360-wk__kaart { flex: none; width: 420px; padding-top: 32px; }
+}
+
+/* Smalle computer/laptop: iets kleiner, punten onder elkaar */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .r360-wk__body { gap: 36px; padding: 36px; }
+  .r360-wk h1 { font-size: 44px; line-height: 50px; }
+  .r360-wk__punten { grid-template-columns: 1fr; }
+  .r360-wk__kaart { width: 380px; }
+}
+.r360-wk__meerlink { display: inline-block; margin-top: 10px; color: #fff; font-weight: 600; font-size: 15px; text-decoration: none; border-bottom: 1px solid rgba(0, 189, 235, .6); padding-bottom: 2px; }
+.r360-wk__meerlink:hover { color: var(--r360-accent); }

@@ -22,6 +22,7 @@ import { metCache } from '../offline';
 import { zoekOpPostcode } from '../bag';
 import { Melding, NietIngelogd } from './Gebouwen';
 import { datumKort } from './Projecten';
+import { KlantInlogBlok, KoppelAanGebouwenVan } from './KlantToegang';
 import { t as vertaalTekst } from '../taal';
 import './Account.css';
 import './Gebouwen.css';
@@ -171,7 +172,7 @@ export function OpdrachtgeverScherm() {
 export function OpdrachtgeverInhoud({ id, opNaam, opgeslagen }: { id: string; opNaam?: (n: string | null) => void; opgeslagen?: () => void }) {
   const nieuw = id === 'nieuw';
   const history = useHistory();
-  const { t, blok } = useKantoor();
+  const { t, blok, bedrijf } = useKantoor();
   const [o, setO] = useState<OpdrachtgeverVol | null>(nieuw ? leegOpdrachtgever() : null);
   const [concept, setConcept] = useState<OpdrachtgeverVol>(leegOpdrachtgever());
   const [contacten, setContacten] = useState<Contactpersoon[]>([]);
@@ -376,7 +377,9 @@ export function OpdrachtgeverInhoud({ id, opNaam, opgeslagen }: { id: string; op
             {!nieuw && t && <>
               <Vestigingen t={t} partyId={o.id} lijst={vestigingen} setLijst={setVestigingen} contacten={contacten} />
               <Contactpersonen t={t} partyId={o.id} lijst={contacten} setLijst={setContacten} vestigingen={vestigingen} />
+              <KlantInlogBlok t={t} partij={o} bedrijfNaam={bedrijf?.tenant_name ?? 'ons'} contacten={contacten} koppelingen={koppelingen} gebouwen={gebouwen} />
 
+              {gebouwIds.length === 0 && <div className="r360-section">Gebouwen</div>}
               {gebouwIds.length > 0 && <>
                 <div className="r360-section">{gebouwIds.length === 1 ? '1 gebouw' : `${gebouwIds.length} gebouwen`}</div>
                 <IonList inset>
@@ -395,6 +398,8 @@ export function OpdrachtgeverInhoud({ id, opNaam, opgeslagen }: { id: string; op
                   })}
                 </IonList>
               </>}
+              {!o.is_archived && <KoppelAanGebouwenVan t={t} partij={o} alle={alle}
+                klaar={() => haalGebouwenVanPartij(t, o.id).then(setKoppelingen).catch(() => undefined)} />}
 
               <div className="r360-section">{bonnen === null ? 'Werkbonnen' : bonnen.length === 1 ? '1 werkbon' : `${bonnen.length} werkbonnen`}</div>
               {bonnen === null ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
