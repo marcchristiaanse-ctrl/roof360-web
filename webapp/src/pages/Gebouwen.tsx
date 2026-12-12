@@ -51,16 +51,50 @@ export default function Gebouwen() {
     return () => { actief = false; };
   }, [bedrijf?.tenant_id]);
 
+  // Marc 12-12: alles op alfabet; wat de afgelopen 7 dagen nieuw bij ons kwam staat eerst bovenaan
+  // (nieuwste eerst) en schuift daarna vanzelf op zijn plek in het alfabet.
+  const alfabet = useMemo(() => [...(gebouwen ?? [])].sort((a, b) =>
+    gebouwTitel(a).localeCompare(gebouwTitel(b), 'nl', { numeric: true, sensitivity: 'base' })), [gebouwen]);
   const zichtbaar = useMemo(() => {
     const z = zoek.trim().toLowerCase().replace(/\s+/g, '');
-    if (!gebouwen) return [];
-    if (!z) return gebouwen;
-    return gebouwen.filter(l => {
+    if (!z) return alfabet;
+    return alfabet.filter(l => {
       const b = l.building;
       return [gebouwTitel(l), adresRegel(b), b?.postal_code, b?.roof360_building_id, b?.city, l.legacy_local_code]
         .some(t => t?.toLowerCase().replace(/\s+/g, '').includes(z));
     });
-  }, [gebouwen, zoek]);
+  }, [alfabet, zoek]);
+  const grens = Date.now() - NIEUW_DAGEN * 86400000;
+  const isNieuw = (l: GebouwLink) => !!l.created_at && Date.parse(l.created_at) >= grens;
+  const nieuw = zoek.trim() ? [] : zichtbaar.filter(isNieuw)
+    .sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''));
+  const rest = nieuw.length ? zichtbaar.filter(l => !isNieuw(l)) : zichtbaar;
+
+  const toon = (lijst: GebouwLink[]) => breed ? (
+    <div className="r360-gbk">
+      {lijst.map(l => <GebouwKaart key={l.id} l={l} v={l.building ? versies.get(l.building.id) : undefined} openWerk={l.building ? open.get(l.building.id) : undefined}
+        nieuw={isNieuw(l)} open={() => l.building && history.push(`/gebouwen/${l.building.id}`)} />)}
+    </div>
+  ) : (
+    <IonList inset className="r360-gb-lijst">
+      {lijst.map(l => {
+        const v = l.building && versies.get(l.building.id);
+        return (
+          <IonItem key={l.id} button detail routerLink={l.building ? `/gebouwen/${l.building.id}` : undefined}>
+            <IonLabel>
+              <h2 className="r360-row-title">{gebouwTitel(l)}{isNieuw(l) && <span className="r360-nieuw">Nieuw</span>}</h2>
+              {l.local_display_name && l.local_display_name.trim() !== adresRegel(l.building).trim() && <p>{adresRegel(l.building)}</p>}
+              <p>{[l.building?.roof360_building_id, l.legacy_local_code].filter(Boolean).join(' · ')}</p>
+              {l.building && open.get(l.building.id) ? <p className="r360-open-werk"><span aria-hidden="true">●</span> {openTekst(open.get(l.building.id)!)}</p> : null}
+            </IonLabel>
+            <IonNote slot="end" className={v ? 'r360-heeft-tekening' : ''}>
+              {v ? `${bronNaam[v.source_type]}${v.total_area_m2 ? ` · ${Math.round(v.total_area_m2)} m²` : ''}` : 'Geen tekening'}
+            </IonNote>
+          </IonItem>
+        );
+      })}
+    </IonList>
+  );
 
   return (
     <IonPage>
@@ -112,31 +146,14 @@ export default function Gebouwen() {
                   <Melding tekst="Geen gebouw gevonden met deze zoekterm. Zoek via BAG of voeg het gebouw handmatig toe." />
                   <GebouwToevoegen />
                 </>
-              ) : breed ? (
-                <div className="r360-gbk">
-                  {zichtbaar.map(l => <GebouwKaart key={l.id} l={l} v={l.building ? versies.get(l.building.id) : undefined} openWerk={l.building ? open.get(l.building.id) : undefined}
-                    open={() => l.building && history.push(`/gebouwen/${l.building.id}`)} />)}
-                </div>
-              ) : (
-                <IonList inset className="r360-gb-lijst">
-                  {zichtbaar.map(l => {
-                    const v = l.building && versies.get(l.building.id);
-                    return (
-                      <IonItem key={l.id} button detail routerLink={l.building ? `/gebouwen/${l.building.id}` : undefined}>
-                        <IonLabel>
-                          <h2 className="r360-row-title">{gebouwTitel(l)}</h2>
-                          {l.local_display_name && l.local_display_name.trim() !== adresRegel(l.building).trim() && <p>{adresRegel(l.building)}</p>}
-                          <p>{[l.building?.roof360_building_id, l.legacy_local_code].filter(Boolean).join(' · ')}</p>
-                          {l.building && open.get(l.building.id) ? <p className="r360-open-werk"><span aria-hidden="true">●</span> {openTekst(open.get(l.building.id)!)}</p> : null}
-                        </IonLabel>
-                        <IonNote slot="end" className={v ? 'r360-heeft-tekening' : ''}>
-                          {v ? `${bronNaam[v.source_type]}${v.total_area_m2 ? ` · ${Math.round(v.total_area_m2)} m²` : ''}` : 'Geen tekening'}
-                        </IonNote>
-                      </IonItem>
-                    );
-                  })}
-                </IonList>
-              )}
+              ) : (<>
+                {nieuw.length > 0 && <>
+                  <div className="r360-section">Nieuw toegevoegd · {nieuw.length}</div>
+                  {toon(nieuw)}
+                  <div className="r360-section">Alle andere gebouwen (A-Z)</div>
+                </>}
+                {toon(rest)}
+              </>)}
               <p className="r360-uitleg">
                 Een nieuw gebouw komt op de Roof360-server en is daarna ook voor de rest van je bedrijf te zien.
               </p>
@@ -149,9 +166,10 @@ export default function Gebouwen() {
 }
 
 // Donkerblauwe gebouwkaart voor de computer: adres, postcode + code, m² groot en de soort tekening.
+const NIEUW_DAGEN = 7;
 const openTekst = (n: number) => `${n} open werkbon${n > 1 ? 'nen' : ''}`;
 
-function GebouwKaart({ l, v, open, openWerk }: { l: GebouwLink; v?: TekeningVersie; open: () => void; openWerk?: number }) {
+function GebouwKaart({ l, v, open, openWerk, nieuw }: { l: GebouwLink; v?: TekeningVersie; open: () => void; openWerk?: number; nieuw?: boolean }) {
   const b = l.building;
   const straat = b ? [b.street, [b.house_number, b.house_number_addition].filter(Boolean).join(' ')].filter(Boolean).join(' ') : '';
   const titel = l.local_display_name?.trim() || b?.name || (straat && b?.city ? `${straat}, ${b.city}` : gebouwTitel(l));
@@ -159,7 +177,7 @@ function GebouwKaart({ l, v, open, openWerk }: { l: GebouwLink; v?: TekeningVers
   return (
     <button type="button" className="r360-gbk__kaart" onClick={open}>
       <span className="r360-gbk__tekst">
-        <span className="r360-gbk__titel">{titel}</span>
+        <span className="r360-gbk__titel">{titel}{nieuw && <span className="r360-nieuw">Nieuw</span>}</span>
         {sub && <span className="r360-gbk__sub">{sub}</span>}
         <span className="r360-gbk__onder">
           {v ? <>

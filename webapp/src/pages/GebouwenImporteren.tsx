@@ -1,8 +1,8 @@
-// Gebouwenlijst inlezen (alleen kantoor). Stap 1 bestand of plakken, 2 kolommen, 3 controleren in de BAG,
-// 4 inlezen. Eerdere imports staan onderaan en zijn terug te draaien. Zie gebouwImport.ts.
+// Gebouwenlijst inlezen (alleen kantoor). Stap 1 klant kiezen of aanmaken (Marc 12-12), 2 bestand of plakken,
+// 3 kolommen, 4 controleren in de BAG, 5 inlezen. Eerdere imports staan onderaan en zijn terug te draaien. Zie gebouwImport.ts.
 import {
   IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonInput, IonItem, IonLabel, IonList, IonNote,
-  IonPage, IonProgressBar, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonSpinner, IonText, IonTextarea,
+  IonPage, IonProgressBar, IonRadio, IonRadioGroup, IonSearchbar, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonSpinner, IonText, IonTextarea,
   IonTitle, IonToolbar,
 } from '@ionic/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -13,7 +13,7 @@ import {
   kopjes as maakKopjes, leesBestand, leesTekst, markeerZelfdePand, metMaximaal, raadKolommen, rolNamen, serverRegel,
   velden, zoekKop, zoekRegel, type EerdereImport, type Kolommen, type Regel, type Rol, type Tabel, type Veld,
 } from '../gebouwImport';
-import { haalAlleOpdrachtgevers, type OpdrachtgeverVol } from '../opdrachtgevers';
+import { haalAlleOpdrachtgevers, leegOpdrachtgever, opdrachtgeverOpslaan, soortNamen, type OpdrachtgeverSoort, type OpdrachtgeverVol } from '../opdrachtgevers';
 import { KANTOOR } from '../rollen';
 import { useBedrijf } from '../useBedrijf';
 import { Melding, NietIngelogd } from './Gebouwen';
@@ -22,7 +22,8 @@ import './Account.css';
 import './Gebouwen.css';
 import './GebouwenImporteren.css';
 
-type Stap = 'kiezen' | 'kolommen' | 'controle' | 'inlezen';
+type Stap = 'klant' | 'kiezen' | 'kolommen' | 'controle' | 'inlezen';
+type KlantKeuze = 'bestaand' | 'nieuw' | 'lijst';
 const MAX = 5000;
 const kleurNaam = { groen: 'Gevonden', oranje: 'Kiezen', rood: 'Niet gevonden', overslaan: 'Overgeslagen' } as const;
 
@@ -32,7 +33,12 @@ export default function GebouwenImporteren() {
   const kantoor = !!bedrijf && KANTOOR.includes(bedrijf.role);
   const history = useHistory();
 
-  const [stap, setStap] = useState<Stap>('kiezen');
+  const [stap, setStap] = useState<Stap>('klant');
+  const [klantKeuze, setKlantKeuze] = useState<KlantKeuze>('bestaand');
+  const [klantZoek, setKlantZoek] = useState('');
+  const [nieuweNaam, setNieuweNaam] = useState('');
+  const [nieuweSoort, setNieuweSoort] = useState<OpdrachtgeverSoort>('business');
+  const [klantBezig, setKlantBezig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
   const [bestandNaam, setBestandNaam] = useState('');
   const [bestand, setBestand] = useState<File | null>(null);
@@ -59,6 +65,30 @@ export default function GebouwenImporteren() {
   useEffect(ververs, [t, kantoor]);
   useEffect(() => { if (t && kantoor) haalAlleOpdrachtgevers(t).then(l => setOpdrachtgevers(l.filter(o => !o.is_archived))).catch(() => {}); }, [t, kantoor]);
   useEffect(() => () => { gestopt.current = true; }, []);
+
+  // ---- stap 1: klant
+  const gekozenKlant = opdrachtgevers.find(o => o.id === opdrachtgeverId) ?? null;
+  const klantTreffers = useMemo(() => {
+    const z = klantZoek.trim().toLowerCase();
+    const l = z ? opdrachtgevers.filter(o => [o.company_name, o.customer_number, o.city].some(x => x?.toLowerCase().includes(z))) : opdrachtgevers;
+    return l.slice(0, 8);
+  }, [opdrachtgevers, klantZoek]);
+  const dubbel = nieuweNaam.trim() && opdrachtgevers.find(o => o.company_name.trim().toLowerCase() === nieuweNaam.trim().toLowerCase());
+  async function klantVerder() {
+    if (!t) return;
+    setFout(null);
+    if (klantKeuze === 'lijst') { setOpdrachtgeverId(''); setStap('kiezen'); return; }
+    if (klantKeuze === 'bestaand') { if (opdrachtgeverId) setStap('kiezen'); return; }
+    if (dubbel) { setOpdrachtgeverId(dubbel.id); setKlantKeuze('bestaand'); setStap('kiezen'); return; }
+    setKlantBezig(true);
+    try {
+      const o = await opdrachtgeverOpslaan(t, { ...leegOpdrachtgever(), company_name: nieuweNaam.trim(), party_kind: nieuweSoort });
+      setOpdrachtgevers(l => [...l, o]); setOpdrachtgeverId(o.id); setKlantKeuze('bestaand'); setNieuweNaam(''); setStap('kiezen');
+    } catch (x) { setFout((x as Error).message); }
+    finally { setKlantBezig(false); }
+  }
+  const klantKlaar = klantKeuze === 'lijst' || (klantKeuze === 'bestaand' ? !!opdrachtgeverId : !!nieuweNaam.trim());
+  const klantRegel = gekozenKlant ? `${gekozenKlant.company_name} (${rolNamen[rol].toLowerCase()})` : 'verschillende klanten uit de lijst';
 
   // ---- stap 1
   function gebruikTabel(tb: Tabel, naam: string) {
@@ -187,14 +217,89 @@ export default function GebouwenImporteren() {
             : !kantoor ? <Melding tekst="Alleen kantoor (eigenaar, beheerder of planner) kan een gebouwenlijst inlezen." />
             : (<>
               <ol className="r360-imp__stappen">
-                {(['kiezen', 'kolommen', 'controle', 'inlezen'] as Stap[]).map((s, i) => (
-                  <li key={s} className={s === stap ? 'is-nu' : ''}>{i + 1}. {['Lijst', 'Kolommen', 'Controleren', 'Inlezen'][i]}</li>
+                {(['klant', 'kiezen', 'kolommen', 'controle', 'inlezen'] as Stap[]).map((s, i) => (
+                  <li key={s} className={s === stap ? 'is-nu' : ''}>{i + 1}. {['Klant', 'Lijst', 'Kolommen', 'Controleren', 'Inlezen'][i]}</li>
                 ))}
               </ol>
               {fout && <Melding tekst={fout} />}
               {melding && <IonList inset><IonItem><IonText color="success" className="r360-small">{melding}</IonText></IonItem></IonList>}
 
+              {stap === 'klant' && (<>
+                <div className="r360-section">Voor welke klant is deze lijst?</div>
+                <IonList inset>
+                  <IonRadioGroup value={klantKeuze} onIonChange={e => setKlantKeuze(e.detail.value as KlantKeuze)}>
+                    <IonItem><IonRadio value="bestaand" justify="start" labelPlacement="end" data-testid="klant-bestaand">Bestaande klant kiezen</IonRadio></IonItem>
+                    <IonItem><IonRadio value="nieuw" justify="start" labelPlacement="end" data-testid="klant-nieuw">Nieuwe klant aanmaken</IonRadio></IonItem>
+                    <IonItem><IonRadio value="lijst" justify="start" labelPlacement="end" data-testid="klant-lijst">Verschillende klanten (uit de lijst)</IonRadio></IonItem>
+                  </IonRadioGroup>
+                </IonList>
+
+                {klantKeuze === 'bestaand' && (<>
+                  <IonSearchbar placeholder="Zoek klant op naam, nummer of plaats" value={klantZoek} className="r360-imp__klantzoek"
+                    onIonInput={e => setKlantZoek(String(e.detail.value ?? ''))} data-testid="klant-zoek" />
+                  <IonList inset>
+                    <IonRadioGroup value={opdrachtgeverId} onIonChange={e => setOpdrachtgeverId(String(e.detail.value ?? ''))}>
+                      {gekozenKlant && !klantTreffers.includes(gekozenKlant) && (
+                        <IonItem><IonRadio value={gekozenKlant.id} labelPlacement="start">{gekozenKlant.company_name}</IonRadio></IonItem>
+                      )}
+                      {klantTreffers.map(o => (
+                        <IonItem key={o.id}>
+                          <IonRadio value={o.id} labelPlacement="start">
+                            {o.company_name}{(o.customer_number || o.city) && <span className="r360-small r360-imp__grijs"> · {[o.customer_number, o.city].filter(Boolean).join(' · ')}</span>}
+                          </IonRadio>
+                        </IonItem>
+                      ))}
+                    </IonRadioGroup>
+                    {klantTreffers.length === 0 && (
+                      <IonItem button detail onClick={() => { setNieuweNaam(klantZoek.trim()); setKlantKeuze('nieuw'); }}>
+                        <IonLabel className="ion-text-wrap"><p>Geen klant gevonden. Tik hier om "{klantZoek.trim()}" als nieuwe klant aan te maken.</p></IonLabel>
+                      </IonItem>
+                    )}
+                  </IonList>
+                </>)}
+
+                {klantKeuze === 'nieuw' && (<>
+                  <IonList inset>
+                    <IonItem>
+                      <IonInput label="Naam klant" labelPlacement="stacked" placeholder="Bijvoorbeeld Woonstichting De Linge" value={nieuweNaam}
+                        onIonInput={e => setNieuweNaam(String(e.detail.value ?? ''))} data-testid="klant-naam" />
+                    </IonItem>
+                    <IonItem>
+                      <IonSelect label="Soort" value={nieuweSoort} interface="popover" onIonChange={e => setNieuweSoort(e.detail.value as OpdrachtgeverSoort)}>
+                        {(Object.keys(soortNamen) as OpdrachtgeverSoort[]).map(k => <IonSelectOption key={k} value={k}>{soortNamen[k]}</IonSelectOption>)}
+                      </IonSelect>
+                    </IonItem>
+                  </IonList>
+                  {dubbel && <p className="r360-uitleg">Deze klant bestaat al. Bij Verder wordt de bestaande klant gebruikt, er komt er geen tweede bij.</p>}
+                  <p className="r360-uitleg">Adres, e-mail en factuurgegevens vul je later aan bij Opdrachtgevers.</p>
+                </>)}
+
+                {klantKeuze !== 'lijst' ? (
+                  <IonList inset>
+                    <IonItem>
+                      <IonSelect label="Rol bij de gebouwen" value={rol} interface="popover" onIonChange={e => setRol(e.detail.value as Rol)}>
+                        {(Object.keys(rolNamen) as Rol[]).map(r => <IonSelectOption key={r} value={r}>{rolNamen[r]}</IonSelectOption>)}
+                      </IonSelect>
+                    </IonItem>
+                  </IonList>
+                ) : (
+                  <p className="r360-uitleg">In stap 3 wijs je de kolom met de klantnaam of het klantnummer aan. Bestaat een klant nog niet, dan wordt hij aangemaakt.</p>
+                )}
+                <div className="r360-form__actions">
+                  <IonButton expand="block" disabled={!klantKlaar || klantBezig} onClick={klantVerder} data-testid="klant-verder">
+                    {klantBezig ? 'Bezig…' : klantKeuze === 'nieuw' && !dubbel ? 'Klant aanmaken en verder' : 'Verder naar de lijst'}
+                  </IonButton>
+                </div>
+                <EerdereLijst eerder={eerder} terug={terug} onTerug={terugdraaien} />
+              </>)}
+
               {stap === 'kiezen' && (<>
+                <IonList inset>
+                  <IonItem button detail onClick={() => setStap('klant')}>
+                    <IonLabel className="ion-text-wrap"><p>Klant</p><h2 data-testid="klant-gekozen">{klantRegel}</h2></IonLabel>
+                    <IonNote slot="end">Wijzigen</IonNote>
+                  </IonItem>
+                </IonList>
                 <div className="r360-section">Kies een bestand</div>
                 <IonList inset>
                   <IonItem button detail onClick={() => kiezer.current?.click()} data-testid="bestand-kiezen">
@@ -216,8 +321,8 @@ export default function GebouwenImporteren() {
                 </IonList>
                 <div className="r360-form__actions">
                   <IonButton expand="block" disabled={!plak.trim()} onClick={plakken}>Verder met geplakte regels</IonButton>
+                  <IonButton expand="block" fill="clear" onClick={() => setStap('klant')}>Terug naar klant</IonButton>
                 </div>
-                <EerdereLijst eerder={eerder} terug={terug} onTerug={terugdraaien} />
               </>)}
 
               {stap === 'kolommen' && tabel && (<>
@@ -242,9 +347,9 @@ export default function GebouwenImporteren() {
 
                 {(['Adres', 'Gebouw', 'Opdrachtgever'] as const).map(groep => (
                   <div key={groep}>
-                    <div className="r360-section">{groep}</div>
+                    <div className="r360-section">{groep === 'Opdrachtgever' && opdrachtgeverId ? `Contactpersoon bij ${gekozenKlant?.company_name ?? 'de klant'}` : groep}</div>
                     <IonList inset>
-                      {velden.filter(v => v.groep === groep).map(v => (
+                      {velden.filter(v => v.groep === groep && (groep !== 'Opdrachtgever' || !opdrachtgeverId || v.veld.startsWith('contact'))).map(v => (
                         <IonItem key={v.veld}>
                           <IonSelect label={v.naam} value={kolommen[v.veld] ?? -1} interface="popover" data-testid={`kolom-${v.veld}`}
                             onIonChange={e => {
@@ -265,27 +370,23 @@ export default function GebouwenImporteren() {
                   </div>
                 ))}
 
-                <div className="r360-section">Voor de hele lijst</div>
-                <IonList inset>
-                  <IonItem>
-                    <IonSelect label="Opdrachtgever" value={opdrachtgeverId} interface="popover"
-                      onIonChange={e => setOpdrachtgeverId(String(e.detail.value ?? ''))}>
-                      <IonSelectOption value="">{kolommen.opdrachtgever != null ? 'Uit de kolom in de lijst' : 'Geen'}</IonSelectOption>
-                      {opdrachtgevers.map(o => <IonSelectOption key={o.id} value={o.id}>{o.company_name}</IonSelectOption>)}
-                    </IonSelect>
-                  </IonItem>
-                  {(opdrachtgeverId || kolommen.opdrachtgever != null || kolommen.klantnummer != null) && (
-                    <IonItem>
-                      <IonSelect label="Rol bij het gebouw" value={rol} interface="popover" onIonChange={e => setRol(e.detail.value as Rol)}>
-                        {(Object.keys(rolNamen) as Rol[]).map(r => <IonSelectOption key={r} value={r}>{rolNamen[r]}</IonSelectOption>)}
-                      </IonSelect>
-                    </IonItem>
+                {!opdrachtgeverId && (<>
+                  {(kolommen.opdrachtgever != null || kolommen.klantnummer != null) && (
+                    <IonList inset>
+                      <IonItem>
+                        <IonSelect label="Rol bij het gebouw" value={rol} interface="popover" onIonChange={e => setRol(e.detail.value as Rol)}>
+                          {(Object.keys(rolNamen) as Rol[]).map(r => <IonSelectOption key={r} value={r}>{rolNamen[r]}</IonSelectOption>)}
+                        </IonSelect>
+                      </IonItem>
+                    </IonList>
                   )}
-                </IonList>
+                </>)}
                 <p className="r360-uitleg">
-                  {kolommen.opdrachtgever != null
-                    ? 'Staat er in een regel een opdrachtgever, dan zoekt Roof360 die op naam of klantnummer. Bestaat hij nog niet, dan wordt hij aangemaakt.'
-                    : 'Kies een opdrachtgever als alle gebouwen bij dezelfde horen (bijvoorbeeld een woningcorporatie).'}
+                  {opdrachtgeverId
+                    ? `Alle gebouwen komen bij ${gekozenKlant?.company_name ?? 'de gekozen klant'} als ${rolNamen[rol].toLowerCase()}.`
+                    : kolommen.opdrachtgever != null || kolommen.klantnummer != null
+                      ? 'Roof360 zoekt de klant per regel op naam of klantnummer. Bestaat hij nog niet, dan wordt hij aangemaakt.'
+                      : 'Wijs hierboven de kolom met de klant aan, anders komen de gebouwen zonder klant binnen.'}
                   {' '}Kolommen die je op "Niet gebruiken" laat, worden als extra gegevens bij het gebouw bewaard.
                 </p>
 
@@ -360,7 +461,7 @@ export default function GebouwenImporteren() {
                   {klaar && <IonButton expand="block" onClick={() => history.push('/gebouwen')}>Naar de gebouwen</IonButton>}
                   {klaar && importId && <IonButton expand="block" fill="outline" color="danger" disabled={terug === importId}
                     onClick={() => terugdraaien(importId)}>{terug === importId ? 'Bezig…' : 'Deze import terugdraaien'}</IonButton>}
-                  {klaar && <IonButton expand="block" fill="clear" onClick={opnieuw}>Nog een lijst inlezen</IonButton>}
+                  {klaar && <IonButton expand="block" fill="clear" onClick={() => { opnieuw(); setStap('klant'); }}>Nog een lijst inlezen</IonButton>}
                 </div>
               </>)}
             </>)}
