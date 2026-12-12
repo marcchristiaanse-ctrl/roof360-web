@@ -384,7 +384,7 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
       })}
       {(lagen?.maatvoering || (focusDeel && herkend)) && <Maatvoering lijnen={lagen?.maatvoering ? alleLijnen : lijnen([focusDeel!])} metingen={metingen} schaal={schaal} letter={letter} opSchaal={opSchaal}
         sx={sx} sy={sy} beeld={beeld} bezet={plekken.map(p => ({ x: p.x - p.b / 2, y: p.y - p.h / 2, b: p.b, h: p.h }))} gekozen={gekozen}
-        voorrang={focusDeel ? lijnen([focusDeel]) : []} />}
+        voorrang={focusDeel ? lijnen([focusDeel]) : []} vormen={delen.map(d => d.rings.map(r => r.map(p => ({ x: sx(p.x), y: sy(p.y) }))))} />}
       {plekken.length > 0 && <Namen plekken={plekken} letter={letter} focus={focus} onKies={onKiesNaam} />}
       {tp.length > 0 && (
         <g pointerEvents="none">
@@ -440,10 +440,11 @@ function overlapt(p: Draai, q: Draai, marge: number) {
 // hoeft te raden welke maat bij welke rand hoort. Past een maat niet op de lijn (te kort) of zou hij over een
 // andere maat of naam vallen, dan laten we hem weg: inzoomen op dat dak laat hem wel zien. Gemeten lijnen
 // (groen met vinkje) gaan voor en staan er altijd. Berekende lijnen krijgen "≈" zolang er nog geen maat is.
-function Maatvoering({ lijnen: alle, metingen, schaal, letter, sx, sy, beeld, bezet, gekozen, opSchaal, voorrang = [] }: {
+function Maatvoering({ lijnen: alle, metingen, schaal, letter, sx, sy, beeld, bezet, gekozen, opSchaal, voorrang = [], vormen = [] }: {
   lijnen: Lijn[]; metingen: MeetLijn[]; schaal: number; letter: number; opSchaal?: boolean;
   sx: (x: number) => number; sy: (y: number) => number; beeld: Vak; bezet: Vak[]; gekozen?: Lijn | null;
   voorrang?: Lijn[]; // ingezoomd: de randen van dat dak eerst
+  vormen?: Pt[][][]; // de daken in schermcoördinaten: een maat naast de lijn liefst aan de buitenkant
 }) {
   // Met één schaal zijn na een maat alle lijnen op schaal; bij plaatselijk rekken alleen de gemeten lijnen.
   const metSchaal = opSchaal ?? metingen.some(m => alle.some(l => zelfdeLijn(l, m.start, m.end)));
@@ -455,14 +456,28 @@ function Maatvoering({ lijnen: alle, metingen, schaal, letter, sx, sy, beeld, be
     .map(l => ({ l, m: metingen.find(x => zelfdeLijn(l, x.start, x.end)) }))
     .sort((a, b) => (a.m ? 0 : 1) - (b.m ? 0 : 1) || eerst(a.l) - eerst(b.l) || b.l.lengte - a.l.lengte);
   const inBeeld = (o: Draai) => hoeken(o).every(p => p.x >= beeld.x && p.y >= beeld.y && p.x <= beeld.x + beeld.b && p.y <= beeld.y + beeld.h);
+  const opDak = (o: Draai) => vormen.some(v => binnenVorm({ x: o.cx, y: o.cy }, v));
+  const andereLijnErdoor = (o: Draai, eigen: Lijn) => {
+    const c = Math.cos(o.a), sn = Math.sin(o.a);
+    const binnen_ = (x: number, y: number) => {
+      const dx = x - o.cx, dy = y - o.cy, u = dx * c + dy * sn, v = -dx * sn + dy * c;
+      return Math.abs(u) <= o.b / 2 && Math.abs(v) <= o.h / 2;
+    };
+    return alle.some(k => {
+      if (k === eigen) return false;
+      const ax = sx(k.start.x), ay = sy(k.start.y), bx = sx(k.end.x), by = sy(k.end.y);
+      for (let t = 0; t <= 1.0001; t += 1 / 24) if (binnen_(ax + (bx - ax) * t, ay + (by - ay) * t)) return true;
+      return false;
+    });
+  };
   const uit: React.ReactNode[] = [];
   items.forEach(({ l, m }, i) => {
     const x1 = sx(l.start.x), y1 = sy(l.start.y), x2 = sx(l.end.x), y2 = sy(l.end.y);
     const len = Math.hypot(x2 - x1, y2 - y1);
     const tekst = m ? `✓ ${meter1(m.lengthMeters)}` : metSchaal ? meter1(l.lengte * schaal) : `≈ ${meter1(l.lengte * schaal)}`;
     const graden = langsLijn(x1, y1, x2, y2), a = (graden * Math.PI) / 180;
-    // Randen van het dak waarop je ingezoomd bent mogen kleiner, zodat ook korte randen hun maat krijgen.
-    const maten = eerst(l) === 0 ? [1, 0.78, 0.65] : [1];
+    // Past de maat niet, dan eerst wat kleiner schrijven.
+    const maten = [1, 0.8, 0.65];
     let plek: Draai | undefined, g = grootte;
     for (const f of maten) {
       g = grootte * f;
@@ -474,6 +489,19 @@ function Maatvoering({ lijnen: alle, metingen, schaal, letter, sx, sy, beeld, be
         .map(t => ({ cx: x1 + (x2 - x1) * t, cy: y1 + (y2 - y1) * t, b, h, a }))
         .find(o => inBeeld(o) && !geplaatst.some(q => overlapt(o, q, g * 0.12)));
       if (plek) break;
+    }
+    // Korte rand: de maat komt er vlak naast, evenwijdig, liefst aan de buitenkant van het dak. Alleen als er
+    // geen andere lijn door de maat loopt, anders zou je weer moeten raden bij welke rand hij hoort.
+    if (!plek && len > g) {
+      const nx = -(y2 - y1) / len, ny = (x2 - x1) / len, mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      for (const f of [0.8, 0.65]) {
+        g = grootte * f;
+        const b = tekst.length * g * 0.56 + g * 0.5, h = g * 1.3, d = h / 2 + g * 0.25;
+        const opties = [1, -1].map(k => ({ cx: mx + nx * d * k, cy: my + ny * d * k, b, h, a }))
+          .sort((p, q) => (opDak(p) ? 1 : 0) - (opDak(q) ? 1 : 0));
+        plek = opties.find(o => inBeeld(o) && !geplaatst.some(q => overlapt(o, q, g * 0.12)) && !andereLijnErdoor(o, l));
+        if (plek) break;
+      }
     }
     if (!plek) return;
     const { b, h } = plek;
