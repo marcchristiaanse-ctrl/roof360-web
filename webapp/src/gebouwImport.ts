@@ -342,9 +342,12 @@ export function serverRegel(r: Regel, s: Instellingen) {
   const extra: Record<string, string> = {};
   r.ruw.forEach((c, i) => { if (c && !gebruikt.has(i)) extra[s.kopjes[i] || `Kolom ${i + 1}`] = c.slice(0, 500); });
   if (v('opmerking')) extra['Opmerking'] = v('opmerking').slice(0, 1000);
-  const og = v('opdrachtgever') || v('klantnummer')
-    ? zonderLeeg({ naam: v('opdrachtgever'), klantnummer: v('klantnummer'), email: v('og_email'), telefoon: v('og_telefoon') })
-    : s.opdrachtgeverId ? { id: s.opdrachtgeverId } : null;
+  // Marc 12-12: eerst de klant kiezen. Een gekozen klant geldt voor de hele lijst; alleen bij
+  // "verschillende klanten" komt de opdrachtgever per regel uit de kolom.
+  const og = s.opdrachtgeverId ? { id: s.opdrachtgeverId }
+    : v('opdrachtgever') || v('klantnummer')
+      ? zonderLeeg({ naam: v('opdrachtgever'), klantnummer: v('klantnummer'), email: v('og_email'), telefoon: v('og_telefoon') })
+      : null;
   return zonderLeeg({
     nr: r.nr,
     gebouw: zonderLeeg({

@@ -25,3 +25,5 @@
   .r360-form__body.r360-imp { max-width: 980px; }
   .r360-imp__lijst ion-item { --min-height: 56px; }
 }
+.r360-imp__klantzoek { padding: 8px 16px 0; }
+.r360-imp__grijs { color: rgba(60, 60, 67, 0.6); }

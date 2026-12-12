@@ -133,3 +133,7 @@
 /* Gebouw centraal: open werk per gebouw. */
 .r360-open-werk { color: #d9730d !important; font-weight: 600; }
 .r360-gbk__label.is-open { background: rgba(242, 138, 28, .2); color: #ffb36b; }
+/* Label 'Nieuw' bij gebouwen die de afgelopen 7 dagen zijn toegevoegd (Marc 12-12) */
+.r360-nieuw { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  vertical-align: middle; background: #E3F5E8; color: #1E7A36; letter-spacing: 0.02em; }
+.r360-gbk__titel .r360-nieuw { background: #2DB24A; color: #fff; }
