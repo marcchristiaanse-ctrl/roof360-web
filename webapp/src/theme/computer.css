@@ -60,3 +60,52 @@
   ion-header ion-back-button { display: none; }
   ion-header ion-toolbar:first-of-type ion-title { padding-inline-start: 36px; }
 }
+
+/* Aanvragen op de computer: donkerblauwe kaarten zoals de gebouwen, twee naast elkaar als het past. */
+.r360-schil.split-pane-visible {
+  .r360-akr { columns: 440px 3; column-gap: 16px; }
+  .r360-akr > ion-list { break-inside: avoid; margin-bottom: 16px !important; }
+  ion-list.list-inset.r360-ak {
+    margin: 0; padding: 8px 4px 6px; color: #fff; border: 1px solid var(--r360-tile-border);
+    background: linear-gradient(135deg, var(--r360-deep-navy), var(--r360-tile-end)); box-shadow: 0 7px 24px rgba(5, 20, 41, .18);
+    transition: border-color .12s ease;
+  }
+  ion-list.r360-ak:hover { border-color: rgba(0, 189, 235, .55); }
+  .r360-ak ion-item { --background: transparent; --color: #fff; --min-height: 0; }
+  .r360-ak ion-item:first-child ion-label h2 { font-size: 17px; font-weight: 600; color: #fff; }
+  .r360-ak ion-label, .r360-ak .r360-small { color: rgba(255, 255, 255, .85); }
+  .r360-ak ion-label p { color: rgba(255, 255, 255, .55); }
+  .r360-ak ion-text.r360-small { display: block; padding: 10px 14px; margin: 4px 0; border-radius: 12px;
+    background: rgba(255, 255, 255, .06); color: rgba(255, 255, 255, .85); font-style: italic; line-height: 1.45; }
+  .r360-ak ion-note { padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; align-self: flex-start; margin-top: 10px;
+    background: rgba(0, 189, 235, .16); color: var(--r360-accent); }
+  .r360-ak strong { color: #fff; }
+  .r360-ak a { color: var(--r360-accent); text-decoration: none; }
+  .r360-ak a:hover { text-decoration: underline; }
+  .r360-ak ion-item::part(native) { padding-top: 2px; padding-bottom: 2px; }
+  .r360-ak ion-item ion-label { margin-top: 6px; margin-bottom: 6px; }
+  .r360-ak .r360-wb-knoppen ion-button { margin: 8px 8px 4px 0; }
+  .r360-ak ion-button { --border-radius: 10px; --padding-start: 14px; --padding-end: 14px; min-height: 34px; font-weight: 600; }
+  .r360-ak ion-button:not([fill]), .r360-ak ion-button[fill='solid'] { --background: var(--r360-accent); --background-hover: var(--r360-accent); --color: var(--r360-deep-navy); }
+  .r360-ak ion-button[fill='outline'] { --border-color: rgba(255, 255, 255, .35); --color: #fff; }
+  .r360-ak ion-button[fill='clear']:not([color]) { --color: rgba(255, 255, 255, .75); }
+  .r360-ak ion-button[color='danger'] { --ion-color-base: #ff8f8f !important; }
+}
+
+/* Werkbon op de computer: kop (titel, adres, contact) als donkerblauwe kaart, net als de gebouwen. */
+.r360-schil.split-pane-visible {
+  ion-list.list-inset.r360-wb-kop {
+    padding: 6px 4px; border: 1px solid var(--r360-tile-border); box-shadow: 0 7px 24px rgba(5, 20, 41, .18);
+    background: linear-gradient(135deg, var(--r360-deep-navy), var(--r360-tile-end));
+  }
+  .r360-wb-kop ion-item { --background: transparent; --color: #fff; --border-color: rgba(255, 255, 255, .1); }
+  .r360-wb-kop .r360-wb-titel { color: #fff; font-size: 22px; font-weight: 600; }
+  .r360-wb-kop ion-label p, .r360-wb-kop ion-note { color: rgba(255, 255, 255, .6); }
+  .r360-wb-kop ion-label, .r360-wb-kop .r360-small { color: rgba(255, 255, 255, .85); }
+  .r360-wb-kop a { color: var(--r360-accent); }
+  .r360-wb-kop ion-button[fill='outline'] { --border-color: rgba(255, 255, 255, .35); --color: #fff; --border-radius: 10px; }
+  .r360-wb-kop ion-button[fill='clear'] { --color: var(--r360-accent); }
+  .r360-wb-kop ion-input, .r360-wb-kop ion-textarea { --color: #fff; --placeholder-color: rgba(255, 255, 255, .5); }
+  .r360-wb-toevoegknop { margin: 8px 0 4px; }
+  .r360-wb-toevoegknop ion-button { --border-radius: 12px; --border-style: dashed; --border-width: 1.5px; height: 48px; font-weight: 600; }
+}

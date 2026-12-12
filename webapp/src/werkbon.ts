@@ -613,3 +613,13 @@ export const werkbonPrijs = (tenantId: string, werkbonId: string) =>
 export const magPrijzenZien = (rol?: string) => !!rol && ['owner', 'admin', 'planner'].includes(rol);
 export const euro = (n: number | null | undefined) =>
   n == null ? '—' : n.toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' });
+
+// "Gebouw centraal" (migratie 0043): verkeerd pand gekozen? Werkbon (en melding) naar het goede gebouw. Alleen kantoor.
+export async function werkbonVerplaatsen(tenantId: string, werkbonId: string, gebouwId: string) {
+  const { error } = await supabase.rpc('werkbon_verplaatsen', { p_tenant_id: tenantId, p_work_order_id: werkbonId, p_building_id: gebouwId });
+  if (!error) return;
+  if (/could not find the function|does not exist|PGRST202/i.test(error.message + (error.code ?? ''))) throw new Error('Werkbon verplaatsen staat nog niet klaar in Supabase. Plak eerst de SQL van stap 0043.');
+  if (/invoiced/i.test(error.message)) throw new Error('Een gefactureerde werkbon kan niet meer naar een ander gebouw.');
+  if (/not found|not linked/i.test(error.message)) throw new Error('Werkbon of gebouw niet gevonden bij je bedrijf.');
+  throw fout(error.message);
+}

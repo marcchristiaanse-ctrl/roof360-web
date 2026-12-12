@@ -1,5 +1,6 @@
 // Startscherm voor de computer (breed scherm). De telefoon houdt het startscherm met tegels (Home.tsx).
 // Hier: begroeting, tellers van wat op je wacht, de planning van vandaag en je laatst geopende gebouwen.
+import { ZoekAlles } from '../components/ZoekAlles';
 import { IonContent, IonPage, useIonViewWillEnter } from '@ionic/react';
 import { useEffect, useState } from 'react';
 import { useHistory } from 'react-router-dom';
@@ -73,6 +74,7 @@ export default function HomeComputer({ naam, bedrijf, userId, zichtbaar }: Props
             <h2>{groet()}{voornaam ? ` ${voornaam}` : ''}</h2>
             <p>{t('home.subtitle')} · {rolNamen[rol as Rol] ?? rol} bij {bedrijf.tenant_name}</p>
           </header>
+          <ZoekAlles t={bedrijf.tenant_id} rol={rol} />
 
           {service && (
             <div className="r360-hc__tellers" style={{ gridTemplateColumns: `repeat(${tellers.length}, minmax(0, 1fr))` }}>

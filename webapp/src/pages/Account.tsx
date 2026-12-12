@@ -11,11 +11,12 @@ import { pushUitzetten } from '../pushmeldingen';
 import { Meldingen } from './Meldingen';
 import { mijnUitnodigingen, rolNamen, uitnodigingAccepteren, type MijnUitnodiging } from '../medewerkers';
 import { huidigeTaal, kiesRapportTaal, kiesTaal, rapportTaal, t, talen, type Taal } from '../taal';
+import Welkom from './Welkom';
 import './Account.css';
 import './Gebouwen.css';
 
 export default function Account() {
-  const [sessie, setSessie] = useState<Session | null>(null);
+  const [sessie, setSessie] = useState<Session | null | undefined>(undefined);
   const [lidmaatschappen, setLidmaatschappen] = useState<Lidmaatschap[]>([]);
   const [bezig, setBezig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
@@ -52,6 +53,9 @@ export default function Account() {
     const { error } = await supabase.auth.signOut();
     if (error) setFout(foutInHetNederlands(error));
   }
+
+  // Niet ingelogd: dezelfde voorpagina als het startscherm (met inloggen).
+  if (sessie === null) return <Welkom />;
 
   return (
     <IonPage>
@@ -98,13 +102,17 @@ export default function Account() {
               </IonList>
 
               <IonList inset>
+                <IonItem routerLink="/over-roof360" detail><IonLabel>Wat kan Roof360?</IonLabel></IonItem>
+              </IonList>
+
+              <IonList inset>
                 <IonItem button detail={false} onClick={uitloggen}>
                   <IonLabel color="danger">{t('account.logout')}</IonLabel>
                 </IonItem>
               </IonList>
             </>
           ) : (
-            <Inloggen />
+            null /* laden; niet ingelogd = Welkom hierboven */
           )}
           <TaalKeuze />
         </div>
@@ -151,7 +159,7 @@ function NieuwWachtwoord({ klaar }: { klaar: () => void }) {
   );
 }
 
-function Inloggen() {
+export function Inloggen() {
   const [vergeten, setVergeten] = useState<'vraag' | 'verstuurd' | null>(null);
   const [nieuw, setNieuw] = useState(false);
   const [klaar, setKlaar] = useState(false);

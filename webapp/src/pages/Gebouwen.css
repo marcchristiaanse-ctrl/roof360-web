@@ -74,6 +74,7 @@
     background: transparent !important; overflow: visible; border-radius: 0;
   }
   ion-list.r360-raster.r360-raster--twee { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  ion-list.r360-raster.r360-raster--drie { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   ion-list.r360-raster ion-item {
     --border-width: 0; --inner-border-width: 0; --border-radius: 14px; --min-height: 84px;
     border: 1px solid #e1eaf3; border-radius: 14px; box-shadow: 0 4px 14px var(--r360-shadow);
@@ -106,3 +107,29 @@
 .r360-gb-lijst ion-label { flex: 1 1 auto; min-width: 55%; }
 .r360-gb-lijst ion-note[slot='end'] { flex: 0 1 auto; max-width: 40%; white-space: normal; text-align: right; font-size: 13px; line-height: 1.3; }
 .r360-gbk + .r360-form__actions { margin-top: 18px; }
+/* Namen in de daktekening: naam + m² op een wit vlakje, of alleen het nummer in een bolletje. Aantikken = inzoomen. */
+.r360-naam__vlak { fill: rgba(255, 255, 255, 0.82); stroke: none; }
+.r360-naam__bol { fill: #FFFFFF; stroke: #0A1A2E; }
+.r360-naam__nummer { fill: #0A1A2E; font-weight: 700; }
+.r360-naam__lijn line { stroke: #0A1A2E; stroke-opacity: 0.55; }
+.r360-naam__lijn circle { fill: #0A1A2E; fill-opacity: 0.7; }
+.r360-naam--focus .r360-naam__bol { fill: #0A1A2E; }
+.r360-naam--focus .r360-naam__nummer { fill: #FFFFFF; }
+.r360-naam--focus .r360-naam__vlak { fill: #FFFFFF; stroke: #0A1A2E; }
+.r360-zoombalk { display: flex; align-items: center; gap: 10px; margin: 6px 16px 0; }
+.r360-zoombalk__titel { flex: 1; font-weight: 600; color: #0A1A2E; }
+.r360-zoombalk__titel span { font-weight: 400; color: rgba(60, 60, 67, 0.7); margin-left: 6px; }
+.r360-legenda-rij--focus { --background: #EBFAFF; }
+
+/* Gebouw centraal: snelknoppen onder de titel (telefoon en computer). */
+.r360-gbknoppen { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 16px 8px; }
+.r360-gbknoppen ion-button.button-small { margin: 0; --border-radius: 18px; --padding-start: 9px; --padding-end: 9px; font-size: 13.5px; height: 32px; }
+/* Smaller dan twee kolommen: de daktekening (rechterkolom) direct na "Nu lopend", vóór historie en gegevens. */
+@media (max-width: 1199px) {
+  .r360-gb { display: flex; flex-direction: column; }
+  .r360-gb__rechts { order: -1; }
+}
+
+/* Gebouw centraal: open werk per gebouw. */
+.r360-open-werk { color: #d9730d !important; font-weight: 600; }
+.r360-gbk__label.is-open { background: rgba(242, 138, 28, .2); color: #ffb36b; }

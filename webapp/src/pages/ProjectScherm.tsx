@@ -1,4 +1,5 @@
 // Eén project: gegevens, opdrachtgever en de algemene opname (invullen en opslaan).
+import { GebouwBalk } from '../components/GebouwBalk';
 import {
   IonBackButton, IonButton, IonButtons, IonCheckbox, IonContent, IonHeader, IonInput, IonItem, IonLabel,
   IonList, IonNote, IonPage, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonSpinner, IonText,
@@ -189,6 +190,7 @@ export default function ProjectScherm() {
             : !project ? <Melding tekst="Dit project is niet gevonden." />
             : (
               <>
+                <GebouwBalk t={bedrijf?.tenant_id} rol={bedrijf?.role} gebouwId={project.building_id} adres={project.building_address_snapshot} />
                 <h1 className="r360-paginakop">{project.name}</h1>
                 <div className="r360-section">Project</div>
                 <IonList inset>

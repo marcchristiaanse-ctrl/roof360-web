@@ -3,8 +3,10 @@ import {
   IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonItem, IonLabel, IonList,
   IonIcon, IonNote, IonPage, IonSearchbar, IonSelect, IonSelectOption, IonSpinner, IonText, IonTitle, IonToolbar,
 } from '@ionic/react';
-import { addOutline, searchOutline } from 'ionicons/icons';
+import { addOutline, cloudUploadOutline, searchOutline } from 'ionicons/icons';
+import { KANTOOR } from '../rollen';
 import { useEffect, useMemo, useState } from 'react';
+import { haalWerkbonnen } from '../werkbon';
 import { adresRegel, besteVersie, bronNaam, gebouwTitel, haalGebouwen, haalVersies, type GebouwLink, type TekeningVersie } from '../gegevens';
 import { useBedrijf } from '../useBedrijf';
 import { useBreed } from '../useBreed';
@@ -18,6 +20,16 @@ export default function Gebouwen() {
   const [versies, setVersies] = useState<Map<string, TekeningVersie>>(new Map());
   const [fout, setFout] = useState<string | null>(null);
   const [zoek, setZoek] = useState('');
+  // Gebouw centraal: per gebouw hoeveel werkbonnen er nog openstaan (bolletje in de lijst).
+  const [open, setOpen] = useState<Map<string, number>>(new Map());
+  useEffect(() => {
+    if (!bedrijf) return;
+    haalWerkbonnen(bedrijf.tenant_id).then(l => {
+      const m = new Map<string, number>();
+      l.filter(b => ['draft', 'planned', 'en_route', 'on_site'].includes(b.status)).forEach(b => m.set(b.building_id, (m.get(b.building_id) ?? 0) + 1));
+      setOpen(m);
+    }).catch(() => {});
+  }, [bedrijf?.tenant_id]);
   // Computer: gebouwen als donkerblauwe kaarten (keuze Marc 11-12, voorbeeld B).
   const breed = useBreed();
   const history = useHistory();
@@ -45,7 +57,7 @@ export default function Gebouwen() {
     if (!z) return gebouwen;
     return gebouwen.filter(l => {
       const b = l.building;
-      return [gebouwTitel(l), adresRegel(b), b?.postal_code, b?.roof360_building_id, b?.city]
+      return [gebouwTitel(l), adresRegel(b), b?.postal_code, b?.roof360_building_id, b?.city, l.legacy_local_code]
         .some(t => t?.toLowerCase().replace(/\s+/g, '').includes(z));
     });
   }, [gebouwen, zoek]);
@@ -59,7 +71,7 @@ export default function Gebouwen() {
         </IonToolbar>
         {gebouwen && gebouwen.length > 0 && (
           <IonToolbar>
-            <IonSearchbar placeholder="Zoek op adres, postcode of code" value={zoek}
+            <IonSearchbar placeholder="Zoek op adres, postcode, code of eigen nummer" value={zoek}
               onIonInput={e => setZoek(String(e.detail.value ?? ''))} />
           </IonToolbar>
         )}
@@ -86,7 +98,7 @@ export default function Gebouwen() {
                   </IonItem>
                 </IonList>
               )}
-              {!zoek.trim() && <GebouwToevoegen />}
+              {!zoek.trim() && <GebouwToevoegen kantoor={KANTOOR.includes(bedrijf.role)} />}
               <div className="r360-section">
                 {bedrijven.length > 1 ? 'Gebouwen' : `Gebouwen van ${bedrijf.tenant_name}`}
                 {gebouwen && ` · ${gebouwen.length}`}
@@ -102,7 +114,7 @@ export default function Gebouwen() {
                 </>
               ) : breed ? (
                 <div className="r360-gbk">
-                  {zichtbaar.map(l => <GebouwKaart key={l.id} l={l} v={l.building ? versies.get(l.building.id) : undefined}
+                  {zichtbaar.map(l => <GebouwKaart key={l.id} l={l} v={l.building ? versies.get(l.building.id) : undefined} openWerk={l.building ? open.get(l.building.id) : undefined}
                     open={() => l.building && history.push(`/gebouwen/${l.building.id}`)} />)}
                 </div>
               ) : (
@@ -114,7 +126,8 @@ export default function Gebouwen() {
                         <IonLabel>
                           <h2 className="r360-row-title">{gebouwTitel(l)}</h2>
                           {l.local_display_name && l.local_display_name.trim() !== adresRegel(l.building).trim() && <p>{adresRegel(l.building)}</p>}
-                          <p>{l.building?.roof360_building_id}</p>
+                          <p>{[l.building?.roof360_building_id, l.legacy_local_code].filter(Boolean).join(' · ')}</p>
+                          {l.building && open.get(l.building.id) ? <p className="r360-open-werk"><span aria-hidden="true">●</span> {openTekst(open.get(l.building.id)!)}</p> : null}
                         </IonLabel>
                         <IonNote slot="end" className={v ? 'r360-heeft-tekening' : ''}>
                           {v ? `${bronNaam[v.source_type]}${v.total_area_m2 ? ` · ${Math.round(v.total_area_m2)} m²` : ''}` : 'Geen tekening'}
@@ -136,11 +149,13 @@ export default function Gebouwen() {
 }
 
 // Donkerblauwe gebouwkaart voor de computer: adres, postcode + code, m² groot en de soort tekening.
-function GebouwKaart({ l, v, open }: { l: GebouwLink; v?: TekeningVersie; open: () => void }) {
+const openTekst = (n: number) => `${n} open werkbon${n > 1 ? 'nen' : ''}`;
+
+function GebouwKaart({ l, v, open, openWerk }: { l: GebouwLink; v?: TekeningVersie; open: () => void; openWerk?: number }) {
   const b = l.building;
   const straat = b ? [b.street, [b.house_number, b.house_number_addition].filter(Boolean).join(' ')].filter(Boolean).join(' ') : '';
   const titel = l.local_display_name?.trim() || b?.name || (straat && b?.city ? `${straat}, ${b.city}` : gebouwTitel(l));
-  const sub = [b?.postal_code, b?.roof360_building_id].filter(Boolean).join(' · ');
+  const sub = [b?.postal_code, b?.roof360_building_id, l.legacy_local_code].filter(Boolean).join(' · ');
   return (
     <button type="button" className="r360-gbk__kaart" onClick={open}>
       <span className="r360-gbk__tekst">
@@ -151,6 +166,7 @@ function GebouwKaart({ l, v, open }: { l: GebouwLink; v?: TekeningVersie; open: 
             {v.total_area_m2 ? <span className="r360-gbk__m2">{Math.round(v.total_area_m2).toLocaleString('nl-NL')} <small>m²</small></span> : null}
             <span className="r360-gbk__label">{bronNaam[v.source_type]}</span>
           </> : <span className="r360-gbk__label is-leeg">Nog geen daktekening</span>}
+          {openWerk ? <span className="r360-gbk__label is-open">{openTekst(openWerk)}</span> : null}
         </span>
       </span>
       <span className="r360-gbk__pijl" aria-hidden>›</span>
@@ -159,11 +175,11 @@ function GebouwKaart({ l, v, open }: { l: GebouwLink; v?: TekeningVersie; open: 
 }
 
 // Zelfde twee knoppen als "Nieuw gebouw toevoegen" in de iOS-app.
-function GebouwToevoegen() {
+function GebouwToevoegen({ kantoor = false }: { kantoor?: boolean }) {
   return (
     <>
       <div className="r360-section">Nieuw gebouw toevoegen</div>
-      <IonList inset className="r360-raster r360-raster--twee">
+      <IonList inset className={`r360-raster ${kantoor ? 'r360-raster--drie' : 'r360-raster--twee'}`}>
         <IonItem button detail routerLink="/gebouw-toevoegen/bag" data-testid="zoeken-via-bag">
           <IonIcon slot="start" icon={searchOutline} className="r360-actie-icoon" />
           <IonLabel>
@@ -178,6 +194,15 @@ function GebouwToevoegen() {
             <p>Voor buitenlandse adressen of wanneer BAG niet gebruikt kan worden</p>
           </IonLabel>
         </IonItem>
+        {kantoor && (
+          <IonItem button detail routerLink="/gebouwen-inlezen" data-testid="lijst-inlezen">
+            <IonIcon slot="start" icon={cloudUploadOutline} className="r360-actie-icoon" />
+            <IonLabel className="ion-text-wrap">
+              <h2>Lijst inlezen</h2>
+              <p>Veel gebouwen tegelijk uit Excel, CSV of geplakte regels</p>
+            </IonLabel>
+          </IonItem>
+        )}
       </IonList>
     </>
   );

@@ -17,7 +17,7 @@ export function MeldKnop() {
   const { pathname } = useLocation();
   const { sessie, bedrijf } = useBedrijf();
   const [open, setOpen] = useState(false);
-  if (!sessie || !bedrijf || pathname.startsWith('/klant/') || pathname === '/meldingen-gebruikers') return null;
+  if (!sessie || !bedrijf || pathname.startsWith('/klant') || pathname === '/meldingen-gebruikers') return null;
   return (
     <>
       <button type="button" className="r360-meldknop" onClick={() => setOpen(true)} aria-label="Probleem of idee melden">

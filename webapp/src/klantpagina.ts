@@ -211,3 +211,32 @@ export async function haalContract(t: string, gebouwId: string): Promise<Contrac
   const r = data as { maintenance_contract: boolean; next_maintenance: string | null } | null;
   return { actief: !!r?.maintenance_contract, volgende: r?.next_maintenance ?? null };
 }
+
+// "Gebouw centraal" (migratie 0043): losse mail of aanvraag met de hand aan een gebouw hangen, of los maken (null).
+export const KOPPELEN_NIET_KLAAR = 'Koppelen aan een gebouw staat nog niet klaar in Supabase. Plak eerst de SQL van stap 0043.';
+export async function aanvraagGebouwKoppelen(t: string, aanvraagId: string, gebouwId: string | null) {
+  const { error } = await supabase.rpc('aanvraag_gebouw_koppelen', { p_tenant_id: t, p_aanvraag_id: aanvraagId, p_building_id: gebouwId });
+  if (!error) return;
+  if (/could not find the function|does not exist|PGRST202/i.test(error.message + (error.code ?? ''))) throw new Error(KOPPELEN_NIET_KLAAR);
+  if (/already has a work order/i.test(error.message)) throw new Error('Van deze aanvraag is al een werkbon gemaakt. Zet de werkbon zelf naar het goede gebouw (Kantoor > Ander gebouw kiezen).');
+  if (/request not found|building not linked/i.test(error.message)) throw new Error('Aanvraag of gebouw niet gevonden bij je bedrijf.');
+  throw new Error(foutInHetNederlands(error));
+}
+
+const POSTCODE_HUISNR = /\b([1-9][0-9]{3})\s?([A-Za-z]{2})\b[\s,]*(?:nr\.?\s*)?(\d{1,5})?/;
+/** Voorstel voor een losse aanvraag: staat er een postcode (en huisnummer) of adres in de tekst die bij een van onze gebouwen past? */
+export function gebouwVoorstel<G extends { id: string; postal_code?: string | null; house_number?: string | null; street?: string | null }>(
+  tekst: string, gebouwen: G[]): G | null {
+  const m = tekst.match(POSTCODE_HUISNR);
+  if (m) {
+    const pc = (m[1] + m[2]).toUpperCase();
+    const zelfde = gebouwen.filter(g => (g.postal_code ?? '').replace(/\s/g, '').toUpperCase() === pc);
+    const metNr = m[3] ? zelfde.filter(g => (g.house_number ?? '') === m[3]) : [];
+    if (metNr.length === 1) return metNr[0];
+    if (zelfde.length === 1) return zelfde[0];
+  }
+  // Straat + huisnummer in de tekst ("Tweestraat 2").
+  const laag = tekst.toLowerCase();
+  const op = gebouwen.filter(g => g.street && g.house_number && new RegExp(`\\b${g.street.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+${g.house_number}\\b`).test(laag));
+  return op.length === 1 ? op[0] : null;
+}

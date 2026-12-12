@@ -10,3 +10,7 @@
 .r360-small { font-size: 13px; }
 .r360-row-title { font-weight: 600; }
 .r360-actief { color: #34C759 !important; }
+
+/* Klant-inlog bij een opdrachtgever (KlantToegang.tsx) */
+.r360-kt__knoppen { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 10px; }
+.r360-kt__invoer { width: 100%; font: inherit; border: 0; background: transparent; padding: 12px 0; outline: none; color: inherit; }

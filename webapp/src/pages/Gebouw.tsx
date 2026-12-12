@@ -6,6 +6,7 @@ import {
   IonPage, IonSpinner, IonTitle, IonToolbar, IonButton, useIonViewWillEnter,
 } from '@ionic/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { IonInput, IonText } from '@ionic/react';
 import { lijnen, naam, zelfdeLijn, type Lijn } from '../components/DakTekening';
 import { controleerMaat, TOEGESTANE_AFWIJKING } from '../schaal';
@@ -14,8 +15,8 @@ import { leesGetal } from '../components/GetalInvoer';
 import { bewaarTekening } from '../opslaan';
 import { bagPandVanGebouw, startTekeningUitBag } from '../bagTekening';
 import { startTekeningUitHerkenning } from '../dakherkenning';
-import { useParams } from 'react-router-dom';
-import { DakTekening, geenDakbedekking, kleur, korteNaam, LaagKnoppen, LAGEN_BIJ_OPENEN, nakijken, oppervlakte, schuinOppervlakte, type Lagen } from '../components/DakTekening';
+import { useHistory, useParams } from 'react-router-dom';
+import { DakTekening, deelId, geenDakbedekking, kleur, korteNaam, LaagKnoppen, LAGEN_BIJ_OPENEN, nakijken, oppervlakte, schuinOppervlakte, type Lagen } from '../components/DakTekening';
 import { haalPandOpId } from '../bag';
 import { maakDaktekeningPdf } from '../daktekeningPdf';
 import type { HerkenBronnen, RDPunt } from '../gegevens';
@@ -27,6 +28,10 @@ import { useBedrijf } from '../useBedrijf';
 import { magPrijzenZien } from '../werkbon';
 import { GebouwOpdrachtgevers } from './GebouwOpdrachtgevers';
 import { GebouwAfspraken } from './Agenda';
+import { GebouwDocumenten, GebouwHistorie, GebouwKnoppen, GebouwNuLopend, isOpen, useGebouwWerk } from './GebouwWerk';
+import type { Stip } from '../components/DakTekening';
+import { importInfo } from '../gebouwImport';
+import { KANTOOR } from '../rollen';
 import { haalProjecten, type Project } from '../opslaan';
 import { datumKort } from './Projecten';
 import { Melding, NietIngelogd } from './Gebouwen';
@@ -62,12 +67,18 @@ export default function Gebouw() {
   // Lagen in de tekening (zoals iOS): bij openen alleen BAG en Herkend.
   const [lagen, setLagen] = useState<Lagen>(LAGEN_BIJ_OPENEN);
   const [bagRingen, setBagRingen] = useState<RDPunt[][]>([]);
+  // Ingezoomd op één dak (daknummer of legenda aangetikt); null = hele tekening.
+  const [focus, setFocus] = useState<string | null>(null);
   const kader = useRef<HTMLDivElement>(null);
   const [pdfBezig, setPdfBezig] = useState(false);
   const [pdfFout, setPdfFout] = useState<string | null>(null);
   // Terug van "Tekening aanpassen": opnieuw laden, zodat de nieuwe versie er staat.
   const eerder = useRef(false);
   useIonViewWillEnter(() => { if (eerder.current) setHerladen(h => h + 1); eerder.current = true; });
+  const history = useHistory();
+  // Gebouw centraal: werkbonnen, aanvragen en lekplekken van dit pand (GebouwWerk.tsx).
+  const werk = useGebouwWerk(bedrijf?.tenant_id, bedrijf?.role, id, herladen);
+  const [lekkenTonen, setLekkenTonen] = useState(true);
 
   useEffect(() => {
     if (!bedrijf) return;
@@ -89,7 +100,7 @@ export default function Gebouw() {
   useEffect(() => {
     if (!gekozen) { setTekening(null); return; }
     let actief = true;
-    setTekening(null);
+    setTekening(null); setFocus(null);
     setLijn(null); setMaat(''); setMaatFout(null);
     haalTekening(gekozen).then(t => {
       if (!actief) return;
@@ -98,6 +109,17 @@ export default function Gebouw() {
     return () => { actief = false; };
   }, [gekozen]);
 
+  // Esc op de computer: terug naar de hele tekening.
+  useEffect(() => {
+    if (!focus) return;
+    const toets = (e: KeyboardEvent) => e.key === 'Escape' && setFocus(null);
+    window.addEventListener('keydown', toets);
+    return () => window.removeEventListener('keydown', toets);
+  }, [focus]);
+  function zoomNaar(id: string | null, scroll = false) {
+    setFocus(f => (f === id ? null : id));
+    if (scroll) kader.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
   const versie = versies.find(v => v.id === gekozen);
   const b = link?.building;
 
@@ -123,6 +145,7 @@ export default function Gebouw() {
   const gerekt = useMemo(() => rekken(origineel, metingen), [origineel, metingen]);
   const delen = gerekt.delen;
   const schaal = 1;
+  const focusDeel = focus ? delen.find(d => deelId(d) === focus) : undefined;
   const alleLijnen = useMemo(() => lijnen(delen), [delen]);
   // Alleen metingen op lijnen die nog in de tekening staan tellen mee (zoals in de iOS-app).
   const actief = metingen
@@ -143,9 +166,17 @@ export default function Gebouw() {
   // Alleen de BAG-omtrek (nog niet herkend): dan kan de dakherkenning het alsnog doen.
   const alleenBagContour = tekening?.detectie?.source === 'bag_contour' && versie?.source_type === 'auto_detected';
   const pandVanVersie = versie?.bag_pand_id ?? tekening?.detectie?.pandID ?? null;
+  // Lekplekken van alle werkbonnen op het dak: oranje = nog open, blauw = afgerond. Tik = die werkbon.
+  const lekStippen: Stip[] = lekkenTonen ? werk.lekken.map(l => ({
+    p: { x: l.leak_x, y: l.leak_y }, nu: isOpen(l),
+    label: (l.spot_nr ?? 1) === 1 ? l.number.replace(/^WB-\d{4}-0*/, '#') : '',
+    onKies: () => history.push(`/werkbonnen/${l.work_order_id}`),
+  })) : [];
 
   // PDF van de tekening zoals hij nu in beeld staat (met de lagen die aan staan).
   async function pdfMaken() {
+    // De PDF krijgt altijd de hele tekening, ook als je net ingezoomd was.
+    if (focus) flushSync(() => setFocus(null));
     const svg = kader.current?.querySelector('svg');
     if (!svg || !b || !tekening?.detectie) return;
     setPdfBezig(true); setPdfFout(null);
@@ -263,15 +294,19 @@ export default function Gebouw() {
             : (
               <>
                 <h1 className="r360-paginakop">{gebouwTitel(link)}</h1>
+                {bedrijf && <GebouwKnoppen t={bedrijf.tenant_id} rol={bedrijf.role} b={b} />}
+                <GebouwNuLopend bonnen={werk.bonnen} aanvragen={werk.aanvragen} />
                 {/* Op de computer: gegevens links, daktekening rechts (zie Gebouwen.css). Op de telefoon onder elkaar. */}
                 <div className="r360-gb">
                 <div className="r360-gb__links">
+                <GebouwHistorie bonnen={werk.bonnen} aanvragen={werk.aanvragen} projecten={projecten} />
                 <div className="r360-section">Gebouw</div>
                 <IonList inset>
                   <Rij label="Adres" waarde={adresRegel(b)} />
                   {b.name && <Rij label="Naam" waarde={b.name} />}
                   {b.complex_name && <Rij label="Complex" waarde={b.complex_name} />}
                   <Rij label="Roof360-code" waarde={b.roof360_building_id} />
+                  {link.legacy_local_code && <Rij label="Eigen nummer" waarde={link.legacy_local_code} />}
                   {versie?.bag_pand_id && <Rij label="BAG-pand" waarde={versie.bag_pand_id} />}
                   {b.latitude != null && b.longitude != null && (
                     <IonItem href={`https://www.openstreetmap.org/?mlat=${b.latitude}&mlon=${b.longitude}#map=19/${b.latitude}/${b.longitude}`} target="_blank" detail>
@@ -279,6 +314,8 @@ export default function Gebouw() {
                     </IonItem>
                   )}
                 </IonList>
+
+                {bedrijf && KANTOOR.includes(bedrijf.role) && <GebouwImportGegevens t={bedrijf.tenant_id} gebouwId={b.id} />}
 
                 {bedrijf && magPrijzenZien(bedrijf.role) && <GebouwOpdrachtgevers t={bedrijf.tenant_id} gebouwId={b.id} />}
 
@@ -298,6 +335,8 @@ export default function Gebouw() {
                 <div className="r360-form__actions">
                   <IonButton expand="block" fill="outline" routerLink={`/nieuw-project?gebouw=${b.id}`}>Nieuw project bij dit gebouw</IonButton>
                 </div>
+
+                <GebouwDocumenten aanvragen={werk.aanvragen} />
 
                 </div>
                 <div className="r360-gb__rechts">
@@ -322,18 +361,25 @@ export default function Gebouw() {
                   </>
                 ) : (
                   <>
-                    {tekening?.detectie && <LaagKnoppen lagen={lagen} onWijzig={setLagen} metBag={bagRingen.length > 0} />}
+                    {tekening?.detectie && <LaagKnoppen lagen={lagen} onWijzig={setLagen} metBag={bagRingen.length > 0}
+                      extra={werk.lekken.length ? { tekst: `Lekplekken (${werk.lekken.length})`, aan: lekkenTonen, onWissel: () => setLekkenTonen(x => !x) } : undefined} />}
+                    {focusDeel && (
+                      <div className="r360-zoombalk" data-testid="zoombalk">
+                        <IonButton size="small" fill="outline" onClick={() => setFocus(null)} data-testid="hele-dak">← Hele dak</IonButton>
+                        <div className="r360-zoombalk__titel">{naam(focusDeel)}<span>{Math.round(oppervlakte(focusDeel, schaal, tekening?.dakvlakken ?? []))} m²</span></div>
+                      </div>
+                    )}
                     <div className="r360-tekening-kader" ref={kader}>
                       {!tekening ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
                         : tekening.detectie ? <DakTekening detectie={{ ...tekening.detectie, parts: delen }} schaal={schaal} dakvlakken={tekening.dakvlakken}
                             metingen={metingen.map(opTekening)} gekozen={lijn} onKiesLijn={kiesLijn} waarschuwing={afwijkend.map(x => opTekening(x.m))} opSchaal={false}
-                            lagen={lagen} bagRingen={bagRingen} />
+                            lagen={lagen} bagRingen={bagRingen} focus={focus} onKiesNaam={d => zoomNaar(deelId(d))} stippen={lekStippen} />
                         : <p className="r360-leeg">Deze versie heeft geen tekening om te tonen.</p>}
                     </div>
                     {tekening?.detectie && delen.length > 0 && (
                       <>
                         <p className="r360-uitleg">
-                          {lijn ? 'Vul de echte lengte van de blauwe lijn in.' : 'Tik op een lijn in de tekening en vul de echte maat in. Die lijn krijgt precies die lengte; lijnen die eraan vastzitten rekken mee, de rest blijft staan.'}
+                          {lijn ? 'Vul de echte lengte van de blauwe lijn in.' : focusDeel ? 'Ingezoomd op dit dak. Tik op een lijn om een maat in te vullen, of op "Hele dak" om terug te gaan.' : 'Tik op een dak of daknummer om in te zoomen. Tik op een lijn in de tekening en vul de echte maat in. Die lijn krijgt precies die lengte; lijnen die eraan vastzitten rekken mee, de rest blijft staan.'}
                         </p>
                         {lijn && (
                           <IonList inset>
@@ -383,7 +429,8 @@ export default function Gebouw() {
                         {tekening.detectie.parts.map((d, i) => {
                           const schuin = schuinOppervlakte(d, schaal, tekening.dakvlakken);
                           return (
-                            <IonItem key={`${d.kind}-${d.number}`}>
+                            <IonItem key={`${d.kind}-${d.number}`} button detail={false} onClick={() => zoomNaar(deelId(d), true)}
+                              className={focus === deelId(d) ? 'r360-legenda-rij--focus' : undefined} data-testid={`legenda-${deelId(d)}`}>
                               <IonLabel>
                                 <span className="r360-kleurvak" style={{ background: kleur(d, i) + '5C', borderColor: kleur(d, i) }} />
                                 {naam(d)}{korteNaam(d) !== naam(d) && <span className="r360-small"> ({korteNaam(d)})</span>}
@@ -526,4 +573,20 @@ function herkendMet(b: HerkenBronnen | undefined): string | null {
   if (b.bag3d) namen.push(`3D BAG van TU Delft${b.bag3d.jaar ? ` (meting ${b.bag3d.jaar})` : ''}`);
   if (b.luchtfoto) namen.push('luchtfoto van PDOK');
   return `${namen.slice(0, -1).join(', ')} en ${namen[namen.length - 1]} (alle CC BY 4.0)`;
+}
+
+// Kolommen uit een ingelezen gebouwenlijst die nergens anders bij horen (alleen kantoor).
+function GebouwImportGegevens({ t, gebouwId }: { t: string; gebouwId: string }) {
+  const [info, setInfo] = useState<Awaited<ReturnType<typeof importInfo>>>([]);
+  useEffect(() => { importInfo(t, gebouwId).then(setInfo).catch(() => setInfo([])); }, [t, gebouwId]);
+  if (info.length === 0) return null;
+  return (
+    <>
+      <div className="r360-section">Uit ingelezen lijst</div>
+      <IonList inset>
+        {info.flatMap((i, n) => Object.entries(i.extra).map(([k, v]) => <Rij key={`${n}-${k}`} label={k} waarde={v} />))}
+      </IonList>
+      <p className="r360-uitleg">Uit {info.map(i => i.bestand || 'lijst').filter((x, n, a) => a.indexOf(x) === n).join(', ')}.</p>
+    </>
+  );
 }

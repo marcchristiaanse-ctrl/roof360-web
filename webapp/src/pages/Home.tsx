@@ -1,6 +1,7 @@
 // Startscherm van Roof360. Bovenaan kies je het onderdeel (Opname, Service, ...),
 // daaronder staan de tegels van dat onderdeel en de algemene tegels.
 // De opmaak is nagebouwd van HomeView.swift in de iOS-app.
+import { ZoekAlles } from '../components/ZoekAlles';
 import { IonContent, IonPage } from '@ionic/react';
 import { useHistory } from 'react-router-dom';
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
@@ -20,10 +21,12 @@ import { useBreed } from '../useBreed';
 import HomeComputer from './HomeComputer';
 import { rolNamen, type Rol } from '../medewerkers';
 import MonteurHome from './MonteurHome';
+import Welkom from './Welkom';
 import './Home.css';
 
 import { BEHEER, KANTOOR, OPNAME, mag, onderdeelRollen } from '../rollen';
 import { useAgendaAan } from '../useAgendaAan';
+import { heeftKlantToegang } from '../klantInlog';
 
 // Snelle foto's en 'verder waar je was' (voorbeeldgegevens) zijn verborgen tot ze echt gebouwd zijn (testfase 6-12).
 
@@ -58,7 +61,14 @@ const datum = (iso: string) =>
 export default function Home() {
   const history = useHistory();
   const abon = useAbonnementen();
-  const { sessie, bedrijf } = useBedrijf();
+  const { sessie, bedrijf, bedrijven, laden } = useBedrijf();
+  // Ingelogd zonder bedrijf, maar wel als klant (klant-inlog)? Dan naar "Mijn gebouwen".
+  useEffect(() => {
+    if (laden || !sessie || bedrijven.length) return;
+    let actief = true;
+    heeftKlantToegang().then(ja => { if (ja && actief) history.replace('/klant'); });
+    return () => { actief = false; };
+  }, [laden, sessie?.user.id, bedrijven.length]);
   const rol = bedrijf?.role;
   const naam = useNaam(sessie?.user.id);
   const breed = useBreed();
@@ -90,6 +100,10 @@ export default function Home() {
     bewaarOnderdeel(code);
   };
 
+  // Niet ingelogd: alleen een net inlogscherm, geen tegels. Nog aan het laden: even leeg (geen flits van oude tegels).
+  if (sessie === null) return <Welkom />;
+  if (sessie === undefined) return <IonPage><IonContent fullscreen className="r360-home" /></IonPage>;
+
   if (bedrijf && ['worker', 'service'].includes(bedrijf.role)) {
     return (
       <IonPage>
@@ -116,6 +130,7 @@ export default function Home() {
             <p className="r360-home__subtitle">{t('home.subtitle')}</p>
             <p className="r360-home__slogan">{t('home.slogan')}</p>
           </header>
+          {bedrijf && <ZoekAlles t={bedrijf.tenant_id} rol={bedrijf.role} />}
 
           <section aria-label={t('home.modules.title')}>
             <div className="r360-home__section">{t('home.modules.title')}</div>

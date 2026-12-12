@@ -1,0 +1,27 @@
+/* Gebouwenlijst inlezen */
+.r360-imp__stappen { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; margin: 16px 36px 0; padding: 0;
+  font-size: 13px; color: rgba(60, 60, 67, 0.6); }
+.r360-imp__stappen li.is-nu { color: #0A1A2E; font-weight: 700; }
+.r360-imp__balk { margin: 8px 36px 0; }
+.r360-imp__telling { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 32px 4px; }
+.r360-imp__chip { font-size: 13px; font-weight: 600; padding: 5px 11px; border-radius: 999px; background: #EEF0F3; color: #0A1A2E; }
+.r360-imp__chip.is-groen { background: #E3F5E8; color: #1E7A36; }
+.r360-imp__chip.is-oranje { background: #FFF2DC; color: #8F5600; }
+.r360-imp__chip.is-rood { background: #FDE5E4; color: #B3261E; }
+.r360-imp__dicht { margin-top: 4px; margin-bottom: 4px; }
+.r360-imp__filter { margin: 10px 16px 0; width: auto; max-width: 640px; }
+.r360-imp__stip { width: 12px; height: 12px; border-radius: 50%; background: #C7CBD1; flex: 0 0 auto; margin-right: 4px; }
+.r360-imp__stip.is-groen { background: #2DB24A; }
+.r360-imp__stip.is-oranje { background: #F29D0C; }
+.r360-imp__stip.is-rood { background: #E5483E; }
+.r360-imp__stip.is-overslaan { background: #FFFFFF; border: 2px solid #C7CBD1; }
+.r360-imp__keuzes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.r360-imp__keuzes ion-button { text-transform: none; --border-radius: 8px; white-space: normal; height: auto; min-height: 30px; }
+.r360-imp__zoek { display: flex; gap: 6px; align-items: center; margin-top: 6px; max-width: 420px; }
+.r360-imp__zoek ion-input { --padding-start: 10px; min-height: 36px; font-size: 14px; }
+.r360-imp__uitleg { color: rgba(60, 60, 67, 0.7); margin: 8px 4px; }
+/* Computer: wat breder en de controlelijst in één kolom met ruimte */
+@media (min-width: 900px) {
+  .r360-form__body.r360-imp { max-width: 980px; }
+  .r360-imp__lijst ion-item { --min-height: 56px; }
+}

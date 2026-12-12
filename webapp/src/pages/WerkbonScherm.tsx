@@ -1,6 +1,8 @@
 // Eén werkbon: de melding, regels (uren, reistijd, materiaal, overig), foto's en de oplossing.
 // Materiaal kies je uit de materiaallijsten van je bedrijf: typ een paar letters en kies een
 // treffer. De lijst zelf is nergens in zijn geheel te zien.
+import { GebouwBalk } from '../components/GebouwBalk';
+import { GebouwKiezer } from '../components/GebouwKiezer';
 import {
   IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonInput, IonItem, IonLabel, IonList,
   IonNote, IonPage, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonSpinner, IonText,
@@ -20,6 +22,7 @@ import {
   haalReisInstellingen, type ReisInstellingen, haalTelefoon, werkbonBericht, werkbonFotoToelichting,
   haalVeelgebruikt, werkbonFotoFase, werkbonFotoVervangen, faseNamen, lokaleFotos, type FotoFase,
   werkbonVerwijderen, meldingBewaren, regelWijzigen, regelPrijsZetten, werkbonAftekenen, aftekeningWeg,
+  werkbonVerplaatsen,
 } from '../werkbon';
 import { metCache } from '../offline';
 import { OpdrachtbonBlok } from './KlantKantoor';
@@ -28,6 +31,7 @@ import { FotoBewerken } from '../components/FotoBewerken';
 import { Inklap, KantoorGegevens, Lekplekken, OfflineBalk, Vervolg } from './WerkbonDelen';
 import { leesGetal } from '../components/GetalInvoer';
 import { useBedrijf } from '../useBedrijf';
+import { useBreed } from '../useBreed';
 import { Melding, NietIngelogd } from './Gebouwen';
 import { datum } from '../taal';
 import './Account.css';
@@ -61,6 +65,9 @@ export function WerkbonInhoud({ id, opNummer, gewijzigd }: { id: string; opNumme
   const { sessie, laden, fout: bedrijfFout, bedrijf } = useBedrijf();
   const t = bedrijf?.tenant_id;
   const [bon, setBon] = useState<Werkbon | null | undefined>(undefined);
+  // Op de computer staat het invulblok voor uren/materiaal pas open na een klik: rustiger beeld.
+  const breed = useBreed();
+  const [toevoegen, setToevoegen] = useState(false);
   const [melding, setMelding] = useState<MeldingT | null>(null);
   const [gebouw, setGebouw] = useState<GebouwLink | null>(null);
   const [regels, setRegels] = useState<Regel[]>([]);
@@ -70,6 +77,7 @@ export function WerkbonInhoud({ id, opNummer, gewijzigd }: { id: string; opNumme
   const [details, setDetails] = useState(false);          // afgeronde bon: uren, foto's en oplossing open?
   const [bevindingen, setBevindingen] = useState(false);  // extra veld Bevindingen open?
   const [kantoorOpen, setKantoorOpen] = useState(false);
+  const [verplaatsen, setVerplaatsen] = useState(false);  // gebouw centraal (0043): verkeerd pand gekozen
   const [monteurNaam, setMonteurNaam] = useState<string | null>(null);
   const [opdrachtgeverNaam, setOpdrachtgeverNaam] = useState<string | null>(null);
   const [totaalPrijs, setTotaalPrijs] = useState<number | null>(null);
@@ -167,7 +175,9 @@ export function WerkbonInhoud({ id, opNummer, gewijzigd }: { id: string; opNumme
         </IonItem>
       )}
     </IonList>
-    {sessie && <NieuweRegel t={t} mij={sessie.user.id} werkbonId={bon.id} volgorde={regels.reduce((m, r) => Math.max(m, r.sort_order), -1) + 1}
+    {sessie && breed && !toevoegen ? <div className="r360-form__actions r360-wb-toevoegknop">
+      <IonButton fill="outline" onClick={() => setToevoegen(true)}>+ Uren, reistijd of materiaal toevoegen</IonButton>
+    </div> : sessie && <NieuweRegel t={t} mij={sessie.user.id} werkbonId={bon.id} volgorde={regels.reduce((m, r) => Math.max(m, r.sort_order), -1) + 1}
       toegevoegd={r => setRegels(l => [...l, r])} />}
 
     <WerkbonFotos t={t} werkbonId={bon.id} />
@@ -216,10 +226,21 @@ export function WerkbonInhoud({ id, opNummer, gewijzigd }: { id: string; opNumme
               <IonSelectOption key={s} value={s}>{statusNamen[s]}</IonSelectOption>)}
           </IonSelect>
         </IonItem>
+        {bon.status !== 'invoiced' && !verplaatsen && <IonItem lines="none">
+          <IonButton fill="clear" size="small" onClick={() => setVerplaatsen(true)} data-testid="ander-gebouw">Ander gebouw kiezen</IonButton>
+        </IonItem>}
         {bon.status !== 'invoiced' && <IonItem lines="none">
           <IonButton fill="clear" color="danger" size="small" onClick={weggooien}>Werkbon weggooien</IonButton>
         </IonItem>}
       </IonList>
+      {verplaatsen && <GebouwKiezer t={t} niet={bon.building_id}
+        uitleg="Verkeerd pand gekozen? De werkbon en zijn melding gaan naar het gekozen gebouw. Lekplekken op de tekening vervallen (die horen bij het oude dak)."
+        onKies={async (gebouwId, titel) => {
+          if (!window.confirm(`Werkbon ${bon.number} verplaatsen naar ${titel}?`)) return;
+          await werkbonVerplaatsen(t, bon.id, gebouwId);
+          setVerplaatsen(false); await laad();
+        }}
+        onAnnuleer={() => setVerplaatsen(false)} />}
     </Inklap>
   ) : null;
 
@@ -232,7 +253,8 @@ export function WerkbonInhoud({ id, opNummer, gewijzigd }: { id: string; opNumme
             : bon === undefined ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
             : bon === null ? <Melding tekst={fout ?? 'Deze werkbon bestaat niet (meer).'} />
             : <>
-              <IonList inset>
+              <GebouwBalk t={t} rol={bedrijf?.role} gebouwId={bon.building_id} adres={adres} huidigeBon={bon.id} />
+              <IonList inset className="r360-wb-kop">
                 <IonItem lines="none">
                   <IonLabel className="ion-text-wrap">
                     <h1 className="r360-wb-titel">{bon.title}</h1>

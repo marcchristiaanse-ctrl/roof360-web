@@ -35,6 +35,7 @@ const lijnen: Record<string, ReactNode> = {
   meldingen: <path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" />,
   onderhoud: <path d="M9 4h6v3H9zM6 5h3M15 5h3v16H6V5M9 14l2 2 4-4" />,
   calculatie: <path d="M6 3h12v18H6zM9 7h6M9 12h1M14 12h1M9 16h1M14 16h1" />,
+  over: <path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01" />,
   slot: <path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4" />,
 };
 const Lijn = ({ naam }: { naam: string }) => (
@@ -51,7 +52,7 @@ export function Schil({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const { sessie, bedrijf } = useBedrijf();
   // Klantpagina (zonder inloggen) en niet-ingelogd: geen zijbalk.
-  const toon = !!sessie && !!bedrijf && !pathname.startsWith('/klant/');
+  const toon = !!sessie && !!bedrijf && !pathname.startsWith('/klant');
   // Hoofdscherm = bereikbaar via de zijbalk; daar is op de computer geen terugknop nodig.
   const hoofd = HOOFDSCHERMEN.includes(pathname) || pathname.startsWith('/onderdelen/');
   return (
@@ -96,7 +97,7 @@ function Zijbalk() {
   return (
     <IonContent className="r360-zb" scrollY>
       <div className="r360-zb__binnen">
-        <button type="button" className="r360-zb__logo" onClick={() => naar('/')}>
+        <button type="button" className="r360-zb__logo" title="Wat kan Roof360" onClick={() => naar('/over-roof360')}>
           <img src={`${import.meta.env.BASE_URL}icoon-180.png`} alt="" onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
           <span>Roof360</span>
         </button>
@@ -134,6 +135,7 @@ function Zijbalk() {
         <nav aria-label="Beheer">
           {mag(BEHEER, rol) && item('medewerkers', t('home.tile.team.title'), '/medewerkers', pathname === '/medewerkers')}
           {mag(BEHEER, rol) && item('meldingen', 'Meldingen', '/meldingen-gebruikers', pathname === '/meldingen-gebruikers')}
+          {item('over', 'Wat kan Roof360', '/over-roof360', pathname === '/over-roof360')}
         </nav>
         <button type="button" className={`r360-zb__ik${pathname === '/account' ? ' is-actief' : ''}`} onClick={() => naar('/account')}>
           <span className="r360-zb__av">{(naam ?? sessie?.user.email ?? '?').slice(0, 1).toUpperCase()}</span>

@@ -2,11 +2,14 @@
 // en de lijst met aanvragen die klanten via hun pagina hebben gedaan.
 import { IonButton, IonInput, IonItem, IonLabel, IonList, IonNote, IonSpinner, IonText, IonToggle } from '@ionic/react';
 import { useEffect, useState } from 'react';
-import { useHistory } from 'react-router-dom';
+import { Link, useHistory } from 'react-router-dom';
+import { GebouwKiezer } from '../components/GebouwKiezer';
+import { gebouwTitel, haalGebouwen, type GebouwLink } from '../gegevens';
+import { metCache } from '../offline';
 import { pandVoorAanvraag } from '../aanvraagPand';
 import {
   aanvraagNamen, haalAanvragen, opdrachtbonLink, opdrachtbonnenVanAanvraag, redenNamen, haalContract, haalKlantLink, klantLinkAdres, trekKlantLinkIn, zetAanvraagStatus, zetContract,
-  type Aanvraag, type Contract, type KlantLink, mailKoppelen, isSchadeFoto, klantUploadLinks } from '../klantpagina';
+  type Aanvraag, type Contract, type KlantLink, mailKoppelen, aanvraagGebouwKoppelen, gebouwVoorstel, isSchadeFoto, klantUploadLinks } from '../klantpagina';
 import { opdrachtbonnenVanWerkbon } from '../werkbon';
 import { haalBonTekening, maakBonTekening } from '../bonTekening';
 import { datum } from '../taal';
@@ -106,6 +109,9 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
   const [f, setF] = useState<string | null>(null);
   const [pandBezig, setPandBezig] = useState<string | null>(null);
   const [kiesVoor, setKiesVoor] = useState<string | null>(null);  // losse mail waarvoor je een melding kiest
+  const [gebouwVoor, setGebouwVoor] = useState<string | null>(null);  // aanvraag waarvoor je een gebouw kiest
+  const [gebouwen, setGebouwen] = useState<GebouwLink[]>([]);
+  useEffect(() => { metCache(`gebouwen:${t}`, () => haalGebouwen(t)).then(setGebouwen).catch(() => {}); }, [t]);
   const history = useHistory();
   const laad = () => haalAanvragen(t).then(l => { setLijst(l); opAantal?.(l.filter(a => a.status === 'new').length); })
     .catch(x => { setF(fout(x)); setLijst([]); });
@@ -115,6 +121,22 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
     try { await mailKoppelen(mailId, aanvraagId); setKiesVoor(null); await laad(); }
     catch (x) { setF(fout(x)); }
   }
+  // Gebouw centraal (0043): aanvraag of losse mail aan een gebouw hangen, of weer los maken.
+  async function aanGebouw(a: Aanvraag, gebouwId: string | null) {
+    setF(null);
+    await aanvraagGebouwKoppelen(t, a.id, gebouwId);
+    setGebouwVoor(null); await laad();
+  }
+  async function losVanGebouw(a: Aanvraag) {
+    if (!window.confirm(`"${a.subject || 'Deze aanvraag'}" los maken van ${waarVan(a) || 'dit gebouw'}?`)) return;
+    try { await aanGebouw(a, null); } catch (x) { setF(fout(x)); }
+  }
+  const voorstelVoor = (a: Aanvraag) => {
+    if (a.building_id) return null;
+    const g = gebouwVoorstel([a.other_building?.adres, a.subject, a.body].filter(Boolean).join('\n'),
+      gebouwen.filter(l => l.building).map(l => ({ ...l.building!, link: l })));
+    return g?.link ?? null;
+  };
   async function zet(a: Aanvraag, status: Aanvraag['status']) {
     try { await zetAanvraagStatus(t, a.id, status); const n = (lijst ?? []).map(x => x.id === a.id ? { ...x, status } : x); setLijst(n); opAantal?.(n.filter(x => x.status === 'new').length); }
     catch (x) { setF(fout(x)); }
@@ -154,12 +176,15 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
   const kaart = (a: Aanvraag) => {
     const waar = waarVan(a);
     return (
-      <IonList inset key={a.id} className={a.status !== 'new' ? 'r360-aanvraag--klaar' : undefined}>
+      <IonList inset key={a.id} className={`r360-ak${a.status !== 'new' ? ' r360-aanvraag--klaar' : ''}`}>
         <IonItem lines="none">
           <IonLabel className="ion-text-wrap">
             <h2 className="r360-row-title">{a.kind === 'mail' ? `✉️ ${a.subject ?? '(geen onderwerp)'}` : a.subject}</h2>
             {a.kind === 'mail' && <p>Mail aan het opdracht-adres die niet aan een melding gekoppeld kon worden</p>}
-            <p>{waar}{a.other_building ? ' · nieuw pand (wordt toegevoegd bij Werkbon maken)' : ''}</p>
+            <p>{a.building_id && !a.other_building
+              ? <Link to={`/gebouwen/${a.building_id}`} className="r360-link-gebouw">{waar || 'Gebouw'} ›</Link>
+              : waar}{a.other_building ? ' · nieuw pand (wordt toegevoegd bij Werkbon maken)' : ''}
+              {!a.building_id && !a.other_building ? 'Nog geen gebouw' : ''}</p>
           </IonLabel>
           <IonNote slot="end">{datum(a.received_at, { day: 'numeric', month: 'short' })}</IonNote>
         </IonItem>
@@ -203,15 +228,27 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
           </IonButton>)}
           <IonButton size="small" fill="clear" onClick={() => setKiesVoor(null)}>Annuleren</IonButton>
         </IonLabel></IonItem>}
-        <IonItem lines="none" className="r360-wb-knoppen">
+        {gebouwVoor !== a.id && (() => { const v = voorstelVoor(a); return v && (
+          <IonItem lines="none" data-testid="gebouw-voorstel"><IonLabel className="ion-text-wrap r360-small">
+            Hoort dit bij <strong>{gebouwTitel(v)}</strong>?{' '}
+            <IonButton size="small" onClick={() => aanGebouw(a, v.building!.id).catch(x => setF(fout(x)))}>Ja, koppelen</IonButton>
+          </IonLabel></IonItem>); })()}
+        {gebouwVoor === a.id && <GebouwKiezer t={t} niet={a.other_building ? null : a.building_id}
+          tekst={[a.other_building?.adres, a.subject, a.body].filter(Boolean).join('\n')}
+          uitleg={a.kind === 'mail' ? 'De mail komt dan bij dat gebouw te staan, ook op de gebouwpagina.' : 'De aanvraag komt dan bij dat gebouw te staan; Werkbon maken gebruikt dat gebouw.'}
+          onKies={id => aanGebouw(a, id)} onAnnuleer={() => setGebouwVoor(null)} />}
+        <div className="r360-aanvraag-knoppen">
           {a.kind === 'mail' && kiesVoor !== a.id && <IonButton size="small" onClick={() => setKiesVoor(a.id)}>Koppelen aan melding</IonButton>}
+          {gebouwVoor !== a.id && <IonButton size="small" fill="outline" onClick={() => { setGebouwVoor(a.id); setKiesVoor(null); }}>
+            {a.building_id && !a.other_building ? 'Ander gebouw' : 'Koppel aan gebouw'}</IonButton>}
+          {a.building_id && !a.other_building && gebouwVoor !== a.id && <IonButton size="small" fill="clear" onClick={() => losVanGebouw(a)}>Los maken</IonButton>}
           {a.status === 'new' ? <>
             {(a.building_id || a.other_building) && <IonButton size="small" disabled={pandBezig === a.id} onClick={() => werkbonMaken(a)}>
               {pandBezig === a.id ? <><IonSpinner name="dots" /> Pand toevoegen…</> : 'Werkbon maken'}</IonButton>}
             <IonButton size="small" fill="outline" onClick={() => zet(a, 'processed')}>Afgehandeld</IonButton>
           </> : <IonButton size="small" fill="clear" onClick={() => zet(a, 'new')}>Terug naar open</IonButton>}
           <IonButton size="small" fill="clear" color="danger" onClick={() => weg(a)}>Weggooien</IonButton>
-        </IonItem>
+        </div>
       </IonList>
     );
   };
@@ -220,8 +257,8 @@ export function Aanvragen({ t, adres, opAantal }: { t: string; adres: (gebouwId:
     {f && <p className="r360-uitleg">{f}</p>}
     <div className="r360-section">{open.length === 0 ? 'Geen open aanvragen' : open.length === 1 ? '1 open aanvraag' : `${open.length} open aanvragen`}</div>
     {open.length === 0 && <p className="r360-uitleg">Klanten doen een aanvraag via hun klantpagina (de link in de werkbon-PDF). Je krijgt dan ook een melding op je telefoon.</p>}
-    {open.map(kaart)}
-    {klaar.length > 0 && <><div className="r360-section">Afgehandeld (laatste 30 dagen)</div>{klaar.map(kaart)}</>}
+    <div className="r360-akr">{open.map(kaart)}</div>
+    {klaar.length > 0 && <><div className="r360-section">Afgehandeld (laatste 30 dagen)</div><div className="r360-akr">{klaar.map(kaart)}</div></>}
   </>;
 }
 
