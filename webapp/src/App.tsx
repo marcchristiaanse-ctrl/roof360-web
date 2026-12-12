@@ -49,7 +49,7 @@ const voorbeeldHistory = createMemoryHistory();
 function Router({ children }: { children: React.ReactNode }) {
   return isVoorbeeld
     ? <IonReactMemoryRouter history={voorbeeldHistory}>{children}</IonReactMemoryRouter>
-    : <IonReactRouter basename="/roof360-web/nieuw">{children}</IonReactRouter>;
+    : <IonReactRouter basename="/nieuw">{children}</IonReactRouter>;
 }
 
 export default function App() {
