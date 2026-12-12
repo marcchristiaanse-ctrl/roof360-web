@@ -1,4 +1,4 @@
-// Koppeling met SnelStart (migratie 0043). De koppeling zelf draait op de eigen Roof360-server
+// Koppeling met SnelStart (migratie 0046). De koppeling zelf draait op de eigen Roof360-server
 // (privé-repo); hier staan alleen de aanroepen. De sleutels gaan één keer naar die server, die ze
 // versleutelt; daarna zijn ze nergens meer te zien, ook niet in de database of in deze app.
 import { DAKHERKENNING_URL } from './dakherkenning';
@@ -11,7 +11,7 @@ export type SnelstartStatus = {
 export type Boeking = { work_order_id: string; status: 'busy' | 'booked' | 'failed'; invoice_number: string | null; message: string | null; booked_at: string | null };
 export type BoekUitkomst = { status: 'booked' | 'failed'; factuurnummer?: string; melding?: string | null; bestond?: boolean };
 
-export const SNELSTART_NIET_KLAAR = 'De SnelStart-koppeling staat nog niet klaar in Supabase. Plak eerst de SQL van stap 0043.';
+export const SNELSTART_NIET_KLAAR = 'De SnelStart-koppeling staat nog niet klaar in Supabase. Plak eerst de SQL van stap 0046.';
 
 function fout(m: string) {
   if (/snelstart_|invoice_numbering/.test(m) && /does not exist|not find|schema cache|could not find/i.test(m)) return new Error(SNELSTART_NIET_KLAAR);
