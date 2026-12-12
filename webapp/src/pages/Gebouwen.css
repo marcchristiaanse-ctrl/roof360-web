@@ -119,3 +119,16 @@
 .r360-zoombalk__titel { flex: 1; font-weight: 600; color: #0A1A2E; }
 .r360-zoombalk__titel span { font-weight: 400; color: rgba(60, 60, 67, 0.7); margin-left: 6px; }
 .r360-legenda-rij--focus { --background: #EBFAFF; }
+
+/* Gebouw centraal: snelknoppen onder de titel (telefoon en computer). */
+.r360-gbknoppen { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 16px 8px; }
+.r360-gbknoppen ion-button.button-small { margin: 0; --border-radius: 18px; --padding-start: 9px; --padding-end: 9px; font-size: 13.5px; height: 32px; }
+/* Smaller dan twee kolommen: de daktekening (rechterkolom) direct na "Nu lopend", vóór historie en gegevens. */
+@media (max-width: 1199px) {
+  .r360-gb { display: flex; flex-direction: column; }
+  .r360-gb__rechts { order: -1; }
+}
+
+/* Gebouw centraal: open werk per gebouw. */
+.r360-open-werk { color: #d9730d !important; font-weight: 600; }
+.r360-gbk__label.is-open { background: rgba(242, 138, 28, .2); color: #ffb36b; }

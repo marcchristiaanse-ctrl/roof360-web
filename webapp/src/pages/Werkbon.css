@@ -242,3 +242,7 @@ ion-select.r360-mwk__rol::part(icon) { color: var(--r360-accent); opacity: 1; }
 .r360-mwk__bericht { margin: 16px 4px 0; padding: 10px 14px; border-radius: 12px; background: rgba(22, 163, 74, .1); color: #15803d; font-size: 14px; }
 .r360-mwk__bericht.is-fout { background: rgba(220, 38, 38, .1); color: #b91c1c; }
 @media (max-width: 1150px) { .r360-mwk { grid-template-columns: 1fr; } .r360-mwk__nieuw { position: static; margin-top: 0; max-width: 520px; } }
+
+/* Knoppen onder een aanvraag: netjes over meerdere regels, tekst niet afgebroken. */
+.r360-aanvraag-knoppen { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 16px 12px; }
+.r360-aanvraag-knoppen ion-button { margin: 0; white-space: nowrap; }

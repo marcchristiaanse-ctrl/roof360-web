@@ -1,6 +1,8 @@
 // Eén werkbon: de melding, regels (uren, reistijd, materiaal, overig), foto's en de oplossing.
 // Materiaal kies je uit de materiaallijsten van je bedrijf: typ een paar letters en kies een
 // treffer. De lijst zelf is nergens in zijn geheel te zien.
+import { GebouwBalk } from '../components/GebouwBalk';
+import { GebouwKiezer } from '../components/GebouwKiezer';
 import {
   IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonInput, IonItem, IonLabel, IonList,
   IonNote, IonPage, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonSpinner, IonText,
@@ -20,6 +22,7 @@ import {
   haalReisInstellingen, type ReisInstellingen, haalTelefoon, werkbonBericht, werkbonFotoToelichting,
   haalVeelgebruikt, werkbonFotoFase, werkbonFotoVervangen, faseNamen, lokaleFotos, type FotoFase,
   werkbonVerwijderen, meldingBewaren, regelWijzigen, regelPrijsZetten, werkbonAftekenen, aftekeningWeg,
+  werkbonVerplaatsen,
 } from '../werkbon';
 import { metCache } from '../offline';
 import { OpdrachtbonBlok } from './KlantKantoor';
@@ -74,6 +77,7 @@ export function WerkbonInhoud({ id, opNummer, gewijzigd }: { id: string; opNumme
   const [details, setDetails] = useState(false);          // afgeronde bon: uren, foto's en oplossing open?
   const [bevindingen, setBevindingen] = useState(false);  // extra veld Bevindingen open?
   const [kantoorOpen, setKantoorOpen] = useState(false);
+  const [verplaatsen, setVerplaatsen] = useState(false);  // gebouw centraal (0043): verkeerd pand gekozen
   const [monteurNaam, setMonteurNaam] = useState<string | null>(null);
   const [opdrachtgeverNaam, setOpdrachtgeverNaam] = useState<string | null>(null);
   const [totaalPrijs, setTotaalPrijs] = useState<number | null>(null);
@@ -222,10 +226,21 @@ export function WerkbonInhoud({ id, opNummer, gewijzigd }: { id: string; opNumme
               <IonSelectOption key={s} value={s}>{statusNamen[s]}</IonSelectOption>)}
           </IonSelect>
         </IonItem>
+        {bon.status !== 'invoiced' && !verplaatsen && <IonItem lines="none">
+          <IonButton fill="clear" size="small" onClick={() => setVerplaatsen(true)} data-testid="ander-gebouw">Ander gebouw kiezen</IonButton>
+        </IonItem>}
         {bon.status !== 'invoiced' && <IonItem lines="none">
           <IonButton fill="clear" color="danger" size="small" onClick={weggooien}>Werkbon weggooien</IonButton>
         </IonItem>}
       </IonList>
+      {verplaatsen && <GebouwKiezer t={t} niet={bon.building_id}
+        uitleg="Verkeerd pand gekozen? De werkbon en zijn melding gaan naar het gekozen gebouw. Lekplekken op de tekening vervallen (die horen bij het oude dak)."
+        onKies={async (gebouwId, titel) => {
+          if (!window.confirm(`Werkbon ${bon.number} verplaatsen naar ${titel}?`)) return;
+          await werkbonVerplaatsen(t, bon.id, gebouwId);
+          setVerplaatsen(false); await laad();
+        }}
+        onAnnuleer={() => setVerplaatsen(false)} />}
     </Inklap>
   ) : null;
 
@@ -238,6 +253,7 @@ export function WerkbonInhoud({ id, opNummer, gewijzigd }: { id: string; opNumme
             : bon === undefined ? <div className="r360-midden"><IonSpinner name="crescent" /></div>
             : bon === null ? <Melding tekst={fout ?? 'Deze werkbon bestaat niet (meer).'} />
             : <>
+              <GebouwBalk t={t} rol={bedrijf?.role} gebouwId={bon.building_id} adres={adres} huidigeBon={bon.id} />
               <IonList inset className="r360-wb-kop">
                 <IonItem lines="none">
                   <IonLabel className="ion-text-wrap">

@@ -5,6 +5,7 @@ import {
 } from '@ionic/react';
 import { addOutline, searchOutline } from 'ionicons/icons';
 import { useEffect, useMemo, useState } from 'react';
+import { haalWerkbonnen } from '../werkbon';
 import { adresRegel, besteVersie, bronNaam, gebouwTitel, haalGebouwen, haalVersies, type GebouwLink, type TekeningVersie } from '../gegevens';
 import { useBedrijf } from '../useBedrijf';
 import { useBreed } from '../useBreed';
@@ -18,6 +19,16 @@ export default function Gebouwen() {
   const [versies, setVersies] = useState<Map<string, TekeningVersie>>(new Map());
   const [fout, setFout] = useState<string | null>(null);
   const [zoek, setZoek] = useState('');
+  // Gebouw centraal: per gebouw hoeveel werkbonnen er nog openstaan (bolletje in de lijst).
+  const [open, setOpen] = useState<Map<string, number>>(new Map());
+  useEffect(() => {
+    if (!bedrijf) return;
+    haalWerkbonnen(bedrijf.tenant_id).then(l => {
+      const m = new Map<string, number>();
+      l.filter(b => ['draft', 'planned', 'en_route', 'on_site'].includes(b.status)).forEach(b => m.set(b.building_id, (m.get(b.building_id) ?? 0) + 1));
+      setOpen(m);
+    }).catch(() => {});
+  }, [bedrijf?.tenant_id]);
   // Computer: gebouwen als donkerblauwe kaarten (keuze Marc 11-12, voorbeeld B).
   const breed = useBreed();
   const history = useHistory();
@@ -102,7 +113,7 @@ export default function Gebouwen() {
                 </>
               ) : breed ? (
                 <div className="r360-gbk">
-                  {zichtbaar.map(l => <GebouwKaart key={l.id} l={l} v={l.building ? versies.get(l.building.id) : undefined}
+                  {zichtbaar.map(l => <GebouwKaart key={l.id} l={l} v={l.building ? versies.get(l.building.id) : undefined} openWerk={l.building ? open.get(l.building.id) : undefined}
                     open={() => l.building && history.push(`/gebouwen/${l.building.id}`)} />)}
                 </div>
               ) : (
@@ -115,6 +126,7 @@ export default function Gebouwen() {
                           <h2 className="r360-row-title">{gebouwTitel(l)}</h2>
                           {l.local_display_name && l.local_display_name.trim() !== adresRegel(l.building).trim() && <p>{adresRegel(l.building)}</p>}
                           <p>{l.building?.roof360_building_id}</p>
+                          {l.building && open.get(l.building.id) ? <p className="r360-open-werk"><span aria-hidden="true">●</span> {openTekst(open.get(l.building.id)!)}</p> : null}
                         </IonLabel>
                         <IonNote slot="end" className={v ? 'r360-heeft-tekening' : ''}>
                           {v ? `${bronNaam[v.source_type]}${v.total_area_m2 ? ` · ${Math.round(v.total_area_m2)} m²` : ''}` : 'Geen tekening'}
@@ -136,7 +148,9 @@ export default function Gebouwen() {
 }
 
 // Donkerblauwe gebouwkaart voor de computer: adres, postcode + code, m² groot en de soort tekening.
-function GebouwKaart({ l, v, open }: { l: GebouwLink; v?: TekeningVersie; open: () => void }) {
+const openTekst = (n: number) => `${n} open werkbon${n > 1 ? 'nen' : ''}`;
+
+function GebouwKaart({ l, v, open, openWerk }: { l: GebouwLink; v?: TekeningVersie; open: () => void; openWerk?: number }) {
   const b = l.building;
   const straat = b ? [b.street, [b.house_number, b.house_number_addition].filter(Boolean).join(' ')].filter(Boolean).join(' ') : '';
   const titel = l.local_display_name?.trim() || b?.name || (straat && b?.city ? `${straat}, ${b.city}` : gebouwTitel(l));
@@ -151,6 +165,7 @@ function GebouwKaart({ l, v, open }: { l: GebouwLink; v?: TekeningVersie; open: 
             {v.total_area_m2 ? <span className="r360-gbk__m2">{Math.round(v.total_area_m2).toLocaleString('nl-NL')} <small>m²</small></span> : null}
             <span className="r360-gbk__label">{bronNaam[v.source_type]}</span>
           </> : <span className="r360-gbk__label is-leeg">Nog geen daktekening</span>}
+          {openWerk ? <span className="r360-gbk__label is-open">{openTekst(openWerk)}</span> : null}
         </span>
       </span>
       <span className="r360-gbk__pijl" aria-hidden>›</span>

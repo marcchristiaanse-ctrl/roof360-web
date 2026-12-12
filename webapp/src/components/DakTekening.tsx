@@ -249,7 +249,7 @@ function Namen({ plekken, letter, focus, onKies }: { plekken: NaamPlek[]; letter
   );
 }
 
-export type Stip = { p: RDPunt; label: string; nu?: boolean };
+export type Stip = { p: RDPunt; label: string; nu?: boolean; onKies?: () => void };  // onKies: tik op de stip (bv. die werkbon openen)
 export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekozen, onKiesLijn, waarschuwing = [], onKiesDeel, gebruikt = [], onTik, tekenPunten, lagen, bagRingen = [], opSchaal, stippen = [], vrijTikken, focus, onKiesNaam }: {
   detectie: Detectie; schaal: number; dakvlakken: DakvlakSamenvatting[];
   metingen?: MeetLijn[]; gekozen?: Lijn | null; onKiesLijn?: (l: Lijn) => void; waarschuwing?: MeetLijn[];
@@ -392,7 +392,11 @@ export function DakTekening({ detectie, schaal, dakvlakken, metingen = [], gekoz
         </g>
       )}
       {stippen.map((s, i) => (
-        <g key={`stip-${i}`} transform={`translate(${sx(s.p.x)},${sy(s.p.y)})`} pointerEvents="none">
+        <g key={`stip-${i}`} transform={`translate(${sx(s.p.x)},${sy(s.p.y)})`} pointerEvents={s.onKies ? 'all' : 'none'}
+          style={s.onKies ? { cursor: 'pointer' } : undefined} role={s.onKies ? 'button' : undefined} aria-label={s.onKies ? `Werkbon ${s.label}` : undefined}
+          onClick={s.onKies ? (e => { e.stopPropagation(); s.onKies!(); }) : undefined}>
+          {/* Grotere onzichtbare tikplek, zodat de kleine stip met een vinger te raken is. */}
+          {s.onKies && <circle r={letter * 0.7} fill="transparent" />}
           {/* Klein, zodat meerdere lekken op (bijna) dezelfde plek allemaal te zien blijven. */}
           {s.nu && <circle r={letter * 0.6} className="r360-lek__ring" fill="none" stroke="#f28a1c" strokeWidth={letter / 14} />}
           <circle r={letter * (s.nu ? 0.3 : 0.22)} className={s.nu ? 'r360-lek r360-lek--nu' : 'r360-lek'}
@@ -447,7 +451,7 @@ function Maatvoering({ lijnen: alle, metingen, schaal, letter, sx, sy, beeld, be
 }
 
 // De knoppenrij boven de tekening: lagen aan en uit, zoals in de iOS-app.
-export function LaagKnoppen({ lagen, onWijzig, metBag }: { lagen: Lagen; onWijzig: (l: Lagen) => void; metBag: boolean }) {
+export function LaagKnoppen({ lagen, onWijzig, metBag, extra }: { lagen: Lagen; onWijzig: (l: Lagen) => void; metBag: boolean; extra?: { tekst: string; aan: boolean; onWissel: () => void } }) {
   const knoppen: [keyof Lagen, string][] = [
     ...(metBag ? [['bag', 'BAG'] as [keyof Lagen, string]] : []),
     ['herkend', 'Herkend'], ['legenda', 'Legenda'], ['daknummers', 'Daknummers'], ['maatvoering', 'Maatvoering'],
@@ -460,6 +464,12 @@ export function LaagKnoppen({ lagen, onWijzig, metBag }: { lagen: Lagen; onWijzi
           <span className="r360-laag__vink" aria-hidden="true">{lagen[k] ? '✓' : ''}</span>{tekst}
         </button>
       ))}
+      {extra && (
+        <button type="button" className={extra.aan ? 'r360-laag r360-laag--aan' : 'r360-laag'} aria-pressed={extra.aan}
+          data-testid="laag-extra" onClick={extra.onWissel}>
+          <span className="r360-laag__vink" aria-hidden="true">{extra.aan ? '✓' : ''}</span>{extra.tekst}
+        </button>
+      )}
     </div>
   );
 }
