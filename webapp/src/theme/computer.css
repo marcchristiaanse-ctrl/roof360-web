@@ -109,3 +109,10 @@
   .r360-wb-toevoegknop { margin: 8px 0 4px; }
   .r360-wb-toevoegknop ion-button { --border-radius: 12px; --border-style: dashed; --border-width: 1.5px; height: 48px; font-weight: 600; }
 }
+
+/* Opdrachtgever op de computer: naam groter en wit in de donkerblauwe kop (12-12). */
+.r360-schil.split-pane-visible {
+  .r360-wb-kop h2.r360-row-title { color: #fff; font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+  .r360-wb-kop ion-button:not([fill]) { --background: var(--r360-accent); --background-hover: var(--r360-accent); --color: var(--r360-deep-navy); --border-radius: 10px; font-weight: 600; }
+}
+.r360-schil.split-pane-visible .r360-wb-kop .r360-wb-knoppen ion-button { margin-right: 8px; }

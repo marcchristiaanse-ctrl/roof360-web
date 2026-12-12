@@ -52,6 +52,9 @@ export default function Opdrachtgevers() {
   const [archief, setArchief] = useState(false);
   // Computer: lijst links, gekozen opdrachtgever rechts ernaast.
   const breed = useBreed(HEEL_BREED);
+  // Donkerblauwe kaarten vanaf computerbreedte, net als gebouwen en werkbonnen (12-12). Telefoon blijft de gewone lijst.
+  const kaarten = useBreed();
+  const history = useHistory();
   const [gekozen, setGekozen] = useState<string | null>(null);
 
   const ophalen = useCallback(() => {
@@ -97,6 +100,23 @@ export default function Opdrachtgevers() {
                 Voeg de eerste toe met de knop hieronder. Op een werkbon kies je daarna de opdrachtgever.
               </p>
               : zichtbaar.length === 0 ? <Melding tekst="Geen opdrachtgever gevonden." />
+              : kaarten ? <div className="r360-wbk">
+                {zichtbaar.map(o => {
+                  const mist = factuurMist(o).length > 0;
+                  const contact = o.invoice_email_address || o.email_address || o.phone_number;
+                  return <button key={o.id} type="button" onClick={() => breed ? setGekozen(o.id) : history.push(`/opdrachtgevers/${o.id}`)}
+                    className={`r360-wbk__kaart${breed && o.id === (gekozen ?? zichtbaar[0]?.id) ? ' is-gekozen' : ''}`}>
+                    <span className="r360-wbk__boven">
+                      <span className="r360-wbk__nr">{[o.party_kind ? soortNamen[o.party_kind] : null, o.customer_number && `Klantnr. ${o.customer_number}`].filter(Boolean).join(' · ') || 'Opdrachtgever'}</span>
+                      {mist ? <span className="r360-wbk__vraag is-pending">Nog niet klaar voor factuur</span>
+                        : <span className="r360-wbk__status is-completed">Klaar voor factuur</span>}
+                    </span>
+                    <span className="r360-wbk__titel">{o.company_name}</span>
+                    <span className="r360-wbk__sub">{o.city || 'Geen adres'}</span>
+                    {contact && <span className="r360-wbk__onder"><span>{contact}</span></span>}
+                  </button>;
+                })}
+              </div>
               : <IonList inset>
                 {zichtbaar.map(o => (
                   <IonItem key={o.id} button detail={!breed} routerLink={breed ? undefined : `/opdrachtgevers/${o.id}`}
@@ -112,9 +132,10 @@ export default function Opdrachtgevers() {
                   </IonItem>
                 ))}
               </IonList>}
-            <div className="r360-form__actions">
+            {/* Op de computer staat de knop al rechtsboven (+). */}
+            {(!kaarten || lijst.length === 0) && <div className="r360-form__actions">
               <IonButton expand="block" routerLink="/opdrachtgevers/nieuw">Nieuwe opdrachtgever</IonButton>
-            </div>
+            </div>}
             </div>
             {breed && (() => {
               const id = gekozen && zichtbaar.some(o => o.id === gekozen) ? gekozen : zichtbaar[0]?.id;
@@ -264,7 +285,7 @@ export function OpdrachtgeverInhoud({ id, opNaam, opgeslagen }: { id: string; op
             : !o ? (fout ? <Melding tekst={fout} /> : <div className="r360-midden"><IonSpinner name="crescent" /></div>) : <>
             {!nieuw && <>
               {o.is_archived && <p className="r360-uitleg">Gearchiveerd: niet meer te kiezen op een nieuwe werkbon.</p>}
-              <IonList inset>
+              <IonList inset className="r360-wb-kop">
                 <IonItem lines="none">
                   <IonLabel className="ion-text-wrap">
                     <h2 className="r360-row-title">{o.company_name}</h2>
